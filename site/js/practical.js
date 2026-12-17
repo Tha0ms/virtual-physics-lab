@@ -35,6 +35,7 @@ export class Session {
     this.rows = saved?.rows || [];
     this.roles = saved?.roles || {};
     this.revealed = new Set();
+    this.memo = {};
     this.tab = 'method';
     this.busy = false;
     if (saved?.bench) this.world.load(saved.bench); else this.world.clear();
@@ -138,6 +139,8 @@ export class Session {
         return false;
       },
       current: (it) => Math.abs(it?.elec?.main?.I || 0),
+      get rows() { return s.derivedRows(); },
+      memo: (s.memo ||= {}),
       hanging: (it, socket = 'hook') => (it ? hangingMass(w, it, socket) : 0),
     };
     return c;

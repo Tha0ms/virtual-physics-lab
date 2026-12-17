@@ -529,17 +529,21 @@ export function oscilloscope() {
   const W = 400, H = 300;
   const tex = canvasTexture(W, H);
   const ctx = tex.userData.ctx;
-  const draw = ({ cycles = 2.5, amp = 0.6, offset = 0, on = true } = {}) => {
+  // traces: [{ cycles, amp, offset, phase, decay, color }] — amp/offset in half-screen units
+  const drawTraces = (traces = []) => {
     ctx.fillStyle = '#071a10'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(120,220,160,0.25)'; ctx.lineWidth = 1;
     for (let i = 0; i <= 10; i++) { ctx.beginPath(); ctx.moveTo((i * W) / 10, 0); ctx.lineTo((i * W) / 10, H); ctx.stroke(); }
     for (let i = 0; i <= 8; i++) { ctx.beginPath(); ctx.moveTo(0, (i * H) / 8); ctx.lineTo(W, (i * H) / 8); ctx.stroke(); }
-    if (on) {
-      ctx.strokeStyle = '#6dffb0'; ctx.lineWidth = 3; ctx.shadowColor = '#6dffb0'; ctx.shadowBlur = 8;
+    for (const tr of traces) {
+      if (!tr || tr.on === false) continue;
+      const { cycles = 0, amp = 0, offset = 0, phase = 0, decay = 0, color = '#6dffb0' } = tr;
+      ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.shadowColor = color; ctx.shadowBlur = 8;
       ctx.beginPath();
       const step = cycles > 40 ? 0.5 : 2;
       for (let x = 0; x <= W; x += step) {
-        let y = H / 2 - (offset + Math.sin((x / W) * cycles * PI * 2) * amp) * (H / 2);
+        const f = x / W;
+        let y = H / 2 - (offset + Math.sin(f * cycles * PI * 2 - phase) * amp * Math.exp(-decay * f)) * (H / 2);
         y = Math.max(1, Math.min(H - 1, y));
         x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
       }
@@ -547,13 +551,16 @@ export function oscilloscope() {
     }
     tex.needsUpdate = true;
   };
+  const draw = (single = { cycles: 2.5, amp: 0.6 }) => drawTraces([single]);
   draw();
   const bezel = box(0.17, 0.13, 0.01, plastic(0x2b2f36), 0.004); bezel.position.set(-0.05, 0.09, 0.13);
   const scr = panel(0.15, 0.112, tex, { basic: true }); scr.position.set(-0.05, 0.09, 0.1355);
   const g = group(body, bezel, scr);
   for (let i = 0; i < 6; i++) g.add(at(knob(i < 2 ? 0.011 : 0.008), 0.065 + (i % 2) * 0.04, 0.13 - Math.floor(i / 2) * 0.035, 0.13));
-  g.add(frontTerminal(0xd23b3b, 0.06, 0.022, 0.13), frontTerminal(0x1b1b1b, 0.09, 0.022, 0.13));
+  g.add(frontTerminal(0xd23b3b, 0.05, 0.022, 0.13), frontTerminal(0x1b1b1b, 0.075, 0.022, 0.13));
+  g.add(frontTerminal(0xf2c230, 0.105, 0.022, 0.13), frontTerminal(0x1b1b1b, 0.13, 0.022, 0.13));
   g.userData.setWave = draw;
+  g.userData.setTraces = drawTraces;
   return g;
 }
 
@@ -615,6 +622,7 @@ export function beaker({ water = 0.6, volume = 250 } = {}) {
     const w = cyl(r - 0.0015, r - 0.0015, wh, new THREE.MeshStandardMaterial({ color: 0x6fb8ff, transparent: true, opacity: 0.35, roughness: 0.1, depthWrite: false }), 40);
     w.position.y = 0.002 + wh / 2;
     g.add(w);
+    g.userData.setLevel = (f) => { const hh = Math.max(0.0005, (h - 0.006) * Math.min(1, f)); w.scale.y = hh / wh; w.position.y = 0.002 + hh / 2; w.visible = f > 0.005; };
   }
   return g;
 }

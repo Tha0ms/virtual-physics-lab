@@ -19,10 +19,11 @@ export class Lab {
     this.hovered = null;
     this.tween = null;
 
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // MSAA only on ordinary screens; high-DPI screens are sharp enough without it
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio < 1.5, powerPreference: 'default' }));
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -41,7 +42,7 @@ export class Lab {
     sun.position.set(2.5, 5, 3);
     sun.target.position.set(0, BENCH_Y, 0);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     const sc = sun.shadow.camera;
     sc.left = -2.6; sc.right = 2.6; sc.top = 2.6; sc.bottom = -2.6; sc.near = 1; sc.far = 12;
     sun.shadow.bias = -0.0004;
@@ -72,7 +73,10 @@ export class Lab {
     this._bindPointer();
 
     this.clock = new THREE.Clock();
-    new ResizeObserver(() => this.resize()).observe(container);
+    new ResizeObserver(() => { this.resize(); this.invalidate(); }).observe(container);
+    this.needsRender = 2;
+    this.lastRender = 0;
+    ctl.addEventListener('change', () => this.invalidate());
     this.resize();
     const hv = this.homeView();
     cam.position.set(...hv.position);
@@ -185,16 +189,22 @@ export class Lab {
     if (this.hovered === app) return;
     const prev = this.hovered;
     this.hovered = app;
-    if (prev && !this.highlighted.has(prev)) this._paint(prev, HOVER_COLOR, 0);
+    if (prev) this._paint(prev, HILITE_COLOR, this.highlighted.has(prev) ? 0.22 : 0);
     if (app) this._paint(app, HOVER_COLOR, 0.35);
     this.renderer.domElement.style.cursor = app ? 'pointer' : '';
+    this.invalidate();
   }
 
   /** Persistently pulse these apparatus objects. */
   setHighlight(objs) {
     for (const o of this.highlighted) this._paint(o, HILITE_COLOR, 0);
     this.highlighted = new Set(objs.filter(Boolean));
+    for (const o of this.highlighted) this._paint(o, HILITE_COLOR, 0.22); // steady glow: no constant redraws
+    this.invalidate();
   }
+
+  /** Ask for the scene to be drawn again (it is only drawn when something changes). */
+  invalidate(frames = 2) { this.needsRender = Math.max(this.needsRender || 0, frames); }
 
   // ---------- camera ----------
   /** Smoothly move the camera. view = {position, target} or an Object3D to frame. */
@@ -215,6 +225,7 @@ export class Lab {
       toPos = new THREE.Vector3(...view.position);
       toTarget = new THREE.Vector3(...view.target);
     }
+    this.invalidate();
     this.tween = {
       t: 0, duration: duration / 1000,
       fromPos: this.camera.position.clone(), fromTarget: this.controls.target.clone(),
@@ -248,34 +259,35 @@ export class Lab {
   setQuality(level) {
     this.quality = Math.max(0, Math.min(3, level));
     const r = this.renderer;
-    r.setPixelRatio(this.quality >= 1 ? 1 : Math.min(window.devicePixelRatio, 2));
+    r.setPixelRatio(this.quality >= 1 ? 1 : Math.min(window.devicePixelRatio, 1.5));
     const sun = this.scene.children.find((o) => o.isDirectionalLight);
     if (sun) {
-      const size = this.quality >= 2 ? 1024 : 2048;
+      const size = this.quality >= 2 ? 512 : 1024;
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     }
-    r.shadowMap.type = this.quality >= 2 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    r.shadowMap.type = this.quality >= 2 ? THREE.BasicShadowMap : THREE.PCFShadowMap;
     r.shadowMap.enabled = this.quality < 3;
     this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
     this.resize();
+    this.invalidate();
     this.onQuality?.(this.quality);
   }
 
-  _watchPerformance(raw) {
+  /** Measures frame rate only while the scene is being redrawn continuously. */
+  _watchPerformance(interval) {
     if (document.visibilityState !== 'visible' || this.lockQuality) return;
     const p = (this._perf ||= { t: 0, n: 0, slow: 0 });
-    p.t += raw; p.n += 1;
-    if (p.t < 2) return;
+    p.t += interval; p.n += 1;
+    if (p.n < 90) return;
     const fps = p.n / p.t;
     this.fps = fps;
     p.t = 0; p.n = 0;
-    p.slow = fps < 26 ? p.slow + 1 : 0;
+    p.slow = fps < 24 ? p.slow + 1 : 0;
     if (p.slow >= 2 && (this.quality || 0) < 3) { p.slow = 0; this.setQuality((this.quality || 0) + 1); }
   }
 
   _frame() {
     const raw = this.clock.getDelta();
-    this._watchPerformance(raw);
     const dt = Math.min(raw, 0.05);
     const t = this.clock.elapsedTime;
 
@@ -298,13 +310,21 @@ export class Lab {
     tg.z = THREE.MathUtils.clamp(tg.z, b.minZ, b.maxZ);
     tg.y = THREE.MathUtils.clamp(tg.y, 0.1, b.maxY);
 
-    if (this.highlighted.size) {
-      const amt = 0.14 + 0.12 * Math.sin(t * 4);
-      for (const o of this.highlighted) if (o !== this.hovered) this._paint(o, HILITE_COLOR, amt);
-    }
-
     for (const fn of this.tickers) fn(dt, t);
-    this.controls.update();
+    if (this.controls.update()) this.invalidate();
+    if (this.tween) this.invalidate();
+
+    // Draw only when something has changed, plus a slow refresh as a safety net.
+    const now = performance.now();
+    const since = now - this.lastRender;
+    const maxFps = (this.quality || 0) >= 1 ? 30 : 60;
+    const due = this.needsRender > 0 ? since >= 1000 / maxFps - 2 : since > 500;
+    if (!due) return;
+    if (this.needsRender > 0 && this._prevDrawn && since < 120) this._watchPerformance(since / 1000);
+    this._prevDrawn = this.needsRender > 0;
+    this.needsRender = Math.max(0, this.needsRender - 1);
+    this.lastRender = now;
+    this.renderCount = (this.renderCount || 0) + 1;
     this.renderer.render(this.scene, this.camera);
   }
 }

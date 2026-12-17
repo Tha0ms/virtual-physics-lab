@@ -5,7 +5,7 @@ import { APPARATUS, CATEGORIES, byId } from './apparatus/catalogue.js';
 import { World, LEAD_COLOURS } from './sim/world.js';
 import { Interact } from './sim/interact.js';
 import { Inspector } from './sim/inspector.js';
-import { PRACTICALS, PLANNED } from './practicals/index.js';
+import { PRACTICALS, BOARDS, practicalsFor } from './practicals/index.js';
 import { Session, MODES } from './practical.js';
 
 const $ = (s) => document.querySelector(s);
@@ -13,7 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const badge = (l) => `<span class="badge ${l === 'GCSE' ? 'gcse' : 'alevel'}">${l}</span>`;
 
 const sidebar = $('#sidebar'), panel = $('#panel'), tooltip = $('#tooltip');
-const app = { mode: null, level: localStorage.getItem('vpl-level') || 'all', search: '', showAll: false };
+const app = { mode: null, level: localStorage.getItem('vpl-level') || 'all', board: localStorage.getItem('vpl-board') || 'all', search: '', showAll: false };
 
 let lab;
 try {
@@ -202,19 +202,22 @@ const session = new Session({
 window.__session = session;
 
 function practicalListHTML() {
-  const card = (p, soon) => `
-    <button class="prac-card" ${soon ? 'disabled' : `data-prac="${p.id}"`}>
-      <span class="badges">${p.levels.map(badge).join('')}${p.spec ? `<span class="badge soon">${esc(p.spec)}</span>` : ''}${soon ? '<span class="badge soon">Coming soon</span>' : ''}</span>
+  const card = (p, code) => `
+    <button class="prac-card" data-prac="${p.id}">
+      <span class="badges"><span class="badge code">${esc(code)}</span>${p.levels.map(badge).join('')}</span>
       <strong>${esc(p.title)}</strong>
       <span class="desc">${esc(p.summary)}</span>
     </button>`;
-  const groups = [['A-level', 'A-level required practicals'], ['GCSE', 'GCSE required practicals']];
-  return groups.map(([lvl, title]) => {
-    if (app.level !== 'all' && app.level !== lvl) return '';
-    const ps = PRACTICALS.filter((p) => p.group === lvl);
-    const soon = PLANNED.filter((p) => p.group === lvl);
-    return `<div class="group-title">${title}</div><div class="prac-cards">${ps.map((p) => card(p)).join('')}${soon.map((p) => card(p, true)).join('')}</div>`;
-  }).join('');
+  const boards = app.board === 'all' ? BOARDS : [app.board];
+  const levels = app.level === 'all' ? ['A-level', 'GCSE'] : [app.level];
+  const chips = ['all', ...BOARDS].map((b) => `<button class="${app.board === b ? 'on' : ''}" data-board="${b}">${b === 'all' ? 'All boards' : b}</button>`).join('');
+  const sections = boards.flatMap((board) => levels.map((level) => {
+    const list = practicalsFor(board, level);
+    if (!list.length) return '';
+    const word = board === 'AQA' ? 'required practicals' : board === 'Edexcel' ? 'core practicals' : 'PAGs';
+    return `<div class="group-title">${board} ${level} ${word}</div><div class="prac-cards">${list.map(({ p, s }) => card(p, s.code)).join('')}</div>`;
+  })).join('');
+  return `<div class="board-filter seg" role="group" aria-label="Exam board">${chips}</div>${sections}`;
 }
 
 function enterPracticals() {
@@ -223,13 +226,15 @@ function enterPracticals() {
   interact.select(null);
   world.clear();
   lab.home();
-  sidebar.innerHTML = `<div class="side-head"><h2>Practicals</h2><p>Choose a practical, then choose how much help you want.</p></div>${practicalListHTML()}`;
+  sidebar.innerHTML = `<div class="side-head"><h2>Practicals</h2><p>Choose your exam board, then a practical.</p></div>${practicalListHTML()}`;
   sidebar.querySelectorAll('[data-prac]').forEach((b) => { b.onclick = () => { location.hash = `#/practical/${b.dataset.prac}`; sidebar.classList.remove('open'); }; });
+  sidebar.querySelectorAll('[data-board]').forEach((b) => { b.onclick = () => { app.board = b.dataset.board; localStorage.setItem('vpl-board', app.board); enterPracticals(); }; });
   panel.innerHTML = `
     <div class="panel-body">
       <div class="eyebrow">Practicals</div>
       <h2>Do the real thing</h2>
       <p class="lead">You start with an empty bench. Take the apparatus you need, set it up, take your own readings and analyse them — just like in a real lab.</p>
+      <p>Every AQA, Edexcel and OCR physics practical for GCSE and A-level is here. Choose your exam board on the left to see your list, numbered as in your specification.</p>
       <h3>Choose how much help you want</h3>
       <div class="mode-cards">
         <div><b>Demo</b><span>The lab sets up and runs the practical step by step while you watch. Great for learning the method.</span></div>

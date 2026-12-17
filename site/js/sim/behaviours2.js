@@ -2,12 +2,13 @@
 // density, insulation, refraction tracing and infrared. Merged into BEHAVIOURS.
 import * as THREE from 'three';
 import { BEHAVIOURS, hangingMass, massOf } from './behaviours.js';
+import { markDirty } from './render.js';
 
 const G = 9.81;
 const PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * PI * v); };
-const lcdText = (item, t) => { if (item.rt.lastText !== t) { item.rt.lastText = t; item.obj.userData.setText?.(t); } };
+const lcdText = (item, t) => { if (item.rt.lastText !== t) { item.rt.lastText = t; item.obj.userData.setText?.(t); markDirty(); } };
 const MU = 0.015; // rolling friction coefficient of the trolley
 
 const INSULATION = {
@@ -268,6 +269,8 @@ Object.assign(BEHAVIOURS, {
   },
 });
 
+BEHAVIOURS.dataLogger.results = (it, w) => loggerResults(it, w);
+
 // the beaker's fill button needs the item
 BEHAVIOURS.beaker.controls = (it) => [
   { type: 'buttons', items: [{ label: 'Fill with hot water (80 °C)', primary: true, run: () => { it.state.T = 80; } }] },
@@ -324,9 +327,10 @@ function traceOntoPaper(block, box, w) {
   const P = hit.point.clone(), n = hit.normal.clone(); n.y = 0; n.normalize();
   const yaw = Math.atan2(n.x, n.z);
   const toLocal = (p) => { const d = p.clone().sub(P); const c = Math.cos(-yaw), s = Math.sin(-yaw); return [+(d.x * c + d.z * s).toFixed(4), +(-d.x * s + d.z * c).toFixed(4)]; };
-  const lines = (box.rt.segs || []).slice(0, 3).map(([a, b]) => [toLocal(a), toLocal(b)]);
+  const lines = (box.rt.segs || []).slice(0, block.type === 'planeMirror' ? 2 : 3).map(([a, b]) => [toLocal(a), toLocal(b)]);
   // clip the incident ray to the paper (it starts at the ray box)
-  const outline = [[-0.055, -0.0325], [0.055, -0.0325], [0.055, 0.0325], [-0.055, 0.0325]].map(([x, z]) => toLocal(block.obj.localToWorld(V(x, 0, z))));
+  const [hx, z0, z1] = block.type === 'planeMirror' ? [0.05, -0.004, 0] : [0.055, -0.0325, 0.0325];
+  const outline = [[-hx, z0], [hx, z0], [hx, z1], [-hx, z1]].map(([x, z]) => toLocal(block.obj.localToWorld(V(x, 0, z))));
   for (const s of w.all('tracingSheet')) if (s.state.block === block.uid) w.remove(s);
   const sheet = w.spawn('tracingSheet', { x: P.x, z: P.z, yaw, state: { lines, outline, block: block.uid } });
   sheet.yaw = yaw; w.place(sheet, P.x, P.z);
@@ -337,3 +341,18 @@ function traceOntoPaper(block, box, w) {
   box.state.on = false;
   w.changed('info', 'Rays and outline marked in pencil, and the block lifted off. Now put the protractor on the tracing.');
 }
+
+// ------------------------------------------------------------------------------
+// "Busy" items keep the scene redrawing every frame while they move or animate.
+const busy = {
+  spring: (it) => !!it.parent && (Math.abs(it.state.v) > 2e-4 || it.rt.steady),
+  pendulum: (it) => !!it.parent && (Math.abs(it.state.om) > 2e-4 || Math.abs(it.state.th) > 2e-4),
+  electromagnet: (it) => it.state.ball === 'falling' || it.state.ball === 'releasing',
+  trolley: (it) => it.state.moving,
+  rippleTank: (it) => it.state.on,
+  vibrationGenerator: (it, w) => !!w.acDrive(it, '+', '-'),
+  boylesApparatus: (it) => Math.abs(it.state.T - 293) > 0.05,
+  charlesApparatus: (it) => Math.abs(it.state.gas - it.state.water) > 0.05,
+  thermometer: (it) => { const d = Math.abs(it.state.T - (it.rt.drawnT ?? -99)) > 0.1; if (d) it.rt.drawnT = it.state.T; return d; },
+};
+for (const [k, fn] of Object.entries(busy)) if (BEHAVIOURS[k]) BEHAVIOURS[k].busy = fn;

@@ -3,6 +3,7 @@
 import * as M from './models.js';
 import * as M2 from './models2.js';
 import * as M3 from './models3.js';
+import * as M4 from './models4.js';
 
 export const CATEGORIES = [
   'Measuring instruments',
@@ -215,7 +216,7 @@ export const APPARATUS = [
   {
     id: 'beaker', name: 'Beaker (250 ml)', category: 'Thermal & gases', levels: G,
     build: M.beaker,
-    summary: 'A glass container for holding and heating liquids.',
+    summary: 'A glass container of water. It can be filled with hot water, cold water or crushed ice, heated with an immersion heater, and wrapped in insulation.',
     howTo: ['Measure volumes with a measuring cylinder — the marks on a beaker are only approximate.'],
     tips: ['Hot glass looks the same as cold glass.'],
   },
@@ -490,6 +491,72 @@ export const APPARATUS = [
     build: M3.irDetector,
     summary: 'A thermopile that measures infrared radiation, with a meter that reads in millivolts.',
     howTo: ['Point the open cone at the surface, from a fixed distance (use a ruler).', 'Keep the distance the same for a fair test.'],
+  },
+  {
+    id: 'viscosityTube', name: 'Viscosity tube (glycerol)', category: 'Forces & motion', levels: ['A-level'],
+    build: M4.viscosityTube,
+    summary: 'A tall tube of glycerol with a scale and two rubber bands. A ball bearing dropped in quickly reaches terminal velocity, which depends on the viscosity (Stokes\' law).',
+    howTo: ['Set the upper band low enough that the ball has reached terminal velocity before it passes.', 'Time the ball between the bands with a stopwatch; measure the distance between them on the scale.', 'Measure the ball\'s diameter with a micrometer.'],
+  },
+  {
+    id: 'loudspeaker', name: 'Loudspeaker', category: 'Waves & light', levels: G,
+    build: M4.loudspeaker,
+    summary: 'Turns an alternating signal from a signal generator into a sound wave of the same frequency.',
+    howTo: ['Connect it to a signal generator.', 'Point it at the microphone.'],
+  },
+  {
+    id: 'microphone', name: 'Microphone', category: 'Waves & light', levels: G,
+    build: M4.microphone,
+    summary: 'Turns sound into an electrical signal that you can display on an oscilloscope.',
+    howTo: ['Connect it to an oscilloscope input (channel 2 if you are comparing it with the signal generator).'],
+  },
+  {
+    id: 'collisionTable', name: 'Collision table with video camera', category: 'Forces & motion', levels: ['A-level'],
+    build: M4.collisionTable,
+    summary: 'A ball bearing rolls down a short ramp and hits a second ball. An overhead camera records the motion; the video frames are analysed to find velocities and check momentum is conserved.',
+    howTo: ['Set how far off-centre the collision is.', 'Record a video, then use the frame positions (every 0.04 s) to work out each ball\'s velocity before and after.'],
+  },
+  {
+    id: 'led', name: 'LED', category: 'Electricity', levels: G,
+    build: M4.led,
+    summary: 'A light-emitting diode. It only lights once the pd across it reaches a threshold that depends on the photon energy: eV ≈ hc/λ.',
+    howTo: ['Connect it in series with a protective resistor, anode (left) to the positive side.', 'Increase the pd slowly until it just lights.'],
+  },
+  {
+    id: 'absorber', name: 'Absorber holder', category: 'Fields & nuclear', levels: G,
+    build: M4.absorber,
+    summary: 'Holds sheets of lead, aluminium or paper between a radioactive source and a GM tube.',
+    howTo: ['Place it in line between the source and the GM tube.', 'Choose the material and thickness in its controls.'],
+  },
+  {
+    id: 'pressureLaw', name: 'Pressure law apparatus', category: 'Thermal & gases', levels: ['A-level'],
+    build: M4.pressureLaw,
+    summary: 'A flask of air in a water bath, connected to a pressure gauge. Heating the air at constant volume increases its pressure.',
+    howTo: ['Change the water temperature, stir and wait before reading the gauge and thermometer.', 'Plot pressure against temperature and extrapolate to zero pressure.'],
+  },
+  {
+    id: 'metalRod', name: 'Metal rod (1.0 m)', category: 'Waves & light', levels: ['GCSE'],
+    build: M4.metalRod,
+    summary: 'A steel rod clamped at its centre. Struck on the end, it rings at a frequency whose wavelength is twice the rod\'s length.',
+    howTo: ['Clamp it at its centre.', 'Strike one end with the hammer and record the sound with a microphone and oscilloscope.'],
+  },
+  {
+    id: 'hammer', name: 'Hammer', category: 'Waves & light', levels: ['GCSE'],
+    build: M4.hammer,
+    summary: 'A small rubber-headed hammer for striking a metal rod.',
+    howTo: ['Click the rod and strike it (the hammer must be on the bench).'],
+  },
+  {
+    id: 'planeMirror', name: 'Plane mirror', category: 'Waves & light', levels: ['GCSE'],
+    build: M4.planeMirror,
+    summary: 'A flat mirror in a holder. The angle of reflection equals the angle of incidence.',
+    howTo: ['Shine a ray at it, mark the rays and lift it off, then measure both angles from the normal.'],
+  },
+  {
+    id: 'unknownMass', name: 'Unknown mass (X)', category: 'Forces & motion', levels: ['A-level'],
+    build: M4.unknownMass,
+    summary: 'A mass with a hook and no label — find its mass from how it oscillates on a spring.',
+    howTo: ['Hang it on a spring and time its oscillations.'],
   },
 ];
 

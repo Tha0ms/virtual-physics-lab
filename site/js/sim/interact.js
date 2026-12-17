@@ -99,6 +99,7 @@ export class Interact {
 
   move(e) {
     if (!this.enabled) return;
+    if (this.drag || this.wiring) this.lab.invalidate();
     const d = this.drag;
     if (d) {
       if (!d.started) {
@@ -235,6 +236,7 @@ export class Interact {
 
   frame() {
     const t = this.hoverTerm || this.wiring;
+    const ringWas = this.termRing.visible;
     if (t && this.world.get(t.uid)) {
       const it = this.world.get(t.uid);
       this.termRing.position.copy(this.world.termWorld(it, t.id));
@@ -242,6 +244,7 @@ export class Interact {
       this.termRing.visible = true;
       this.termRing.material.color.setHex(this.wiring ? 0x2fd37a : 0xffcc00);
     } else this.termRing.visible = false;
+    if (ringWas !== this.termRing.visible) this.lab.invalidate();
     if (this.selection?.item && !this.world.items.has(this.selection.item.uid)) this.select(null);
   }
 }

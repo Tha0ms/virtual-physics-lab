@@ -1,6 +1,7 @@
 // How each piece of apparatus behaves in the sandbox: terminals, attachment points,
 // controls, circuit elements and physics. Keyed by catalogue id.
 import * as THREE from 'three';
+import { markDirty } from './render.js';
 
 const G = 9.81;
 const PI = Math.PI;
@@ -36,7 +37,7 @@ export function massOf(w, item) {
   return m;
 }
 
-const lcdText = (item, t) => { if (item.rt.lastText !== t) { item.rt.lastText = t; item.obj.userData.setText?.(t); } };
+const lcdText = (item, t) => { if (item.rt.lastText !== t) { item.rt.lastText = t; item.obj.userData.setText?.(t); markDirty(); } };
 
 // ---------------------------------------------------------------------------
 export const BEHAVIOURS = {
@@ -516,6 +517,7 @@ export const BEHAVIOURS = {
       const s = it.state;
       const cycles = f * (10 * s.tb) / 1000;
       it.obj.userData.setWave({ cycles, amp: peak / (4 * s.vd), offset: dc / (4 * s.vd) });
+      markDirty();
     },
     controls: () => [
       { type: 'select', key: 'tb', label: 'Time-base (per division)', num: true, options: [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].map((v) => [v, `${v} ms/div`]) },
@@ -576,6 +578,8 @@ export const BEHAVIOURS = {
       it.rt.acc = 0;
       const lambda = 0.24 / it.state.f; // wave speed 0.24 m/s in shallow water
       it.obj.userData.setWave(lambda, it.rt.phase, it.state.on);
+      if (it.state.on || it.rt.wasOn) markDirty();
+      it.rt.wasOn = it.state.on;
       it.obj.userData.bar.position.y = 0.216 + (it.state.on ? Math.sin(it.rt.phase * 20) * 0.001 : 0);
     },
     controls: () => [
@@ -741,8 +745,18 @@ function countRate(gm, w) {
     const tip = src.obj.localToWorld(V(-0.016, 0.06, 0));
     const to = tip.clone().sub(win);
     const d = to.length();
-    const f = Math.max(0.15, to.normalize().dot(facing));
-    rate += (0.25 * f) / (d + 0.009) ** 2;
+    const f = Math.max(0.15, to.clone().normalize().dot(facing));
+    // absorbers between the source and the tube
+    let att = 1;
+    for (const ab of w.all('absorber')) {
+      const c = ab.obj.localToWorld(V(0, 0.071, 0));
+      const along = c.clone().sub(win).dot(to) / (d * d);
+      if (along <= 0 || along >= 1) continue;
+      const closest = win.clone().addScaledVector(to, along);
+      if (closest.distanceTo(c) > 0.03) continue;
+      att *= Math.exp(-({ lead: 0.058, aluminium: 0.016, paper: 0.0005 }[ab.state.mat] || 0) * ab.state.mm);
+    }
+    rate += (0.25 * f * att) / (d + 0.009) ** 2;
   }
   return rate;
 }
@@ -863,11 +877,12 @@ function traceLaser(it, w) {
     if (sc.rt.key === key) continue;
     sc.rt.key = key;
     sc.obj.userData.draw(sc === scr?.el ? pattern : null, s.colour === 'green' ? [40, 230, 80] : [255, 40, 30], scr?.loc.y ?? 0.1);
+    markDirty();
   }
 }
 
 function clearScreens(it, screens) {
-  for (const sc of screens) if (sc.rt.key !== 'blank') { sc.rt.key = 'blank'; sc.obj.userData.draw(null); }
+  for (const sc of screens) if (sc.rt.key !== 'blank') { sc.rt.key = 'blank'; sc.obj.userData.draw(null); markDirty(); }
 }
 
 function traceRay(it, w) {
@@ -896,7 +911,29 @@ function traceRay(it, w) {
         if (!best || tw < best.t) best = { t: tw, b, n: nrm.clone().transformDirection(b.obj.matrixWorld).setY(0).normalize() };
       }
     }
+    // plane mirrors: a reflecting segment along local x at z = 0
+    for (const m of w.all('planeMirror')) {
+      if (m.parent) continue;
+      const inv = m.obj.matrixWorld.clone().invert();
+      const o = O.clone().applyMatrix4(inv), d = D.clone().transformDirection(inv);
+      if (Math.abs(d.z) < 1e-9) continue;
+      const t = -o.z / d.z;
+      if (t < 1e-5) continue;
+      const p = o.clone().addScaledVector(d, t);
+      if (Math.abs(p.x) > 0.05) continue;
+      const tw = p.clone().applyMatrix4(m.obj.matrixWorld).sub(O).length();
+      if (!best || tw < best.t) best = { t: tw, b: m, mirror: true, n: V(0, 0, 1).transformDirection(m.obj.matrixWorld).setY(0).normalize() };
+    }
     if (!best) { segs.push([O, O.clone().addScaledVector(D, 0.8)]); break; }
+    if (best.mirror) {
+      const P = O.clone().addScaledVector(D, best.t); P.y = y;
+      segs.push([O, P]);
+      let n = best.n.clone(); if (n.dot(D) > 0) n.negate();
+      if (!it.rt.hitsTmp) it.rt.hitsTmp = { block: best.b.uid, point: P.clone(), normal: n.clone() };
+      D = D.clone().addScaledVector(n, -2 * D.dot(n)).normalize();
+      O = P.clone().addScaledVector(D, 1e-4);
+      continue;
+    }
     const P = O.clone().addScaledVector(D, best.t); P.y = y;
     segs.push([O, P]);
     // refraction at the surface
@@ -914,6 +951,8 @@ function traceRay(it, w) {
   }
   const beams = pool(it, w, segs.length, 0xfff0a0, 0.0012);
   segs.forEach(([a, b], i) => setSegment(beams[i], a, b));
+  const k = segs.map(([a, b]) => `${b.x.toFixed(4)},${b.z.toFixed(4)}`).join('|');
+  if (k !== it.rt.segKey) { it.rt.segKey = k; markDirty(); }
   it.rt.segs = segs;
   it.rt.hit = it.rt.hitsTmp;
 }

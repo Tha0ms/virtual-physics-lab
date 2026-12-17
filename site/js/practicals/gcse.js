@@ -480,7 +480,7 @@ export const gDensity = {
       title: 'Weigh the stone',
       text: '<p>Take the cube off and weigh the <b>stone</b>.</p>',
       check: (c) => (c.attachedTo(c.find('stone'), 'balance') ? true : 'Put the stone on the balance.'),
-      demo: async (c) => { const cube = c.item('cube'); c.w.detach(cube); c.w.place(cube, -0.35, 0.15); const s = c.role('stone', 'stone', { x: 0.25, z: 0.4 }); c.attach(s, 'bal', 'pan'); await c.wait(500); c.rt_stone = parseFloat(c.lcd('bal')); },
+      demo: async (c) => { const cube = c.item('cube'); c.w.detach(cube); c.w.place(cube, -0.35, 0.15); const s = c.role('stone', 'stone', { x: 0.25, z: 0.4 }); c.attach(s, 'bal', 'pan'); await c.wait(500); },
     },
     {
       title: 'Fill the eureka can',
@@ -533,7 +533,7 @@ export const gDensity = {
 
 // ----------------------------------------------------------- thermal insulation
 const INS = [['none', 'No insulation'], ['newspaper', 'Newspaper'], ['bubble', 'Bubble wrap'], ['cotton', 'Cotton wool'], ['foam', 'Foam']];
-const INS_K = { none: 0.0009, newspaper: 0.00062, bubble: 0.0005, cotton: 0.00038, foam: 0.0003 };
+const INS_K = { none: 0.55 / 727, newspaper: 0.38 / 727, bubble: 0.31 / 727, cotton: 0.24 / 727, foam: 0.18 / 727 }; // h / heat capacity
 export const gInsulation = {
   id: 'g-insulation', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE'],
   title: 'Thermal insulation',

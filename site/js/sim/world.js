@@ -4,8 +4,10 @@ import { Lab } from '../lab.js';
 import { createApparatus, byId } from '../apparatus/catalogue.js';
 import { BEHAVIOURS } from './behaviours.js';
 import './behaviours2.js';
+import './behaviours3.js';
 import { solveCircuit, elementCurrent } from './circuit.js';
 import { MAIN_BENCH } from '../room.js';
+import { render } from './render.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpBox = new THREE.Box3();
@@ -38,7 +40,7 @@ export class World {
 
   B(item) { return BEHAVIOURS[item.type] || {}; }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  changed(kind = 'state', payload) { for (const fn of this.listeners) fn(kind, payload); }
+  changed(kind = 'state', payload) { this.lab.invalidate(); for (const fn of this.listeners) fn(kind, payload); }
   warn(msg) { this.changed('warn', msg); }
 
   // ------------------------------------------------------------------ items
@@ -357,6 +359,7 @@ export class World {
     const key = `${pa.x.toFixed(4)},${pa.y.toFixed(4)},${pa.z.toFixed(4)}|${pb.x.toFixed(4)},${pb.y.toFixed(4)},${pb.z.toFixed(4)}|${lead.color}|${lead.selected ? 1 : 0}`;
     if (key === lead.key) return;
     lead.key = key;
+    this.lab.invalidate();
     const da = this.termDirWorld(ia, lead.a.id), db = this.termDirWorld(ib, lead.b.id);
     const dist = pa.distanceTo(pb);
     const reach = Math.min(0.05, 0.02 + dist * 0.15);
@@ -407,6 +410,10 @@ export class World {
       this.leadGroup.add(m);
     }
     const env = lead.envelope || (() => 0);
+    const skey = `${pa.x.toFixed(4)},${pa.y.toFixed(4)},${pa.z.toFixed(4)}|${pb.x.toFixed(4)},${pb.z.toFixed(4)}|${env(0.25).toFixed(5)},${env(0.5).toFixed(5)}|${lead.selected ? 1 : 0}`;
+    if (skey === lead.key) return;
+    lead.key = skey;
+    this.lab.invalidate();
     const pos = lead.mesh.geometry.attributes.position;
     const N = lead.N;
     for (let i = 0; i <= N; i++) {
@@ -537,6 +544,12 @@ export class World {
       if (it.terms.length) this.syncPickers(it);
     }
     for (const l of this.leads) this._updateLeadMesh(l);
+    // redraw only if something visible changed
+    if (render.dirty) { render.dirty = false; this.lab.invalidate(); }
+    for (const it of this.items.values()) {
+      const busy = this.B(it).busy;
+      if (busy && busy(it, this)) { this.lab.invalidate(); break; }
+    }
   }
 
   // ------------------------------------------------------------- save/load

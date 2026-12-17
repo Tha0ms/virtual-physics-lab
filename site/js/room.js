@@ -70,6 +70,7 @@ function bench({ w, d }, topColor = 0x2e3338, cabinetColor = 0xa9b9c9) {
   const g = new THREE.Group();
   const top = box(w, 0.05, d, std(topColor, { roughness: 0.35 }), 0.01);
   top.position.y = BENCH_Y - 0.025;
+  top.userData.benchTop = true;
   g.add(top);
   const cab = box(w - 0.12, BENCH_Y - 0.12, d - 0.16, std(cabinetColor, { roughness: 0.7 }));
   cab.position.y = (BENCH_Y - 0.12) / 2 + 0.07;
@@ -220,7 +221,22 @@ export function buildRoom(scene) {
     const s = stool(); s.position.set(x, 0, z); room.add(s);
   }
 
-  room.traverse((o) => { if (o.isMesh) o.userData.room = true; });
+  // The room is scenery: cheap (Lambert) materials, no shadow casting, and only the
+  // bench tops receive shadows. This keeps the GPU cost low on school laptops.
+  room.traverse((o) => {
+    if (!o.isMesh) return;
+    o.userData.room = true;
+    o.castShadow = false;
+    o.receiveShadow = !!o.userData.benchTop;
+    const m = o.material;
+    if (m && m.isMeshStandardMaterial && !o.userData.benchTop) {
+      o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, side: m.side });
+      m.dispose();
+    }
+  });
+  room.matrixAutoUpdate = false;
+  room.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  room.updateMatrixWorld(true);
   scene.add(room);
   return room;
 }

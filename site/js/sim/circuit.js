@@ -9,7 +9,7 @@ export function solveCircuit(nodeCount, elements, dt) {
   let V = new Float64Array(n);
   // initial guesses for nonlinear elements
   for (const e of elements) {
-    if (e.type === 'D') e._vd = e._vd ?? 0.6;
+    if (e.type === 'D') e._vd = e._vd ?? 0.6 + (e.shift || 0);
     if (e.type === 'LAMP') e._R = e._R ?? e.Rcold;
   }
   let ok = true;
@@ -35,10 +35,10 @@ export function solveCircuit(nodeCount, elements, dt) {
           break;
         }
         case 'D': {
-          const Is = 1e-12, nVt = 1.8 * VT;
-          const vd = Math.min(e._vd, 0.9);
-          const id = Is * (Math.exp(vd / nVt) - 1);
-          const gd = Math.max(Is / nVt * Math.exp(vd / nVt), 1e-12);
+          const Is = 1e-12, nVt = 1.8 * VT, sh = e.shift || 0;
+          const vd = Math.min(e._vd, 0.9 + sh);
+          const id = Is * (Math.exp((vd - sh) / nVt) - 1);
+          const gd = Math.max(Is / nVt * Math.exp((vd - sh) / nVt), 1e-12);
           stamp(e.a, e.b, gd + 1e-9);
           inject(e.a, e.b, id - gd * vd);
           break;
@@ -58,7 +58,7 @@ export function solveCircuit(nodeCount, elements, dt) {
       if (e.type === 'D') {
         nonlinear = true;
         const vd = (e.a >= 0 ? V[e.a] : 0) - (e.b >= 0 ? V[e.b] : 0);
-        const step = Math.max(-0.1, Math.min(0.1, vd - e._vd));
+        const step = Math.max(-0.25, Math.min(0.1, vd - e._vd));
         e._vd += step;
       } else if (e.type === 'LAMP') {
         nonlinear = true;
@@ -103,7 +103,7 @@ export function elementCurrent(e, V) {
     case 'LAMP': return (va(e.a) - va(e.b)) / e._R;
     case 'V': return (e.V - (va(e.p) - va(e.n))) / Math.max(e.r, 1e-4);
     case 'C': return (e.C / Math.max(e._dt, 1e-5)) * ((va(e.a) - va(e.b)) - e.v0);
-    case 'D': { const vd = va(e.a) - va(e.b); return 1e-12 * (Math.exp(Math.min(vd, 0.95) / (1.8 * VT)) - 1); }
+    case 'D': { const sh = e.shift || 0; const vd = va(e.a) - va(e.b); return 1e-12 * (Math.exp((Math.min(vd, 0.95 + sh) - sh) / (1.8 * VT)) - 1); }
     default: return 0;
   }
 }
