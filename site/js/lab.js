@@ -241,8 +241,41 @@ export class Lab {
     return { x: ((p.x + 1) / 2) * el.clientWidth, y: ((1 - p.y) / 2) * el.clientHeight, visible: p.z < 1 };
   }
 
+  /**
+   * Graphics quality: 0 = full, 1 = lower resolution, 2 = simpler shadows, 3 = no shadows.
+   * Steps down automatically if the frame rate stays low (slow Chromebooks, older tablets).
+   */
+  setQuality(level) {
+    this.quality = Math.max(0, Math.min(3, level));
+    const r = this.renderer;
+    r.setPixelRatio(this.quality >= 1 ? 1 : Math.min(window.devicePixelRatio, 2));
+    const sun = this.scene.children.find((o) => o.isDirectionalLight);
+    if (sun) {
+      const size = this.quality >= 2 ? 1024 : 2048;
+      if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    }
+    r.shadowMap.type = this.quality >= 2 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    r.shadowMap.enabled = this.quality < 3;
+    this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    this.resize();
+    this.onQuality?.(this.quality);
+  }
+
+  _watchPerformance(raw) {
+    if (document.visibilityState !== 'visible' || this.lockQuality) return;
+    const p = (this._perf ||= { t: 0, n: 0, slow: 0 });
+    p.t += raw; p.n += 1;
+    if (p.t < 2) return;
+    const fps = p.n / p.t;
+    this.fps = fps;
+    p.t = 0; p.n = 0;
+    p.slow = fps < 26 ? p.slow + 1 : 0;
+    if (p.slow >= 2 && (this.quality || 0) < 3) { p.slow = 0; this.setQuality((this.quality || 0) + 1); }
+  }
+
   _frame() {
     const raw = this.clock.getDelta();
+    this._watchPerformance(raw);
     const dt = Math.min(raw, 0.05);
     const t = this.clock.elapsedTime;
 

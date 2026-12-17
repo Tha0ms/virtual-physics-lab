@@ -211,21 +211,28 @@ export function clampStand({ rodHeight = 0.8, height = 0.5, angle = 0, reach = 0
   const arm = rodX(0.0048, reach, rodM); arm.position.x = reach / 2 + 0.02;
   const jawM = std(0x3d4148, { metalness: 0.5, roughness: 0.4 });
   const corkM = std(0xb98a5a, { roughness: 0.95 });
+  const jawRod = at(rodZ(0.0025, 0.03, rodM), -0.006, 0, 0);
   const jaws = group(
     at(box(0.028, 0.004, 0.026, jawM), 0, 0.009, 0),
     at(box(0.028, 0.004, 0.026, jawM), 0, -0.009, 0),
     at(box(0.024, 0.0025, 0.022, corkM), 0, 0.0058, 0),
     at(box(0.024, 0.0025, 0.022, corkM), 0, -0.0058, 0),
-    at(rodZ(0.0025, 0.03, rodM), -0.006, 0, 0),
+    jawRod,
   );
   jaws.position.x = reach + 0.02;
   pivot.add(boss, screw, screwHead, arm, jaws);
+  /** Turn the jaws to grip something flat and vertical (like a metre rule) instead of hanging things. */
   g.add(pivot);
   const r = reach + 0.02;
   g.userData.rodHeight = rodHeight;
   g.userData.setClamp = (h, a = 0) => { pivot.position.y = h; pivot.rotation.y = a; };
   g.userData.clampPoint = () => new THREE.Vector3(r * Math.cos(pivot.rotation.y), pivot.position.y, -r * Math.sin(pivot.rotation.y));
   g.userData.setClamp(height, angle);
+  g.userData.setGrip = (vertical) => {
+    jaws.rotation.x = vertical ? PI / 2 : 0;
+    jawRod.visible = !vertical;
+    jaws.position.x = reach + 0.02 + (vertical ? 0.004 : 0);
+  };
   return g;
 }
 

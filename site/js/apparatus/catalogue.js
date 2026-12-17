@@ -2,6 +2,7 @@
 // To add a new piece of apparatus: write a model in models.js, then add an entry here.
 import * as M from './models.js';
 import * as M2 from './models2.js';
+import * as M3 from './models3.js';
 
 export const CATEGORIES = [
   'Measuring instruments',
@@ -45,10 +46,10 @@ export const APPARATUS = [
   },
   {
     id: 'protractor', name: 'Protractor', category: 'Measuring instruments', levels: G,
-    build: M.protractor,
-    summary: 'Measures angles in degrees, for example the angles of incidence and refraction in a light practical.',
+    build: M3.protractor,
+    summary: 'A full-circle angle measurer. 0° lines up with the normal, so you can read angles of incidence and refraction directly.',
     resolution: '1°',
-    howTo: ['Put the centre cross exactly on the point where the ray meets the surface.', 'Line up the 0° line with the normal (not with the surface) when measuring angles of incidence and refraction.', 'Read the scale that starts at 0 on your normal.'],
+    howTo: ['Put the centre exactly on the point where the ray meets the surface (drag it onto a ray tracing and it snaps there).', 'The dashed 0° line lies along the normal; read where each pencil ray crosses the scale.'],
     tips: ['Use a sharp pencil — thick lines can add a couple of degrees of uncertainty.'],
   },
   {
@@ -82,10 +83,10 @@ export const APPARATUS = [
   },
   {
     id: 'newtonMeter', name: 'Newton meter', category: 'Measuring instruments', levels: G,
-    build: M.newtonMeter,
+    build: M3.newtonMeter,
     summary: 'A spring balance that measures force (including weight) in newtons.',
     resolution: '0.1 N to 0.5 N depending on range',
-    howTo: ['Check it reads zero when nothing hangs on it, and adjust if needed.', 'Hold it vertically when measuring weight.', 'Choose a range that suits the force — a 10 N meter is poor for 0.3 N.'],
+    howTo: ['Hang it from a clamp, and hang the object (or a mass hanger) from its hook.', 'Check it reads zero first, and read the pointer at eye level.', 'Choose a range that suits the force — a 10 N meter is poor for 0.3 N.'],
   },
   {
     id: 'balance', name: 'Top-pan balance', category: 'Measuring instruments', levels: G,
@@ -125,22 +126,22 @@ export const APPARATUS = [
   },
   {
     id: 'trolley', name: 'Dynamics trolley', category: 'Forces & motion', levels: G,
-    build: M.trolley,
-    summary: 'A low-friction trolley for investigating force, mass and acceleration. The card on top cuts through light gates.',
-    howTo: ['Measure the length of the card with a rule — the data logger needs it to work out speed.', 'Release from rest from the same point each time.'],
+    build: M3.trolley,
+    summary: 'A low-friction trolley for investigating force, mass and acceleration. The 10 cm card on top cuts through light gates.',
+    howTo: ['Put it on the runway (drag it onto the high end).', 'Tie a string from its hook over a bench pulley, with a mass hanger on the end, to pull it.', 'Release it from rest from the same point each time.'],
   },
   {
     id: 'ramp', name: 'Ramp (runway)', category: 'Forces & motion', levels: G,
-    build: M.ramp,
-    summary: 'A wooden runway that can be tilted with a block, used with trolleys to study motion or to compensate for friction.',
-    howTo: ['Tilt the ramp until a trolley, given a small push, rolls at constant speed — this compensates for friction.', 'Keep the angle the same for a fair test.'],
+    build: M3.ramp,
+    summary: 'A 1 m runway that tilts on a block. Tilting it slightly compensates for friction, so a trolley rolls at a steady speed.',
+    howTo: ['Set the angle in its controls.', 'Friction is compensated when a trolley, given a push, passes both light gates at the same speed.', 'Put the low end near the pulley at the end of the bench.'],
   },
   {
     id: 'lightGate', name: 'Light gate', category: 'Forces & motion', levels: G,
-    build: M.lightGate,
-    summary: 'A beam of light shines across the gate. A data logger times how long an object blocks the beam, so speed = card length ÷ time.',
+    build: M3.lightGate,
+    summary: 'A beam of light shines across the gate. A data logger times how long the card on a trolley blocks the beam, so speed = card length ÷ time.',
     resolution: 'about 0.001 s',
-    howTo: ['Position the gate so the card (not the trolley body) breaks the beam.', 'Enter the card length into the data logger.', 'Two gates, or a double card, let the logger calculate acceleration.'],
+    howTo: ['Stand it across the runway so the card (not the trolley body) breaks the beam — adjust the beam height.', 'Connect it to input A or B of a data logger.', 'With two gates the logger also calculates the acceleration.'],
     tips: ['Far more precise than a stopwatch because there is no reaction time.'],
   },
 
@@ -404,7 +405,7 @@ export const APPARATUS = [
   },
   {
     id: 'searchCoil', name: 'Search coil', category: 'Fields & nuclear', levels: ['A-level'],
-    build: M2.searchCoil,
+    build: M3.searchCoil,
     summary: 'A small coil of many turns. An alternating field through it induces an emf, ε = NAωB cos θ, which you see on an oscilloscope.',
     howTo: ['Place it at the centre of the large coil.', 'Rotate it in steps and read the angle on its protractor.', 'Connect it to the oscilloscope input and measure the peak voltage.'],
   },
@@ -438,6 +439,57 @@ export const APPARATUS = [
     build: M2.fiducialMarker,
     summary: 'A pointer placed at the centre of a swing. Start and stop timing as the object passes it, where it moves fastest.',
     howTo: ['Place it directly below the pendulum bob or mass when at rest.'],
+  },
+  {
+    id: 'dataLogger', name: 'Data logger', category: 'Measuring instruments', levels: G,
+    build: M3.dataLogger,
+    summary: 'Times how long the card blocks each light gate, and calculates speeds and acceleration.',
+    resolution: '0.001 s',
+    howTo: ['Connect light gates to inputs A and B.', 'Enter the length of the card in its controls.', 'Gate A must be the first gate the trolley passes.'],
+  },
+  {
+    id: 'measuringCylinder', name: 'Measuring cylinder (100 ml)', category: 'Measuring instruments', levels: G,
+    build: M3.measuringCylinder,
+    summary: 'Measures the volume of a liquid. Lowering an object into the water raises the level by the object\'s volume.',
+    resolution: '1 ml',
+    howTo: ['Read the bottom of the meniscus at eye level.', 'Stand it on a flat surface.'],
+  },
+  {
+    id: 'eurekaCan', name: 'Eureka can', category: 'Measuring instruments', levels: ['GCSE'],
+    build: M3.eurekaCan,
+    summary: 'A displacement can. Fill it until water drips from the spout, then lower an object in: the water it displaces flows out of the spout into a measuring cylinder.',
+    howTo: ['Fill it past the spout and let it drip until it stops.', 'Put an empty measuring cylinder under the spout before lowering the object in.'],
+  },
+  {
+    id: 'stone', name: 'Irregular object (stone)', category: 'Measuring instruments', levels: ['GCSE'],
+    build: M3.stone,
+    summary: 'An object with an irregular shape. Find its volume by displacement and its mass with a balance.',
+    howTo: ['Weigh it on a top-pan balance.', 'Lower it gently into a eureka can or measuring cylinder.'],
+  },
+  {
+    id: 'metalCube', name: 'Metal cube', category: 'Measuring instruments', levels: ['GCSE'],
+    build: M3.metalCube,
+    summary: 'A regular solid. Measure its sides with a ruler to find its volume, and weigh it to find its mass.',
+    howTo: ['Measure each side in cm with a 30 cm ruler. Volume = length × width × height.'],
+  },
+  {
+    id: 'tracingSheet', name: 'Ray tracing on paper', category: 'Waves & light', levels: ['GCSE'], hidden: true,
+    build: M3.tracingSheet,
+    summary: 'Paper with the outline of the glass block and the rays marked on it in pencil, with the normal drawn at the point where the ray entered.',
+    howTo: ['Put the protractor on it — it snaps to the point where the ray entered the block.', 'Measure the angle of incidence (outside) and refraction (inside) from the normal.'],
+  },
+  {
+    id: 'leslieCube', name: 'Leslie cube', category: 'Thermal & gases', levels: ['GCSE'],
+    build: M3.leslieCube,
+    summary: 'A metal cube filled with hot water. Its four sides are matt black, shiny black, matt white and shiny silver, so you can compare the infrared each one emits.',
+    howTo: ['Fill it with hot water from the controls.', 'Point an infrared detector at each face in turn, from the same distance.'],
+    tips: ['It is full of very hot water — do not touch it.'],
+  },
+  {
+    id: 'irDetector', name: 'Infrared detector', category: 'Thermal & gases', levels: ['GCSE'],
+    build: M3.irDetector,
+    summary: 'A thermopile that measures infrared radiation, with a meter that reads in millivolts.',
+    howTo: ['Point the open cone at the surface, from a fixed distance (use a ruler).', 'Keep the distance the same for a fair test.'],
   },
 ];
 

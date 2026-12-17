@@ -296,7 +296,7 @@ export class Session {
     const head = cols.map((c) => `<th>${esc(c.label)}</th>`).join('');
     const body = this.rows.map((r, ri) => `<tr>${cols.map((c) => c.calc
       ? `<td class="calc">${fmtNum(derived[ri][c.key], c.dp)}</td>`
-      : `<td><input inputmode="decimal" data-r="${ri}" data-k="${c.key}" value="${esc(r[c.key] ?? '')}" aria-label="${esc(c.label)} row ${ri + 1}"></td>`).join('')}</tr>`).join('');
+      : `<td><input ${c.text ? 'class="text"' : 'inputmode="decimal"'} data-r="${ri}" data-k="${c.key}" value="${esc(r[c.key] ?? '')}" aria-label="${esc(c.label)} row ${ri + 1}"></td>`).join('')}</tr>`).join('');
     const fit = this.fit();
     return `
       <p class="muted small">${this.mode === 'demo' ? 'In demo mode the readings are filled in for you as each step runs.' : 'Type in your readings from the instruments. Grey columns are calculated for you.'}</p>
@@ -320,10 +320,12 @@ export class Session {
 
   points() {
     const g = this.p.graph;
+    if (!g) return [];
     return this.derivedRows().map((r) => [r[g.x], r[g.y]]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
   }
 
   fit() {
+    if (!this.p.graph) return null;
     const pts = this.points();
     if (pts.length < 2) return null;
     return linearFit(pts.map((p) => p[0]), pts.map((p) => p[1]));

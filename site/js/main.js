@@ -37,7 +37,7 @@ function toast(msg, ms = 3200) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
-world.on((kind, payload) => { if (kind === 'warn') toast(`⚠ ${payload}`, 6000); });
+world.on((kind, payload) => { if (kind === 'warn') toast(`⚠ ${payload}`, 6000); if (kind === 'info') toast(payload, 5000); });
 
 // ---------------------------------------------------------- interaction
 const inspector = new Inspector($('#float-card'), { world, lab, interact: null });
@@ -97,7 +97,7 @@ $('#btn-clear').onclick = () => {
 // ------------------------------------------------------------ inventory
 function inventoryHTML() {
   const q = app.search.trim().toLowerCase();
-  const match = (a) => levelOk(a.levels) && (!q || a.name.toLowerCase().includes(q) || a.summary.toLowerCase().includes(q));
+  const match = (a) => !a.hidden && levelOk(a.levels) && (!q || a.name.toLowerCase().includes(q) || a.summary.toLowerCase().includes(q));
   const row = (a, extra = '') => `<li><button data-add="${a.id}" title="Put on the bench">
       <span>${esc(a.name)}</span><span class="add-meta">${extra}<span class="plus">+</span></span></button></li>`;
   let kit = '';
@@ -289,6 +289,19 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') help.hidde
 window.addEventListener('beforeunload', () => { saveSandbox(); session.save(true); });
 
 function safeParse(s) { try { return JSON.parse(s); } catch { return null; } }
+
+// Graphics quality: ?quality=low|medium|high to force it, ?fps to show a frame-rate meter.
+const params = new URLSearchParams(location.search);
+const forced = { high: 0, medium: 1, low: 3 }[params.get('quality')];
+if (forced !== undefined) { lab.lockQuality = true; lab.setQuality(forced); }
+else if (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) lab.setQuality(1);
+lab.onQuality = (q) => { if (q >= 2) toast('Graphics simplified to keep things running smoothly on this device.'); };
+if (params.has('fps')) {
+  const meter = document.createElement('div');
+  meter.className = 'fps';
+  $('#stage').appendChild(meter);
+  setInterval(() => { meter.textContent = `${(lab.fps || 0).toFixed(0)} fps · quality ${['high', 'medium', 'low-shadow', 'low'][lab.quality || 0]}`; }, 500);
+}
 
 route();
 setTimeout(() => $('#loading').classList.add('gone'), 300);

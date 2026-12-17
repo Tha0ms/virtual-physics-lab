@@ -7,14 +7,16 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
   solver (including capacitors, diodes and lamps), standing waves, laser interference and diffraction,
   refraction, springs and pendulums, free fall with an electromagnet and trapdoor, heating, gas laws,
   magnetic forces, induction and gamma counting.
-- **Practicals** — all 12 AQA A-level required practicals (plus 5 GCSE ones). Students set up the apparatus
+- **Practicals** — all 12 AQA A-level required practicals and all 10 AQA GCSE physics required practicals. Students set up the apparatus
   and take the readings themselves, with three levels of help:
   - **Demo** – the lab sets up and runs each step while the student watches.
   - **Guided** – the student does each step; it ticks off automatically when their set-up is right, with
     hints and a "Show me" button.
   - **Independent** – just the aim, the kit and a results table; "Check my set-up" gives feedback.
 - Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
-- Benches and results are saved in the browser. Works on Chromebooks, laptops, tablets and phones.
+- Benches and results are saved in the browser. Works on Chromebooks, laptops, tablets and phones (mouse or touch).
+- Graphics automatically simplify on slower devices. Add `?quality=low`, `?quality=medium` or `?quality=high`
+  to the address to force a setting, and `?fps` to show a frame-rate meter (handy when trying a new device).
 - No build step and no server: plain HTML/CSS/JS modules with [Three.js](https://threejs.org) bundled in `site/vendor/`.
 
 Live site: https://tha0ms.github.io/virtual-physics-lab/
@@ -34,10 +36,12 @@ site/
       kit.js              shape helpers (boxes, LCDs, scales, leads, terminals…)
       models.js           3D models (measuring, mechanics, electricity…)
       models2.js          3D models (components, waves & optics, fields, gases, nuclear)
+      models3.js          3D models (trolley, runway, light gates, data logger, density, refraction, infrared)
       catalogue.js        name, category, description, how-to-use and resolution for each item
     sim/
       world.js            items on the bench, attachments (sockets/plugs), leads, nets, save/load
       behaviours.js       how each item behaves: terminals, sockets, controls, circuit elements, physics
+      behaviours2.js      more behaviours: dynamics and light gates, density, insulation, refraction, infrared
       circuit.js          nodal-analysis circuit solver (R, sources, diodes, lamps, capacitors)
       interact.js         drag & drop, snapping, wiring, selection
       inspector.js        the floating controls card for the selected item
@@ -46,7 +50,7 @@ site/
       helpers.js          shared helpers for writing practicals
       alevel1.js          AQA A-level RP1–6
       alevel2.js          AQA A-level RP7–12
-      gcse.js             GCSE practicals
+      gcse.js             AQA GCSE physics required practicals
 ```
 
 ## Run it locally
@@ -88,3 +92,11 @@ The check/demo context `c` has helpers such as `c.find(type)`, `c.role(name, typ
 ## Hosting
 
 Hosted free on GitHub Pages. `.github/workflows/pages.yml` publishes `site/` on every push to `main`.
+
+To publish changes from a new session or computer:
+
+```bash
+git clone https://github.com/Tha0ms/virtual-physics-lab.git
+```
+
+then edit, commit and `git push` — the site updates about a minute later.

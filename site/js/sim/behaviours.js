@@ -117,6 +117,8 @@ export const BEHAVIOURS = {
     init: () => ({ h: 0.45, angle: 0 }),
     apply(it) { it.obj.userData.setClamp(it.state.h, (it.state.angle * PI) / 180); },
     sockets: (it) => [{ id: 'clamp', type: 'clamp', pos: it.obj.userData.clampPoint() }],
+    onChildAttach(st, child) { if (child.type === 'metreRule' || child.type === 'ruler30') st.obj.userData.setGrip(true); },
+    onChildDetach(st) { st.obj.userData.setGrip(false); },
     controls: () => [
       { type: 'range', key: 'h', label: 'Clamp height', min: 0.05, max: 0.78, step: 0.01, fmt: (v) => `${Math.round(v * 100)} cm` },
       { type: 'range', key: 'angle', label: 'Turn the clamp arm', min: -180, max: 180, step: 15, fmt: (v) => `${v}°` },
@@ -213,7 +215,7 @@ export const BEHAVIOURS = {
     ],
   },
 
-  trolley: {}, ramp: {}, lightGate: {}, newtonMeter: {}, protractor: {}, setSquare: {}, goggles: {}, fiducialMarker: {}, leadPot: {},
+  setSquare: {}, goggles: {}, fiducialMarker: {}, leadPot: {},
 
   // ----------------------------------------------------------- free fall
   electromagnet: {
@@ -561,8 +563,8 @@ export const BEHAVIOURS = {
   benchPulley: {
     edge: true,
     terminals: [{ id: 'top', pos: [0.07, 0.052, 0], kind: 'mech', label: 'pulley' }],
-    sockets: (it, w) => [{ id: 'hook', type: 'hook', pos: [0.092, -0.3, 0], enabled: w.leads.some((l) => l.kind === 'mech' && (l.a.uid === it.uid || l.b.uid === it.uid)) }],
-    frame(it, w) { it.obj.userData.setDrop(w.occupant(it, 'hook') ? 0.33 : 0); },
+    sockets: (it, w) => [{ id: 'hook', type: 'hook', pos: [0.092, -0.3 - pulleyExtra(it, w), 0], enabled: w.leads.some((l) => l.kind === 'mech' && (l.a.uid === it.uid || l.b.uid === it.uid)) }],
+    frame(it, w) { it.obj.userData.setDrop(w.occupant(it, 'hook') ? 0.33 + pulleyExtra(it, w) : 0); },
   },
 
   rippleTank: {
@@ -673,14 +675,14 @@ export const BEHAVIOURS = {
     },
   },
   searchCoil: {
-    terminals: [{ id: 'a', pos: [-0.02, 0.022, 0.035] }, { id: 'b', pos: [0.02, 0.022, 0.035] }],
+    terminals: [{ id: 'a', pos: [-0.018, 0.028, 0.03] }, { id: 'b', pos: [0.018, 0.028, 0.03] }],
     init: () => ({ angle: 0 }),
     apply(it) { it.obj.userData.setAngle((it.state.angle * PI) / 180); },
     circuit: () => [{ type: 'R', a: 'a', b: 'b', R: 60 }],
     frame(it, w) {
       it.rt.emf = 0; it.rt.f = 0;
-      const c = it.obj.localToWorld(V(0, it.obj.userData.coilY, 0));
-      const axis = V(Math.cos((it.state.angle * PI) / 180), 0, -Math.sin((it.state.angle * PI) / 180)).transformDirection(it.obj.matrixWorld);
+      const c = it.obj.localToWorld(it.obj.userData.coilCenter.clone());
+      const axis = V(Math.cos((it.state.angle * PI) / 180), 0, -Math.sin((it.state.angle * PI) / 180)).transformDirection(it.obj.matrixWorld); // coil axis turns with the spindle
       for (const fc of w.all('fieldCoil')) {
         if (!fc.rt.B0) continue;
         const fcC = fc.obj.localToWorld(V(0, 0.1, 0));
@@ -721,6 +723,15 @@ export const BEHAVIOURS = {
 };
 
 // ------------------------------------------------------------- helpers
+
+/** How far the string has been pulled over a pulley by a moving trolley. */
+export function pulleyExtra(pulley, w) {
+  const l = w.leads.find((x) => x.kind === 'mech' && (x.a.uid === pulley.uid || x.b.uid === pulley.uid));
+  if (!l) return 0;
+  const other = w.get(l.a.uid === pulley.uid ? l.b.uid : l.a.uid);
+  if (other?.type !== 'trolley') return 0;
+  return Math.max(0, Math.min(0.8, (other.state.s ?? 0) - (other.state.s0 ?? other.state.s ?? 0)));
+}
 
 function countRate(gm, w) {
   let rate = 0.45; // background
@@ -860,8 +871,9 @@ function clearScreens(it, screens) {
 }
 
 function traceRay(it, w) {
-  if (!it.state.on) { pool(it, w, 0, 0xfff0a0); return; }
+  if (!it.state.on) { pool(it, w, 0, 0xfff0a0); it.rt.hit = null; it.rt.segs = []; return; }
   const y = w.Y + 0.004;
+  it.rt.hitsTmp = null;
   let O = it.obj.localToWorld(V(0.066, 0, 0)); O.y = y;
   let D = V(1, 0, 0).transformDirection(it.obj.matrixWorld); D.y = 0; D.normalize();
   const blocks = w.all('glassBlock').filter((b) => !b.parent);
@@ -891,6 +903,7 @@ function traceRay(it, w) {
     let n = best.n.clone();
     if (n.dot(D) > 0) n.negate();
     const entering = !inside;
+    if (entering && !it.rt.hitsTmp) it.rt.hitsTmp = { block: best.b.uid, point: P.clone(), normal: n.clone() };
     const n1 = entering ? 1 : 1.5, n2 = entering ? 1.5 : 1;
     const cosi = -n.dot(D);
     const eta = n1 / n2;
@@ -901,4 +914,6 @@ function traceRay(it, w) {
   }
   const beams = pool(it, w, segs.length, 0xfff0a0, 0.0012);
   segs.forEach(([a, b], i) => setSegment(beams[i], a, b));
+  it.rt.segs = segs;
+  it.rt.hit = it.rt.hitsTmp;
 }

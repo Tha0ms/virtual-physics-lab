@@ -130,6 +130,7 @@ export class Interact {
       return;
     }
     if (e.target !== this.lab.renderer.domElement) return;
+    if (e.pointerType === 'touch' && !this.wiring) return; // no hover on touch screens
     const hit = this.pick(e);
     this.hover(hit, e);
     if (this.wiring) {

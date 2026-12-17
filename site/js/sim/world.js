@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Lab } from '../lab.js';
 import { createApparatus, byId } from '../apparatus/catalogue.js';
 import { BEHAVIOURS } from './behaviours.js';
+import './behaviours2.js';
 import { solveCircuit, elementCurrent } from './circuit.js';
 import { MAIN_BENCH } from '../room.js';
 
@@ -179,7 +180,7 @@ export class World {
     z = THREE.MathUtils.clamp(z, this.bounds.z0, this.bounds.z1);
     item.obj.position.set(x, this.Y + 1, z);
     const box = this.ownBox(item);
-    item.obj.position.y += this.Y - box.min.y;
+    item.obj.position.y += this.Y - box.min.y + 0.0012; // a hair above the bench so flat things don't flicker
     this.changed('move');
   }
 
@@ -301,7 +302,8 @@ export class World {
     const sock = this.sockets(parent).find((s) => s.id === child.parent.socket);
     if (!sock) return;
     const plug = this.plug(child);
-    const h = this.B(child).hang || {};
+    const hb = this.B(child).hang;
+    const h = (typeof hb === 'function' ? hb(child, this) : hb) || {};
     child.obj.rotation.set(h.x || 0, h.y || 0, h.z || 0, h.order || 'YXZ');
     const off = v3(plug?.offset || [0, 0, 0]).applyEuler(child.obj.rotation);
     child.obj.position.copy(v3(sock.pos)).sub(off);

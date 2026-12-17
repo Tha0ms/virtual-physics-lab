@@ -77,6 +77,7 @@ export const gHooke = {
           sp.rt.steady = true; await c.wait(500);
           sp.state.x = ((0.1 + 0.1 * n) * 9.81) / sp.state.k; sp.state.v = 0; // settled
           await c.wait(120);
+          sp.obj.userData.setLength(0.05 + sp.state.x); sp.obj.updateMatrixWorld(true);
           c.record({ m: 100 + 100 * n, x: read() });
         }
       },
@@ -328,4 +329,379 @@ export const gWaves = {
   graph: { x: 'invf', y: 'lam', xLabel: '1/f / s', yLabel: 'λ / m', describe: (fit) => (fit ? `Gradient = <b>v ≈ ${fit.gradient.toFixed(3)} m/s</b>` : '<span class="muted">Fill in at least two rows.</span>') },
   analysis: '<p>v = fλ is about the same at every frequency: the speed depends on the depth of the water, not the frequency. λ against 1/f is a straight line with gradient v.</p>',
   evaluation: '<ul><li>The waves move, which makes them hard to measure — a stroboscope or a photo freezes the pattern.</li><li>Measuring across 10 waves reduces the uncertainty in λ.</li></ul>',
+};
+
+// ------------------------------------------------- acceleration: force and mass
+function loggerA(c) {
+  const lg = c.find('dataLogger');
+  const txt = lg?.rt.lastText || '';
+  const m = txt.match(/a = (-?[\d.]+)/);
+  return m ? parseFloat(m[1]) : NaN;
+}
+export const gAccel = {
+  id: 'g-acceleration', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE'],
+  title: 'Acceleration: force and mass',
+  summary: 'Pull a trolley with hanging masses and use light gates to measure its acceleration.',
+  aim: 'To investigate how the acceleration of a trolley depends on the resultant force on it, keeping the total mass constant.',
+  theory: '<p>Newton\'s second law: <b>F = m a</b>. The falling masses pull the whole system (trolley + hanging masses), so with the total mass kept constant, acceleration should be directly proportional to the force. The gradient of a against F is 1/m.</p>',
+  variables: { independent: 'The accelerating force (weight of the hanging masses)', dependent: 'The acceleration of the trolley', control: ['the total mass (move masses from the trolley to the hanger)', 'friction compensated by tilting the runway', 'the start position'] },
+  safety: ['Put something soft on the floor to catch the falling masses.', 'Stop the trolley before it hits the pulley.'],
+  kit: [{ id: 'ramp' }, { id: 'trolley' }, { id: 'benchPulley' }, { id: 'massHanger' }, { id: 'slottedMasses' }, { id: 'lightGate', qty: 2 }, { id: 'dataLogger' }],
+  view: { position: [1.05, 1.5, 1.3], target: [1.2, 0.98, 0] },
+  task: [
+    'Set up a runway with a pulley at the end, and a trolley on it.',
+    'Place two light gates across the runway and connect them to a data logger.',
+    'Tilt the runway to compensate for friction.',
+    'Pull the trolley with a hanging mass. Move masses from the trolley to the hanger one at a time, measuring the acceleration each time.',
+    'Plot acceleration against force.',
+  ],
+  steps: [
+    {
+      title: 'Set up the runway at the end of the bench',
+      text: '<p>Put the <b>runway</b> on the bench with its low end near the right-hand end of the bench.</p>',
+      check: (c) => (c.find('ramp') ? true : 'Add the runway.'),
+      demo: async (c) => { c.role('ramp', 'ramp', { x: 1.2, z: 0, state: { angle: 0 } }); },
+    },
+    {
+      title: 'Clamp a pulley to the end of the bench',
+      text: '<p>Clamp a <b>bench pulley</b> to the edge of the bench, in line with the runway.</p>',
+      check: (c) => { const p = c.find('benchPulley'), r = c.find('ramp'); return p && r && Math.abs(p.obj.position.z - r.obj.position.z) < 0.06 ? true : 'Clamp a pulley in line with the runway.'; },
+      demo: async (c) => { c.role('pulley', 'benchPulley', { x: 1.8, z: 0 }); },
+    },
+    {
+      title: 'Put the trolley on the runway',
+      text: '<p>Drag the <b>trolley</b> onto the high end of the runway, facing the pulley.</p>',
+      check: (c) => (c.attachedTo(c.find('trolley'), 'ramp') ? true : 'Drag the trolley onto the runway.'),
+      demo: async (c) => { const t = c.role('trolley', 'trolley', { x: 0.4, z: 0.45, state: { load: 5 } }); c.attach(t, 'ramp', 'deck'); },
+    },
+    {
+      title: 'Place two light gates across the runway',
+      text: '<p>Stand two <b>light gates</b> across the runway, about 40 cm apart, so the card on top of the trolley will break each beam. Adjust the beam height if needed.</p>',
+      check: (c) => { const gs = c.all('lightGate'); return gs.length >= 2 ? true : 'You need two light gates.'; },
+      demo: async (c) => { c.role('gateA', 'lightGate', { x: 1.02, z: 0 }); c.role('gateB', 'lightGate', { x: 1.45, z: 0 }); },
+    },
+    {
+      title: 'Connect the light gates to the data logger',
+      text: '<p>Connect the gate nearer the start to input <b>A</b> of the <b>data logger</b> and the other to input <b>B</b>. Check the card length is set to 10 cm.</p>',
+      check: (c) => { const lg = c.find('dataLogger'); if (!lg) return 'Add a data logger.'; const gs = c.all('lightGate'); return gs.some((g) => c.joined(g, 'sig', lg, 'A')) && gs.some((g) => c.joined(g, 'sig', lg, 'B')) ? true : 'Connect one gate to A and the other to B.'; },
+      demo: async (c) => { c.role('logger', 'dataLogger', { x: 0.8, z: 0.45 }); c.wire('gateA', 'sig', 'logger', 'A', 'yellow'); c.wire('gateB', 'sig', 'logger', 'B', 'yellow'); },
+    },
+    {
+      phase: 'do',
+      title: 'Compensate for friction',
+      text: '<p>With nothing pulling the trolley, give it a small push. Increase the runway angle until the speeds at gates A and B are the same — the trolley then rolls at a steady speed, so friction is balanced. Then put the trolley back at the start.</p>',
+      hint: 'You need less than 1°. Compare the two speeds shown on the data logger.',
+      check: (c) => (Math.abs((c.find('ramp')?.state.angle ?? 0) - 0.86) < 0.25 ? true : 'Adjust the angle until both speeds are the same.'),
+      demo: async (c) => {
+        const r = c.item('ramp'), t = c.item('trolley');
+        c.set(r, 'angle', 0.9);
+        t.state.s = 0.12; t.state.s0 = 0.12; t.state.v = 0.45; t.state.moving = true;
+        c.look({ position: [1.25, 1.3, 0.75], target: [1.2, 0.98, 0] });
+        await c.wait(2500);
+        t.state.moving = false; t.state.s = 0.12; t.state.v = 0; c.w.updateAttached(t);
+      },
+    },
+    {
+      title: 'Attach the string and the mass hanger',
+      text: '<p>Click the trolley\'s <b>hook</b>, then the <b>pulley</b>, to tie a string between them. Hang the <b>mass hanger</b> on the string. Put 5 × 100 g on the trolley so you can move them to the hanger later.</p>',
+      check: (c) => { const t = c.find('trolley'), p = c.find('benchPulley'); const tied = t && p && c.w.leads.some((l) => l.kind === 'mech' && [l.a.uid, l.b.uid].includes(t.uid) && [l.a.uid, l.b.uid].includes(p.uid)); return tied && c.attachedTo(c.find('massHanger'), 'benchPulley') ? true : tied ? 'Hang the mass hanger on the string.' : 'Tie the string from the trolley to the pulley.'; },
+      demo: async (c) => { c.wire('trolley', 'hook', 'pulley', 'top'); const h = c.role('hanger', 'massHanger', { x: 1.3, z: 0.45 }); c.attach(h, 'pulley', 'hook'); c.set('trolley', 'load', 5); },
+    },
+    {
+      phase: 'do',
+      title: 'Measure the acceleration for different forces',
+      text: '<p>Release the trolley from the start and read the acceleration on the data logger. Then move one 100 g mass from the trolley to the hanger (so the total mass stays the same) and repeat, up to 500 g on the hanger. The force is the weight of the hanging masses.</p>',
+      results: true,
+      demo: async (c) => {
+        const t = c.item('trolley'), h = c.item('hanger'), lg = c.item('logger');
+        for (let n = 0; n <= 4; n++) {
+          h.state.masses = n; c.w.B(h).apply(h, c.w); c.set(t, 'load', 5 - n);
+          t.state.s = 0.12; t.state.s0 = 0.12; t.state.v = 0; c.w.updateAttached(t);
+          lg.rt.clearAt = c.w.t;
+          await c.wait(300);
+          t.state.moving = true;
+          await until(() => !t.state.moving, 8000); await c.wait(200);
+          c.record({ m: 100 + 100 * n, a: round(loggerA(c), 0.01) });
+          t.state.s = 0.12; t.state.v = 0; c.w.updateAttached(t);
+        }
+      },
+    },
+  ],
+  table: {
+    rows: 5,
+    columns: [
+      { key: 'm', label: 'Hanging mass (g)' },
+      { key: 'F', label: 'Force F (N)', calc: (r) => (r.m / 1000) * 9.8, dp: 2 },
+      { key: 'a', label: 'Acceleration a (m/s²)' },
+    ],
+  },
+  graph: { x: 'F', y: 'a', xLabel: 'F / N', yLabel: 'a / m/s²', describe: (fit) => (fit ? `Gradient = ${fit.gradient.toFixed(3)} /kg = 1/m · so the total mass m ≈ <b>${(1 / fit.gradient).toFixed(2)} kg</b>` : '<span class="muted">Fill in at least two rows.</span>') },
+  analysis: '<p>A straight line through the origin shows acceleration is directly proportional to force (with mass constant): F = ma. The gradient is 1 / (total mass of trolley + hanger + masses).</p>',
+  evaluation: '<ul><li>If friction is not fully compensated, the line will not pass through the origin.</li><li>Light gates remove reaction-time errors; using a stopwatch instead would give much less precise results.</li></ul>',
+};
+
+// ---------------------------------------------------------------- density
+function underSpout(c) {
+  const can = c.find('eurekaCan'), cyl = c.find('measuringCylinder');
+  if (!can || !cyl) return false;
+  const sp = can.obj.localToWorld(can.obj.userData.spout.clone());
+  return Math.hypot(cyl.obj.position.x - sp.x, cyl.obj.position.z - sp.z) < 0.04;
+}
+export const gDensity = {
+  id: 'g-density', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE'],
+  title: 'Density',
+  summary: 'Find the density of a regular solid, an irregular object and water.',
+  aim: 'To determine the densities of a regular solid, an irregularly shaped object and a liquid.',
+  theory: '<p><b>Density ρ = mass ÷ volume</b>. For a regular solid, calculate the volume from its dimensions. For an irregular object, measure the volume of water it displaces.</p>',
+  variables: { independent: 'The object or material', dependent: 'Its density', control: ['using the same balance and measuring cylinder'] },
+  safety: ['Wipe up spilled water straight away.', 'Lower objects gently so the glass does not break.'],
+  kit: [{ id: 'balance' }, { id: 'ruler30' }, { id: 'metalCube' }, { id: 'stone' }, { id: 'eurekaCan' }, { id: 'measuringCylinder' }],
+  view: { position: [0, 1.5, 0.9], target: [0, 0.97, 0] },
+  task: [
+    'Regular solid: measure the sides of the metal cube and weigh it.',
+    'Irregular object: weigh the stone, then find its volume with a eureka can and a measuring cylinder.',
+    'Liquid: weigh a measuring cylinder, then add 50 ml of water and weigh it again.',
+    'Calculate each density.',
+  ],
+  steps: [
+    {
+      title: 'Measure the sides of the cube',
+      text: '<p>Put the <b>metal cube</b> on the bench and measure its length, width and height with a <b>30 cm ruler</b>. Volume = length × width × height.</p>',
+      check: (c) => (c.find('metalCube') && c.find('ruler30') ? true : 'You need the cube and a ruler.'),
+      demo: async (c) => { const cube = c.role('cube', 'metalCube', { x: -0.35, z: 0.15 }); c.role('ruler', 'ruler30', { x: -0.35, z: 0.2 }); c.look({ position: [-0.35, 1.15, 0.35], target: [-0.35, 0.93, 0.17] }); },
+    },
+    {
+      title: 'Weigh the cube',
+      text: '<p>Put the <b>top-pan balance</b> on the bench, press Tare, then put the cube on the pan and record its mass.</p>',
+      check: (c) => (c.attachedTo(c.find('metalCube'), 'balance') ? true : 'Put the cube on the balance.'),
+      demo: async (c) => { const b = c.role('bal', 'balance', { x: 0, z: 0.1 }); c.attach('cube', b, 'pan'); c.look({ position: [0, 1.2, 0.45], target: [0, 0.97, 0.1] }); await c.wait(500); c.record({ obj: 'Metal cube', m: parseFloat(c.lcd(b)), V: 27.0 }); },
+    },
+    {
+      title: 'Weigh the stone',
+      text: '<p>Take the cube off and weigh the <b>stone</b>.</p>',
+      check: (c) => (c.attachedTo(c.find('stone'), 'balance') ? true : 'Put the stone on the balance.'),
+      demo: async (c) => { const cube = c.item('cube'); c.w.detach(cube); c.w.place(cube, -0.35, 0.15); const s = c.role('stone', 'stone', { x: 0.25, z: 0.4 }); c.attach(s, 'bal', 'pan'); await c.wait(500); c.rt_stone = parseFloat(c.lcd('bal')); },
+    },
+    {
+      title: 'Fill the eureka can',
+      text: '<p>Put the <b>eureka can</b> on the bench and fill it until water drips from the spout. Wait for the dripping to stop.</p>',
+      check: (c) => (c.find('eurekaCan')?.state.full ? true : 'Fill the eureka can to the spout.'),
+      demo: async (c) => { const can = c.role('can', 'eurekaCan', { x: 0.35, z: -0.2 }); c.set(can, 'full', true); },
+    },
+    {
+      title: 'Put a measuring cylinder under the spout',
+      text: '<p>Put an empty <b>measuring cylinder</b> under the spout to catch the water.</p>',
+      check: (c) => (underSpout(c) ? true : 'Move the measuring cylinder right under the spout.'),
+      demo: async (c) => { const can = c.item('can'); const sp = can.obj.localToWorld(can.obj.userData.spout.clone()); c.role('cyl', 'measuringCylinder', { x: sp.x, z: sp.z, state: { V: 0 } }); },
+    },
+    {
+      title: 'Lower the stone into the can',
+      text: '<p>Drag the stone into the eureka can. The water it pushes out flows into the measuring cylinder: that is the volume of the stone. Read it at eye level.</p>',
+      check: (c) => (c.attachedTo(c.find('stone'), 'eurekaCan') ? true : 'Lower the stone into the eureka can.'),
+      demo: async (c) => {
+        const s = c.item('stone'); c.attach(s, 'can', 'sink');
+        await c.wait(400); const cyl = c.item('cyl');
+        c.look({ position: [cyl.obj.position.x, 1.07, cyl.obj.position.z + 0.25], target: [cyl.obj.position.x, 1.0, cyl.obj.position.z] });
+        c.record({ obj: 'Stone', m: 52.6, V: round(cyl.state.V, 0.5) });
+      },
+    },
+    {
+      phase: 'do',
+      title: 'Find the density of water',
+      text: '<p>Put the empty measuring cylinder on the balance and press Tare. Add 50 ml of water, read the exact volume and the mass.</p>',
+      results: true,
+      demo: async (c) => {
+        const s = c.item('stone'); c.w.detach(s); c.w.place(s, 0.25, 0.4);
+        const cyl = c.item('cyl'); cyl.state.V = 0; c.attach(cyl, 'bal', 'pan');
+        const b = c.item('bal'); await c.wait(300); b.state.tare = b.rt.raw || 0;
+        cyl.state.V = 50; await c.wait(400);
+        c.record({ obj: 'Water', m: parseFloat(c.lcd(b)), V: 50 });
+      },
+    },
+  ],
+  table: {
+    rows: 4,
+    columns: [
+      { key: 'obj', label: 'Object', text: true },
+      { key: 'm', label: 'Mass (g)' }, { key: 'V', label: 'Volume (cm³)' },
+      { key: 'rho', label: 'Density (g/cm³)', calc: (r) => r.m / r.V, dp: 2 },
+    ],
+  },
+  analysis: '<p>Density = mass ÷ volume. Multiply g/cm³ by 1000 to get kg/m³. Water is about 1.0 g/cm³; the stone is about 2.7 g/cm³ (like granite) and the cube about 8.5 g/cm³ (brass).</p>',
+  evaluation: '<ul><li>The smallest volumes have the largest percentage uncertainty — use the smallest measuring cylinder that fits.</li><li>Some water stays in the spout of the eureka can, so the measured volume can be slightly too small.</li><li>Read the bottom of the meniscus at eye level.</li></ul>',
+};
+
+// ----------------------------------------------------------- thermal insulation
+const INS = [['none', 'No insulation'], ['newspaper', 'Newspaper'], ['bubble', 'Bubble wrap'], ['cotton', 'Cotton wool'], ['foam', 'Foam']];
+const INS_K = { none: 0.0009, newspaper: 0.00062, bubble: 0.0005, cotton: 0.00038, foam: 0.0003 };
+export const gInsulation = {
+  id: 'g-insulation', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE'],
+  title: 'Thermal insulation',
+  summary: 'Compare how well different materials keep a beaker of hot water warm.',
+  aim: 'To investigate how effective different materials are as thermal insulators, by measuring how quickly a beaker of hot water cools.',
+  theory: '<p>Hot water loses energy to the surroundings by conduction, convection and evaporation. A good insulator traps air and reduces the rate of energy transfer, so the water cools more slowly.</p>',
+  variables: { independent: 'The insulating material', dependent: 'The temperature drop in 10 minutes', control: ['the volume and starting temperature of the water', 'the thickness of insulation', 'using a lid (or not) each time'] },
+  safety: ['Take care with hot water — it can scald.', 'Stand the beaker on a heat-proof mat and do not carry it while full.'],
+  kit: [{ id: 'beaker' }, { id: 'thermometer' }, { id: 'stopwatch' }],
+  view: { position: [0, 1.4, 0.75], target: [0, 1.0, 0] },
+  task: ['Wrap the beaker in one of the materials.', 'Fill it with hot water, put the thermometer in, and record the temperature at the start and after 10 minutes.', 'Repeat with each material, and with no insulation.', 'Compare the temperature drops.'],
+  steps: [
+    {
+      title: 'Put a thermometer in the beaker',
+      text: '<p>Put a <b>beaker</b> on the bench and drag a <b>thermometer</b> into it.</p>',
+      check: (c) => (c.attachedTo(c.find('thermometer'), 'beaker') ? true : 'Put the thermometer in the beaker.'),
+      demo: async (c) => { const b = c.role('beaker', 'beaker', { x: 0, z: 0 }); const t = c.role('therm', 'thermometer', { x: 0.25, z: 0.3 }); c.attach(t, b, 'thermo'); },
+    },
+    {
+      title: 'Wrap the beaker and fill it with hot water',
+      text: '<p>Click the beaker, choose an <b>insulating material</b> and fill it with hot water. Start the <b>stopwatch</b> and record the starting temperature.</p>',
+      check: (c) => (c.find('beaker')?.state.T > 50 ? true : 'Fill the beaker with hot water.'),
+      demo: async (c) => { c.set('beaker', 'ins', 'newspaper'); c.set('beaker', 'T', 80); c.role('watch', 'stopwatch', { x: 0.3, z: 0.1 }); c.look({ position: [0.05, 1.12, 0.3], target: [0, 1.05, 0] }); },
+    },
+    {
+      phase: 'do',
+      title: 'Record the temperature after 10 minutes',
+      text: '<p>After 10 minutes, read the thermometer again. (Use ×60 time so you only wait 10 seconds.) Then repeat with each of the other materials, starting from the same temperature.</p>',
+      results: true,
+      demo: async (c) => {
+        const b = c.item('beaker'), th = c.item('therm');
+        for (const [k, name] of INS) {
+          c.set(b, 'ins', k); b.state.T = 80; th.state.T = 80;
+          await c.wait(500);
+          const T10 = 20 + 60 * Math.exp(-INS_K[k] * 600);
+          b.state.T = T10; th.state.T = T10;
+          await c.wait(400);
+          c.record({ mat: name, T0: 80, T10: round(T10 + gauss() * 0.3, 0.5) });
+        }
+      },
+    },
+  ],
+  table: { rows: 5, columns: [{ key: 'mat', label: 'Material', text: true }, { key: 'T0', label: 'Start temp (°C)' }, { key: 'T10', label: 'After 10 min (°C)' }, { key: 'drop', label: 'Drop (°C)', calc: (r) => r.T0 - r.T10, dp: 1 }] },
+  analysis: '<p>The smaller the temperature drop, the better the insulator. Materials that trap air (cotton wool, foam, bubble wrap) are the best insulators. A lid reduces energy loss by evaporation and convection from the surface.</p>',
+  evaluation: '<ul><li>Keep the thickness of each material the same for a fair test.</li><li>Starting temperatures should be the same, because water cools faster when it is hotter.</li></ul>',
+};
+
+// --------------------------------------------------------------- refraction
+function sheetAngles(c) {
+  const sh = c.find('tracingSheet');
+  if (!sh || sh.state.lines.length < 2) return null;
+  const ang = ([[x1, z1], [x2, z2]]) => (Math.atan2(Math.abs(x2 - x1), Math.abs(z2 - z1)) * 180) / Math.PI;
+  return { i: ang(sh.state.lines[0]), r: ang(sh.state.lines[1]) };
+}
+export const gRefraction = {
+  id: 'g-refraction', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE', 'A-level'],
+  title: 'Refraction of light',
+  summary: 'Trace rays through a glass block and measure angles of incidence and refraction.',
+  aim: 'To investigate how the angle of refraction depends on the angle of incidence for light entering a glass block, and find the refractive index.',
+  theory: '<p>Light slows down and bends towards the normal as it enters glass. Snell\'s law: <b>n = sin i ÷ sin r</b>. A graph of sin i against sin r is a straight line with gradient n.</p>',
+  variables: { independent: 'The angle of incidence i', dependent: 'The angle of refraction r', control: ['the same glass block', 'the same colour of light'] },
+  safety: ['The ray box gets hot — let it cool before moving it.', 'Work in a dim room but keep the floor clear.'],
+  kit: [{ id: 'rayBox' }, { id: 'glassBlock' }, { id: 'protractor' }],
+  view: { position: [0.35, 1.35, 0.45], target: [0.4, 0.93, -0.25] },
+  task: ['Shine a ray from a ray box into a glass block at an angle.', 'Mark the rays and the outline, lift the block off, and measure i and r from the normal with a protractor.', 'Repeat for at least five angles. Plot sin i against sin r.'],
+  steps: [
+    {
+      title: 'Put the glass block on the bench',
+      text: '<p>Put the <b>glass block</b> on the bench (in real life, on a sheet of paper so you can draw round it).</p>',
+      check: (c) => (c.find('glassBlock') ? true : 'Add a glass block.'),
+      demo: async (c) => { c.role('block', 'glassBlock', { x: 0.55, z: -0.3, yaw: Math.PI / 2 + 0.52 }); },
+    },
+    {
+      title: 'Shine a ray into the block at an angle',
+      text: '<p>Put the <b>ray box</b> a little way from the block, switch it on and aim the ray at the long side of the block, at an angle to it. Rotate the ray box (or the block) with <kbd>R</kbd>.</p>',
+      check: (c) => (c.all('rayBox').some((r) => r.rt.hit) ? true : 'Aim the ray at the glass block and switch the ray box on.'),
+      demo: async (c) => { c.role('ray', 'rayBox', { x: 0.2, z: -0.3, yaw: 0, state: { on: true } }); },
+    },
+    {
+      title: 'Mark the rays and lift the block off',
+      text: '<p>Click the block and choose <b>Mark the rays, then lift the block off</b>. The outline, the rays and the normal (dashed) are drawn on the paper.</p>',
+      check: (c) => (c.find('tracingSheet') ? true : 'Mark the rays and lift the block.'),
+      demo: async (c) => { const b = c.item('block'); const ray = c.item('ray'); await c.wait(200); c.w.B(b).controls(b, c.w)[0].items[0].run(); },
+    },
+    {
+      title: 'Put the protractor on the tracing',
+      text: '<p>Drag the <b>protractor</b> onto the tracing. It snaps to the point where the ray entered the block, with its dashed 0° line along the normal.</p>',
+      check: (c) => (c.attachedTo(c.find('protractor'), 'tracingSheet') ? true : 'Put the protractor on the tracing.'),
+      demo: async (c) => { const p = c.role('prot', 'protractor', { x: 0.1, z: 0.3 }); c.attach(p, c.find('tracingSheet'), 'centre'); const s = c.find('tracingSheet'); c.look({ position: [s.obj.position.x, 1.18, s.obj.position.z + 0.08], target: [s.obj.position.x, 0.92, s.obj.position.z] }); },
+    },
+    {
+      phase: 'do',
+      title: 'Measure i and r, then repeat',
+      text: '<p>Read the angle of incidence <b>i</b> (between the incoming ray and the normal) and the angle of refraction <b>r</b> (between the ray inside the block and the normal). Put the block back, change the angle and repeat for at least five angles.</p>',
+      results: true,
+      demo: async (c) => {
+        const b = c.item('block'), ray = c.item('ray');
+        for (const deg of [10, 20, 30, 40, 50, 55]) {
+          for (const s of c.all('tracingSheet')) c.w.remove(s);
+          if (b.state.lifted) { b.state.lifted = false; }
+          b.yaw = Math.PI / 2 + (deg * Math.PI) / 180; c.w.place(b, 0.55, -0.3);
+          c.set(ray, 'on', true);
+          await c.wait(350);
+          if (!ray.rt.hit) continue;
+          c.w.B(b).controls(b, c.w)[0].items[0].run();
+          await c.wait(200);
+          const a = sheetAngles(c);
+          if (a) c.record({ i: Math.round(a.i), r: Math.round(a.r + gauss() * 0.4) });
+        }
+        const p = c.item('prot'); const s = c.find('tracingSheet'); if (p && s) c.attach(p, s, 'centre');
+      },
+    },
+  ],
+  table: {
+    rows: 6,
+    columns: [
+      { key: 'i', label: 'i (°)' }, { key: 'r', label: 'r (°)' },
+      { key: 'si', label: 'sin i', calc: (r) => Math.sin((r.i * Math.PI) / 180), dp: 3 },
+      { key: 'sr', label: 'sin r', calc: (r) => Math.sin((r.r * Math.PI) / 180), dp: 3 },
+    ],
+  },
+  graph: { x: 'sr', y: 'si', xLabel: 'sin r', yLabel: 'sin i', describe: (fit) => (fit ? `Gradient = refractive index <b>n ≈ ${fit.gradient.toFixed(2)}</b>` : '<span class="muted">Fill in at least two rows.</span>') },
+  analysis: '<p>r is always smaller than i: light bends towards the normal entering glass. sin i ÷ sin r is constant — the refractive index n (about 1.5 for glass).</p>',
+  evaluation: '<ul><li>A thin ray and a sharp pencil make the angles more precise (±1°).</li><li>Small angles have a large percentage uncertainty, so use a range up to about 60°.</li></ul>',
+};
+
+// ----------------------------------------------------------------- infrared
+const FACES = ['Matt black', 'Matt white', 'Shiny silver', 'Shiny black'];
+export const gInfrared = {
+  id: 'g-infrared', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE'],
+  title: 'Infrared radiation from surfaces',
+  summary: 'Use a Leslie cube to compare the infrared emitted by different surfaces.',
+  aim: 'To investigate how the amount of infrared radiation emitted by a surface depends on the nature of that surface.',
+  theory: '<p>All objects emit infrared radiation; hotter objects emit more. At the same temperature, <b>matt black</b> surfaces are the best emitters and <b>shiny silver</b> surfaces the worst.</p>',
+  variables: { independent: 'The type of surface', dependent: 'The infrared detector reading', control: ['the water temperature', 'the distance from the detector to the surface'] },
+  safety: ['The Leslie cube is full of very hot water — do not touch it or knock it over.'],
+  kit: [{ id: 'leslieCube' }, { id: 'irDetector' }, { id: 'ruler30' }],
+  view: { position: [0.15, 1.3, 0.55], target: [0.1, 0.98, 0] },
+  task: ['Fill the Leslie cube with very hot water.', 'Point the infrared detector at one face from 10 cm away and record the reading.', 'Turn the cube to each face in turn, keeping the distance the same.', 'Compare the readings.'],
+  steps: [
+    {
+      title: 'Fill the Leslie cube with hot water',
+      text: '<p>Put the <b>Leslie cube</b> on the bench and fill it with very hot water.</p>',
+      check: (c) => (c.find('leslieCube')?.state.T > 60 ? true : 'Fill the cube with hot water.'),
+      demo: async (c) => { const lc = c.role('cube', 'leslieCube', { x: 0, z: 0 }); c.set(lc, 'T', 85); },
+    },
+    {
+      title: 'Point the detector at a face, 10 cm away',
+      text: '<p>Place the <b>infrared detector</b> 10 cm from one face, pointing straight at it. Measure the distance with a ruler.</p>',
+      check: (c) => (parseFloat(c.lcd(c.find('irDetector'))) > 0.5 ? true : 'Point the detector at a face of the cube.'),
+      demo: async (c) => { const cube = c.item('cube'); c.role('det', 'irDetector', { x: cube.obj.position.x + 0.19, z: cube.obj.position.z, yaw: 0 }); c.role('ruler', 'ruler30', { x: 0.12, z: 0.09 }); await c.wait(500); },
+    },
+    {
+      phase: 'do',
+      title: 'Measure each face in turn',
+      text: '<p>Record the reading, then rotate the cube (<kbd>R</kbd> three times = 45°, so six times for 90°) to bring the next face round. Keep the detector in the same place.</p>',
+      results: true,
+      demo: async (c) => {
+        const cube = c.item('cube');
+        for (let k = 0; k < 4; k++) {
+          cube.yaw = (k * Math.PI) / 2; c.w.place(cube, cube.obj.position.x, cube.obj.position.z);
+          await c.wait(1600);
+          c.record({ face: FACES[k], mV: parseFloat(c.lcd('det')) });
+        }
+      },
+    },
+  ],
+  table: { rows: 4, columns: [{ key: 'face', label: 'Surface', text: true }, { key: 'mV', label: 'Detector reading (mV)' }] },
+  analysis: '<p>Matt black emits the most infrared and shiny silver the least. Dull, dark surfaces are good emitters (and good absorbers); light, shiny surfaces are poor emitters (and good reflectors).</p>',
+  evaluation: '<ul><li>The water cools during the experiment, so take the readings quickly or repeat in a different order.</li><li>Keep the detector the same distance away and pointing straight at the centre of each face.</li></ul>',
 };

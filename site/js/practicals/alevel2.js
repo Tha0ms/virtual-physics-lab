@@ -470,20 +470,20 @@ export const rp11 = {
     },
     {
       title: 'Put the search coil at the centre',
-      text: '<p>Place the <b>search coil</b> so that the small coil sits at the centre of the large coil.</p>',
+      text: '<p>Place the <b>search coil</b> beside the large coil so that its arm reaches in through the open end and the small coil sits at the centre.</p>',
       check: (c) => {
         const fc = c.find('fieldCoil'), sc = c.find('searchCoil');
         if (!sc) return 'Add the search coil.';
-        const a = sc.obj.localToWorld(V(0, sc.obj.userData.coilY, 0)), b = fc.obj.localToWorld(V(0, 0.1, 0));
+        const a = sc.obj.localToWorld(sc.obj.userData.coilCenter.clone()), b = fc.obj.localToWorld(V(0, 0.1, 0));
         return a.distanceTo(b) < 0.045 ? true : 'Move the search coil to the centre of the large coil.';
       },
-      demo: async (c) => { const fc = c.item('fc'); c.role('sc', 'searchCoil', { x: fc.obj.position.x, z: fc.obj.position.z, state: { angle: 0 } }); },
+      demo: async (c) => { const fc = c.item('fc'); c.role('sc', 'searchCoil', { x: fc.obj.position.x + 0.12, z: fc.obj.position.z, state: { angle: 0 } }); },
     },
     {
       title: 'Connect the search coil to the oscilloscope',
       text: '<p>Connect the search coil terminals to the <b>oscilloscope</b> input.</p>',
       check: (c) => (c.across(c.find('oscilloscope'), c.find('searchCoil'), ['Y+', 'Y-'], ['a', 'b']) ? true : 'Connect the search coil to the oscilloscope input.'),
-      demo: async (c) => { c.role('osc', 'oscilloscope', { x: 0.55, z: 0.05 }); c.wire('sc', 'a', 'osc', 'Y+', 'yellow'); c.wire('sc', 'b', 'osc', 'Y-', 'black'); },
+      demo: async (c) => { c.role('osc', 'oscilloscope', { x: 0.55, z: 0.25 }); c.wire('sc', 'a', 'osc', 'Y+', 'yellow'); c.wire('sc', 'b', 'osc', 'Y-', 'black'); },
     },
     {
       phase: 'do',
