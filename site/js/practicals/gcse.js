@@ -609,7 +609,7 @@ export const gRefraction = {
     {
       title: 'Shine a ray into the block at an angle',
       text: '<p>Put the <b>ray box</b> a little way from the block, switch it on and aim the ray at the long side of the block, at an angle to it. Rotate the ray box (or the block) with <kbd>R</kbd>.</p>',
-      check: (c) => (c.all('rayBox').some((r) => r.rt.hit) ? true : 'Aim the ray at the glass block and switch the ray box on.'),
+      check: (c) => (c.all('rayBox').some((r) => r.rt.hit) || c.find('tracingSheet') ? true : 'Aim the ray at the glass block and switch the ray box on.'),
       demo: async (c) => { c.role('ray', 'rayBox', { x: 0.2, z: -0.3, yaw: 0, state: { on: true } }); },
     },
     {
