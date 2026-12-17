@@ -1,16 +1,19 @@
-// App controller: modes, routing (#/explore, #/practicals, #/practical/<id>/<step>), panels.
+// App controller: sandbox bench, practical sessions and routing
+// (#/sandbox, #/practicals, #/practical/<id>[/<mode>]).
 import { Lab } from './lab.js';
 import { APPARATUS, CATEGORIES, byId } from './apparatus/catalogue.js';
-import { layoutExplore } from './explore.js';
+import { World, LEAD_COLOURS } from './sim/world.js';
+import { Interact } from './sim/interact.js';
+import { Inspector } from './sim/inspector.js';
 import { PRACTICALS, PLANNED } from './practicals/index.js';
-import { Runner } from './runner.js';
+import { Session, MODES } from './practical.js';
 
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const badge = (l) => `<span class="badge ${l === 'GCSE' ? 'gcse' : 'alevel'}">${l}</span>`;
 
-const sidebar = $('#sidebar'), panel = $('#panel'), tooltip = $('#tooltip'), floatCard = $('#float-card');
-const app = { mode: null, level: localStorage.getItem('vpl-level') || 'all', exploreLevel: null, selected: null, search: '' };
+const sidebar = $('#sidebar'), panel = $('#panel'), tooltip = $('#tooltip');
+const app = { mode: null, level: localStorage.getItem('vpl-level') || 'all', search: '', showAll: false };
 
 let lab;
 try {
@@ -20,225 +23,248 @@ try {
   $('#loading').innerHTML = '<p style="max-width:420px;text-align:center">Sorry — your browser could not start 3D graphics (WebGL). Try updating your browser, or turning on hardware acceleration in its settings.</p>';
   throw err;
 }
-
-window.__lab = lab; // handy for debugging in the console
+lab.picking = false;
+const world = new World(lab);
+window.__lab = lab; window.__world = world; // handy for debugging in the console
 
 const levelOk = (levels) => app.level === 'all' || levels.includes(app.level);
 
 // ------------------------------------------------------------------ toast
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 3200) {
   const t = $('#toast');
   t.textContent = msg; t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+world.on((kind, payload) => { if (kind === 'warn') toast(`⚠ ${payload}`, 6000); });
+
+// ---------------------------------------------------------- interaction
+const inspector = new Inspector($('#float-card'), { world, lab, interact: null });
+const interact = new Interact(lab, world, {
+  onSelect: (sel) => inspector.show(sel),
+  onHover: (hit, e) => showTooltip(hit, e),
+  toast,
+  onWiring: (w) => {
+    const hint = $('#wire-hint');
+    hint.hidden = !w;
+    if (w) {
+      const it = world.get(w.uid);
+      const t = world.termDef(it, w.id);
+      hint.innerHTML = t?.kind === 'mech'
+        ? 'Now click the <b>pulley</b> to run the string over it. <kbd>Esc</kbd> to cancel.'
+        : `Lead from <b>${esc(it.def.name)}</b> (${esc(t?.label || w.id)}). Click another terminal to connect it. <kbd>Esc</kbd> to cancel.`;
+    }
+  },
+});
+inspector.interact = interact;
+
+function showTooltip(hit, e) {
+  if (!hit || !e || (!hit.item && !hit.terminal && !hit.lead)) { tooltip.hidden = true; return; }
+  let html;
+  if (hit.terminal) {
+    const it = world.get(hit.terminal.uid);
+    const t = world.termDef(it, hit.terminal.id);
+    const kind = t?.kind === 'mech' ? 'String peg' : t?.kind === 'signal' ? 'Signal socket' : 'Terminal';
+    html = `${kind}: ${esc(t?.label || hit.terminal.id)}<small>${esc(it.def.name)} — click to ${interact.wiring ? 'connect' : t?.kind === 'mech' ? 'tie a string' : 'start a lead'}</small>`;
+  } else if (hit.lead) html = `${hit.lead.kind === 'mech' ? 'String' : 'Lead'}<small>Click to select</small>`;
+  else html = `${esc(hit.item.def.name)}<small>Drag to move · click for controls</small>`;
+  const r = $('#stage').getBoundingClientRect();
+  tooltip.innerHTML = html;
+  tooltip.style.left = `${e.clientX - r.left}px`;
+  tooltip.style.top = `${e.clientY - r.top}px`;
+  tooltip.hidden = false;
 }
 
-// ------------------------------------------------------------- apparatus card
-function apparatusHTML(def, { compact = false } = {}) {
-  return `
-    <div class="eyebrow">${esc(def.category)}</div>
-    <h2>${esc(def.name)}</h2>
-    <div class="badges" style="margin-bottom:8px">${def.levels.map(badge).join('')}</div>
-    <p class="lead">${esc(def.summary)}</p>
-    ${def.resolution ? `<dl class="kv"><dt>Resolution</dt><dd>${esc(def.resolution)}</dd></dl>` : ''}
-    ${def.howTo?.length ? `<h3>How to use it</h3><ol>${def.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ol>` : ''}
-    ${def.tips?.length && !compact ? `<h3>Watch out for</h3><ul>${def.tips.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
-    ${compact && def.tips?.length ? `<div class="callout tip">${esc(def.tips[0])}</div>` : ''}`;
+// ----------------------------------------------------- stage toolbar
+function renderToolbar() {
+  $('#lead-colours').innerHTML = Object.entries(LEAD_COLOURS).map(([k, v]) =>
+    `<button class="swatch ${interact.leadColour === k ? 'on' : ''}" data-col="${k}" style="background:#${v.toString(16).padStart(6, '0')}" title="${k} leads" aria-label="${k} leads"></button>`).join('');
+  $('#lead-colours').querySelectorAll('[data-col]').forEach((b) => { b.onclick = () => { interact.leadColour = b.dataset.col; renderToolbar(); }; });
+  $('#time-speed').innerHTML = [[0, '❚❚'], [1, '×1'], [10, '×10'], [60, '×60']].map(([s, l]) =>
+    `<button class="${(world.paused ? 0 : world.timeScale) === s ? 'on' : ''}" data-speed="${s}" title="${s === 0 ? 'Pause' : `Time runs ${s}× faster`}">${l}</button>`).join('');
+  $('#time-speed').querySelectorAll('[data-speed]').forEach((b) => {
+    b.onclick = () => { const s = +b.dataset.speed; world.paused = s === 0; if (s) world.timeScale = s; renderToolbar(); };
+  });
 }
+renderToolbar();
+$('#btn-reset-view').onclick = () => lab.home();
+$('#btn-clear').onclick = () => {
+  if (!world.items.size) return;
+  if (confirm('Clear everything off the bench?')) { world.clear(); interact.select(null); }
+};
 
-function showApparatus(id, { focus = true } = {}) {
-  const def = byId[id];
-  if (!def) return;
-  const obj = lab.apparatus(id)[0];
-  if (app.mode === 'explore') {
-    app.selected = id;
-    panel.innerHTML = `<div class="panel-body">${apparatusHTML(def)}
-      <div class="actions"><button class="btn" id="btn-back-welcome">&larr; Back to overview</button></div></div>`;
-    $('#btn-back-welcome').onclick = () => { location.hash = '#/explore'; };
-    sidebar.querySelectorAll('[data-app]').forEach((b) => b.classList.toggle('active', b.dataset.app === id));
-    lab.setHighlight(obj ? [obj] : []);
-    if (history.replaceState) history.replaceState(null, '', `#/explore/${id}`);
-  } else {
-    floatCard.innerHTML = `<button class="close" aria-label="Close">&times;</button><div class="panel-body">${apparatusHTML(def, { compact: true })}</div>`;
-    floatCard.hidden = false;
-    floatCard.querySelector('.close').onclick = () => { floatCard.hidden = true; };
-  }
-  if (focus && obj) lab.focus(obj);
-  else if (focus && !obj) toast(`${def.name} isn't on the bench right now.`);
-}
-
-// ------------------------------------------------------------------ explore
-function renderExploreSidebar() {
+// ------------------------------------------------------------ inventory
+function inventoryHTML() {
   const q = app.search.trim().toLowerCase();
-  const groups = CATEGORIES.map((cat) => {
-    const items = APPARATUS.filter((a) => a.category === cat && levelOk(a.levels) && (!q || a.name.toLowerCase().includes(q) || a.summary.toLowerCase().includes(q)));
-    if (!items.length) return '';
-    return `<div class="group-title">${esc(cat)}</div><ul class="list">${items.map((a) => `
-      <li><button data-app="${a.id}" class="${a.id === app.selected ? 'active' : ''}">
-        <span>${esc(a.name)}</span>${a.levels.length === 1 ? `<span class="badges">${badge(a.levels[0])}</span>` : ''}
-      </button></li>`).join('')}</ul>`;
-  }).join('');
-  sidebar.innerHTML = `
+  const match = (a) => levelOk(a.levels) && (!q || a.name.toLowerCase().includes(q) || a.summary.toLowerCase().includes(q));
+  const row = (a, extra = '') => `<li><button data-add="${a.id}" title="Put on the bench">
+      <span>${esc(a.name)}</span><span class="add-meta">${extra}<span class="plus">+</span></span></button></li>`;
+  let kit = '';
+  const prac = session.p;
+  if (prac) {
+    kit = `<div class="group-title">Your kit</div><ul class="list kit">${prac.kit.map((k) => {
+      const a = byId[k.id];
+      const have = world.all(k.id).length;
+      const need = k.qty || 1;
+      return a ? row(a, `<span class="count ${have >= need ? 'ok' : ''}">${have}/${need}</span>`) : '';
+    }).join('')}</ul>`;
+  }
+  const groups = (!prac || app.showAll || q) ? CATEGORIES.map((cat) => {
+    const items = APPARATUS.filter((a) => a.category === cat && match(a));
+    return items.length ? `<div class="group-title">${esc(cat)}</div><ul class="list">${items.map((a) => row(a, a.levels.length === 1 ? badge(a.levels[0]) : '')).join('')}</ul>` : '';
+  }).join('') : '';
+  return `
     <div class="side-head">
+      ${prac ? '<button class="back-link" data-exit>&larr; All practicals</button>' : ''}
       <h2>Apparatus</h2>
-      <p>Click an item to find it on the bench.</p>
+      <p>Click to put it on the bench, then drag it into place.</p>
       <input class="search" type="search" placeholder="Search apparatus…" value="${esc(app.search)}" aria-label="Search apparatus">
     </div>
-    ${groups || '<p class="empty-hint">Nothing matches that search.</p>'}`;
+    ${kit}
+    ${prac && !app.showAll && !q ? '<div class="show-all"><button class="btn sm" data-showall>Show all apparatus</button></div>' : ''}
+    ${groups || (q ? '<p class="empty-hint">Nothing matches that search.</p>' : '')}`;
+}
+
+function renderInventory() {
+  if (app.mode !== 'sandbox' && app.mode !== 'practical') return;
+  const scroll = sidebar.scrollTop;
+  sidebar.innerHTML = inventoryHTML();
+  sidebar.scrollTop = scroll;
   const input = sidebar.querySelector('.search');
   input.oninput = () => {
     app.search = input.value;
     const pos = input.selectionStart;
-    renderExploreSidebar();
+    renderInventory();
     const again = sidebar.querySelector('.search');
     again.focus(); again.setSelectionRange(pos, pos);
   };
-  sidebar.querySelectorAll('[data-app]').forEach((b) => {
-    b.onclick = () => { showApparatus(b.dataset.app); sidebar.classList.remove('open'); };
+  sidebar.querySelectorAll('[data-add]').forEach((b) => {
+    b.onclick = () => {
+      const it = world.spawn(b.dataset.add);
+      interact.select({ item: it });
+      sidebar.classList.remove('open');
+    };
   });
+  sidebar.querySelector('[data-exit]')?.addEventListener('click', () => { location.hash = '#/practicals'; });
+  sidebar.querySelector('[data-showall]')?.addEventListener('click', () => { app.showAll = true; renderInventory(); });
 }
+let invTimer;
+world.on((k) => { if (k === 'items') { clearTimeout(invTimer); invTimer = setTimeout(renderInventory, 50); } });
 
-function renderWelcome() {
-  app.selected = null;
-  lab.setHighlight([]);
+// --------------------------------------------------------------- sandbox
+let saveTimer;
+function saveSandbox() {
+  if (app.mode !== 'sandbox') return;
+  try { localStorage.setItem('vpl-bench-sandbox', JSON.stringify(world.serialize())); } catch { /* ignore */ }
+}
+world.on((k) => { if (app.mode === 'sandbox' && k !== 'warn') { clearTimeout(saveTimer); saveTimer = setTimeout(saveSandbox, 800); } });
+setInterval(saveSandbox, 4000);
+
+function sandboxPanel() {
   panel.innerHTML = `
     <div class="panel-body">
-      <div class="eyebrow">Welcome</div>
-      <h2>Your virtual physics lab</h2>
-      <p class="lead">No lab? No problem. Everything on these benches is real school apparatus, modelled in 3D.</p>
-      <h3>Get started</h3>
-      <ul>
-        <li><b>Look around</b> — drag to rotate, scroll or pinch to zoom.</li>
-        <li><b>Click any apparatus</b> to learn what it does, how to read it, and its resolution.</li>
-        <li><b>Practicals</b> take you through a full experiment step by step, with readings, a results table and a graph.</li>
+      <div class="eyebrow">Sandbox</div>
+      <h2>Your lab bench</h2>
+      <p class="lead">Build any experiment you like. Everything works: circuits, waves, light, springs, timers, gases and radiation.</p>
+      <h3>How to</h3>
+      <ul class="howto">
+        <li><b>Add apparatus</b> — click it in the list on the left.</li>
+        <li><b>Move it</b> — drag it across the bench.</li>
+        <li><b>Hang or fit things</b> — drag a spring, pendulum or electromagnet onto a clamp; a mass hanger onto a spring or pulley; a heater or thermometer into the block. A green ring shows where it will snap.</li>
+        <li><b>Connect leads</b> — click one terminal, then another. Choose the lead colour above the bench.</li>
+        <li><b>Use it</b> — click any apparatus for its controls (switches, dials, sliders).</li>
+        <li><b>Rotate</b> with <kbd>R</kbd>, <b>remove</b> with <kbd>Delete</kbd>.</li>
+        <li><b>Speed up time</b> (×10, ×60) for slow experiments like heating or capacitor discharge.</li>
       </ul>
+      <div class="callout tip"><strong>Saved automatically</strong>Your bench is kept in this browser, so you can come back to it later.</div>
       <div class="actions"><a class="btn primary" href="#/practicals" style="text-decoration:none">Try a practical &rarr;</a></div>
-      <h3>In the lab</h3>
-      <p>${APPARATUS.filter((a) => levelOk(a.levels)).length} pieces of apparatus across ${CATEGORIES.length} areas of physics${app.level !== 'all' ? ` (showing ${app.level})` : ''}.</p>
     </div>`;
 }
 
-function enterExplore(selectId) {
-  closeRunner();
-  floatCard.hidden = true;
-  if (app.mode !== 'explore' || app.exploreLevel !== app.level) {
-    layoutExplore(lab, (def) => levelOk(def.levels));
-    app.exploreLevel = app.level;
-    lab.home();
-  }
-  app.mode = 'explore';
-  renderExploreSidebar();
-  if (selectId && byId[selectId]) showApparatus(selectId);
-  else renderWelcome();
+function enterSandbox() {
+  session.stop();
+  app.mode = 'sandbox';
+  app.showAll = true;
+  interact.select(null);
+  world.load(safeParse(localStorage.getItem('vpl-bench-sandbox')));
+  lab.home();
+  renderInventory();
+  sandboxPanel();
 }
 
-// --------------------------------------------------------------- practicals
-let runner = null;
-function closeRunner() {
-  if (runner?.practical) runner.stop();
-}
+// ------------------------------------------------------------- practicals
+const session = new Session({
+  world, lab, panel, interact, toast,
+  onExit: () => { location.hash = '#/practicals'; },
+  onChange: () => renderInventory(),
+});
+window.__session = session;
 
-function renderPracticalList() {
-  const cards = PRACTICALS.filter((p) => levelOk(p.levels)).map((p) => `
-    <button class="prac-card" data-prac="${p.id}">
-      <span class="badges">${p.levels.map(badge).join('')}</span>
+function practicalListHTML() {
+  const card = (p, soon) => `
+    <button class="prac-card" ${soon ? 'disabled' : `data-prac="${p.id}"`}>
+      <span class="badges">${p.levels.map(badge).join('')}${p.spec ? `<span class="badge soon">${esc(p.spec)}</span>` : ''}${soon ? '<span class="badge soon">Coming soon</span>' : ''}</span>
       <strong>${esc(p.title)}</strong>
       <span class="desc">${esc(p.summary)}</span>
-    </button>`).join('');
-  const soon = PLANNED.filter((p) => levelOk(p.levels)).map((p) => `
-    <button class="prac-card" disabled>
-      <span class="badges">${p.levels.map(badge).join('')}<span class="badge soon">Coming soon</span></span>
-      <strong>${esc(p.title)}</strong>
-      <span class="desc">${esc(p.summary)}</span>
-    </button>`).join('');
-  sidebar.innerHTML = `
-    <div class="side-head"><h2>Practicals</h2><p>Choose a practical to work through.</p></div>
-    <div class="prac-cards">${cards || '<p class="empty-hint">No practicals at this level yet.</p>'}</div>
-    ${soon ? `<div class="group-title">Coming soon</div><div class="prac-cards">${soon}</div>` : ''}`;
-  sidebar.querySelectorAll('[data-prac]').forEach((b) => {
-    b.onclick = () => { location.hash = `#/practical/${b.dataset.prac}/1`; sidebar.classList.remove('open'); };
-  });
+    </button>`;
+  const groups = [['A-level', 'A-level required practicals'], ['GCSE', 'GCSE required practicals']];
+  return groups.map(([lvl, title]) => {
+    if (app.level !== 'all' && app.level !== lvl) return '';
+    const ps = PRACTICALS.filter((p) => p.group === lvl);
+    const soon = PLANNED.filter((p) => p.group === lvl);
+    return `<div class="group-title">${title}</div><div class="prac-cards">${ps.map((p) => card(p)).join('')}${soon.map((p) => card(p, true)).join('')}</div>`;
+  }).join('');
 }
 
 function enterPracticals() {
-  closeRunner();
-  floatCard.hidden = true;
-  if (app.mode !== 'explore') { layoutExplore(lab, (def) => levelOk(def.levels)); app.exploreLevel = app.level; lab.home(); }
+  session.stop();
   app.mode = 'practicals';
-  renderPracticalList();
-  const first = PRACTICALS.filter((p) => levelOk(p.levels))[0];
+  interact.select(null);
+  world.clear();
+  lab.home();
+  sidebar.innerHTML = `<div class="side-head"><h2>Practicals</h2><p>Choose a practical, then choose how much help you want.</p></div>${practicalListHTML()}`;
+  sidebar.querySelectorAll('[data-prac]').forEach((b) => { b.onclick = () => { location.hash = `#/practical/${b.dataset.prac}`; sidebar.classList.remove('open'); }; });
   panel.innerHTML = `
     <div class="panel-body">
       <div class="eyebrow">Practicals</div>
-      <h2>Learn the method, step by step</h2>
-      <p class="lead">Each practical sets up the apparatus for you, then walks you through the method. You take the readings, and the lab builds your results table and graph.</p>
-      <h3>Each practical covers</h3>
-      <ul>
-        <li>The aim and the physics behind it</li>
-        <li>Independent, dependent and control variables</li>
-        <li>Safety and risk</li>
-        <li>Every step of the method, with tips on accuracy</li>
-        <li>Analysis, conclusion and evaluation</li>
-      </ul>
-      ${first ? `<div class="actions"><a class="btn primary" href="#/practical/${first.id}/1" style="text-decoration:none">Start: ${esc(first.title)} &rarr;</a></div>` : ''}
+      <h2>Do the real thing</h2>
+      <p class="lead">You start with an empty bench. Take the apparatus you need, set it up, take your own readings and analyse them — just like in a real lab.</p>
+      <h3>Choose how much help you want</h3>
+      <div class="mode-cards">
+        <div><b>Demo</b><span>The lab sets up and runs the practical step by step while you watch. Great for learning the method.</span></div>
+        <div><b>Guided</b><span>You do each step. It ticks off when your set-up is right, with hints and a “Show me” button if you get stuck.</span></div>
+        <div><b>Independent</b><span>Just the aim, the kit and a results table. Check your set-up when you're ready.</span></div>
+      </div>
+      <p class="muted small">You can switch between them at any time during a practical. Your progress is saved in this browser.</p>
     </div>`;
 }
 
-function enterPractical(id, step) {
+function enterPractical(id, mode) {
   const p = PRACTICALS.find((x) => x.id === id);
   if (!p) { location.hash = '#/practicals'; return; }
-  floatCard.hidden = true;
+  interact.select(null);
   app.mode = 'practical';
-  app.exploreLevel = null;
-  if (!runner) {
-    runner = new Runner({
-      lab, panel, sidebar, toast,
-      onExit: () => { location.hash = '#/practicals'; },
-      onApparatusClick: (aid) => showApparatus(aid),
-    });
-  }
-  if (runner.practical?.id === id) runner.go(Math.max(0, Math.min(step, runner.steps.length - 1)));
-  else runner.start(p, step);
+  app.showAll = false;
+  app.search = '';
+  if (session.p?.id === id) { if (mode && mode !== session.mode) session.setMode(mode); }
+  else session.start(p, mode);
+  renderInventory();
 }
 
 // ------------------------------------------------------------------ routing
-function setModeTabs(mode) {
-  document.querySelectorAll('.modes a').forEach((a) => a.classList.toggle('active', a.dataset.mode === (mode === 'practical' ? 'practicals' : mode)));
+function setModeTabs() {
+  document.querySelectorAll('.modes a').forEach((a) => a.classList.toggle('active', a.dataset.mode === (app.mode === 'practical' ? 'practicals' : app.mode)));
 }
 
 function route() {
-  const parts = location.hash.replace(/^#\/?/, '').split('/');
-  const [section, a, b] = parts;
-  if (section === 'practical' && a) {
-    if (app.mode === 'practical' && runner?.practical?.id === a && runner.index === (parseInt(b, 10) || 1) - 1) return;
-    enterPractical(a, (parseInt(b, 10) || 1) - 1);
-  } else if (section === 'practicals') {
-    enterPracticals();
-  } else {
-    if (app.mode === 'explore' && a && app.exploreLevel === app.level) { showApparatus(a); setModeTabs('explore'); return; }
-    enterExplore(a);
-  }
-  setModeTabs(app.mode);
+  const [section, a, b] = location.hash.replace(/^#\/?/, '').split('/');
+  if (section === 'practical' && a) enterPractical(a, MODES.some(([k]) => k === b) ? b : undefined);
+  else if (section === 'practicals') enterPracticals();
+  else { if (section !== 'sandbox') history.replaceState(null, '', '#/sandbox'); enterSandbox(); }
+  setModeTabs();
 }
-
 window.addEventListener('hashchange', route);
-
-// ------------------------------------------------------------- 3D picking
-lab.onHover = (obj, e) => {
-  if (!obj || !e) { tooltip.hidden = true; return; }
-  const def = byId[obj.userData.apparatusId];
-  const rect = $('#stage').getBoundingClientRect();
-  tooltip.innerHTML = `${esc(def?.name || obj.userData.apparatusId)}<small>Click for details</small>`;
-  tooltip.style.left = `${e.clientX - rect.left}px`;
-  tooltip.style.top = `${e.clientY - rect.top}px`;
-  tooltip.hidden = false;
-};
-lab.onPick = (obj) => {
-  if (!obj) return;
-  tooltip.hidden = true;
-  showApparatus(obj.userData.apparatusId, { focus: app.mode === 'explore' });
-};
 
 // ------------------------------------------------------------------ chrome
 function applyLevelButtons() {
@@ -249,24 +275,21 @@ document.querySelectorAll('#level-filter button').forEach((b) => {
     app.level = b.dataset.level;
     localStorage.setItem('vpl-level', app.level);
     applyLevelButtons();
-    if (app.mode === 'explore') enterExplore(app.selected && levelOk(byId[app.selected].levels) ? app.selected : null);
-    else if (app.mode === 'practicals') { renderPracticalList(); layoutExplore(lab, (def) => levelOk(def.levels)); app.exploreLevel = app.level; }
+    if (app.mode === 'practicals') enterPracticals(); else renderInventory();
   };
 });
 applyLevelButtons();
-
-$('#btn-reset-view').onclick = () => {
-  if (app.mode === 'practical' && runner?.practical?.overview) lab.focus(runner.practical.overview);
-  else lab.home();
-};
 $('#btn-menu').onclick = () => sidebar.classList.toggle('open');
 $('#stage').addEventListener('pointerdown', () => sidebar.classList.remove('open'));
 
 const help = $('#help');
 $('#btn-help').onclick = () => { help.hidden = false; };
-help.addEventListener('click', (e) => { if (e.target === help || e.target.closest('[data-close]')) { help.hidden = true; localStorage.setItem('vpl-seen-help', '1'); } });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { help.hidden = true; floatCard.hidden = true; } });
+help.addEventListener('click', (e) => { if (e.target === help || e.target.closest('[data-close]')) { help.hidden = true; localStorage.setItem('vpl-seen-help', '2'); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') help.hidden = true; });
+window.addEventListener('beforeunload', () => { saveSandbox(); session.save(true); });
+
+function safeParse(s) { try { return JSON.parse(s); } catch { return null; } }
 
 route();
 setTimeout(() => $('#loading').classList.add('gone'), 300);
-if (!localStorage.getItem('vpl-seen-help')) help.hidden = false;
+if (localStorage.getItem('vpl-seen-help') !== '2') help.hidden = false;

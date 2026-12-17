@@ -25,7 +25,7 @@
       <span class="brand-text"><strong>Virtual Physics Lab</strong><small>GCSE &amp; A-level practicals</small></span>
     </a>
     <nav class="modes" aria-label="Mode">
-      <a href="#/explore" data-mode="explore">Explore<span class="long"> the lab</span></a>
+      <a href="#/sandbox" data-mode="sandbox">Sandbox</a>
       <a href="#/practicals" data-mode="practicals">Practicals</a>
     </nav>
     <div class="level-filter" id="level-filter" role="group" aria-label="Filter by level">
@@ -43,8 +43,12 @@
       <div id="viewport"></div>
       <div class="tooltip" id="tooltip" hidden></div>
       <div class="stage-tools">
+        <div class="tool-group" title="Colour of the next lead"><span class="tool-label">Leads</span><span id="lead-colours" class="swatches"></span></div>
+        <div class="tool-group seg small" id="time-speed" role="group" aria-label="Time speed"></div>
         <button id="btn-reset-view" title="Reset the camera">Reset view</button>
+        <button id="btn-clear" title="Clear the bench">Clear bench</button>
       </div>
+      <div class="wire-hint" id="wire-hint" hidden></div>
       <div class="float-card" id="float-card" hidden></div>
       <div class="loading" id="loading"><div class="spinner"></div><p>Setting up the lab&hellip;</p></div>
       <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -58,14 +62,16 @@
       <button class="icon-btn modal-close" data-close aria-label="Close">&times;</button>
       <h2 id="help-title">How to use the lab</h2>
       <div class="help-grid">
-        <div><strong>Look around</strong><span>Drag with the mouse, or one finger</span></div>
+        <div><strong>Look around</strong><span>Drag the background, or one finger</span></div>
         <div><strong>Zoom</strong><span>Scroll wheel, or pinch</span></div>
-        <div><strong>Move sideways</strong><span>Right-drag, or two fingers</span></div>
-        <div><strong>Inspect apparatus</strong><span>Click or tap any piece of equipment</span></div>
+        <div><strong>Move apparatus</strong><span>Drag it across the bench</span></div>
+        <div><strong>Use apparatus</strong><span>Click it for its controls</span></div>
+        <div><strong>Connect a lead</strong><span>Click a terminal, then another terminal</span></div>
+        <div><strong>Hang or fit things</strong><span>Drag onto a clamp, spring, block or balance</span></div>
       </div>
-      <p><strong>Explore the lab</strong> lets you look at every piece of apparatus and learn what it is for and how to read it.</p>
-      <p><strong>Practicals</strong> walks you through a full practical: the aim, the variables, safety, each step of the method, taking readings, and analysing your results.</p>
-      <p class="muted">Readings include small, realistic random errors, so your results will be slightly different every time &mdash; just like a real lab.</p>
+      <p><strong>Sandbox</strong> is an empty bench and a full stock room: build any experiment you like.</p>
+      <p><strong>Practicals</strong> are the GCSE and A-level required practicals. You set up the apparatus and take the readings yourself — with as much or as little help as you want.</p>
+      <p class="muted">Readings have realistic uncertainty, and you have to read the instruments yourself, just like in a real lab.</p>
       <button class="btn primary" data-close>Start exploring</button>
     </div>
   </div>

@@ -126,28 +126,25 @@ export function stopwatch() {
 }
 
 export function thermometer({ temp = 20 } = {}) {
-  const L = 0.3, x0 = -0.15;
-  const scaleStart = -0.128, scaleLen = 0.25;
+  // upright, bulb at the origin; the scale faces +z
+  const L = 0.3, scaleStart = 0.022, scaleLen = 0.25;
   const tex = scaleTexture({ lengthMm: 120, pxPerMm: 16, height: 96, bg: '#ffffff', label: (d) => String(d - 10), labelEvery: 10 });
-  const strip = panel(scaleLen, 0.0062, tex);
-  strip.position.set(scaleStart + scaleLen / 2, 0, -0.0005);
-  const tube = rodX(0.0042, L, glass(0xeaf6ff, { opacity: 0.35 }), 16);
-  tube.position.x = x0 + L / 2;
+  tex.center.set(0.5, 0.5); tex.rotation = PI / 2;
+  const strip = panel(0.0062, scaleLen, tex);
+  strip.position.set(0, scaleStart + scaleLen / 2, -0.0005);
+  const tube = cyl(0.0042, 0.0042, L, glass(0xeaf6ff, { opacity: 0.35 }), 16);
+  tube.position.y = L / 2;
   const bulb = sphere(0.0052, std(0xc0392b, { roughness: 0.3 }));
-  bulb.position.x = x0 + 0.002;
-  const liquid = rodX(0.0009, 1, std(0xd0312d, { roughness: 0.3 }), 8);
+  bulb.position.y = 0.002;
+  const liquid = cyl(0.0009, 0.0009, 1, std(0xd0312d, { roughness: 0.3 }), 8);
+  liquid.position.z = 0.0012;
   const cap = sphere(0.0042, glass(0xeaf6ff, { opacity: 0.35 }), 12);
-  cap.position.x = x0 + L;
-  const inner = group(strip, tube, bulb, liquid, cap);
-  inner.rotation.x = -PI / 2;
-  inner.position.y = 0.0052;
-  const g = group(inner);
+  cap.position.y = L;
+  const g = group(strip, tube, bulb, liquid, cap);
   g.userData.setTemp = (T) => {
-    const end = scaleStart + ((T + 10) / 120) * scaleLen;
-    const len = Math.max(0.002, end - x0);
-    liquid.scale.y = len;
-    liquid.position.x = x0 + len / 2;
-    liquid.position.z = 0.0012;
+    const end = scaleStart + ((Math.max(-12, Math.min(112, T)) + 10) / 120) * scaleLen;
+    liquid.scale.y = end;
+    liquid.position.y = end / 2;
   };
   g.userData.setTemp(temp);
   return g;
@@ -194,10 +191,10 @@ export function balance({ reading = '0.00 g' } = {}) {
 // ------------------------------------------------------------- forces & motion
 
 /**
- * Clamp stand. clamps: [{height, angle, reach}] where angle (radians) turns the arm
- * about the rod (0 = +x). userData.clampPoints holds the jaw positions (local).
+ * Clamp stand with one boss and clamp. userData.setClamp(height, angle) moves the clamp;
+ * userData.clampPoint() gives the jaw position (local).
  */
-export function clampStand({ rodHeight = 0.7, clamps = [{ height: 0.5, angle: 0, reach: 0.18 }], baseLength = 0.3 } = {}) {
+export function clampStand({ rodHeight = 0.8, height = 0.5, angle = 0, reach = 0.17, baseLength = 0.3 } = {}) {
   const baseM = std(0x2a3a52, { roughness: 0.5, metalness: 0.3 });
   const rodM = metal(0xc9ced4);
   const base = box(baseLength, 0.02, 0.18, baseM, 0.006);
@@ -206,32 +203,29 @@ export function clampStand({ rodHeight = 0.7, clamps = [{ height: 0.5, angle: 0,
   rod.position.y = rodHeight / 2 + 0.02;
   const cap = cyl(0.007, 0.007, 0.004, rodM, 20); cap.position.y = rodHeight + 0.022;
   const g = group(base, rod, cap);
-  g.userData.clampPoints = [];
-  for (const { height, angle = 0, reach = 0.18, grip = 'horizontal' } of clamps) {
-    const pivot = new THREE.Group();
-    pivot.position.y = height;
-    pivot.rotation.y = angle;
-    const boss = box(0.034, 0.034, 0.03, std(0x3d4148, { metalness: 0.5, roughness: 0.4 }), 0.004);
-    boss.position.x = 0.006;
-    const screw = rodZ(0.003, 0.03, rodM); screw.position.set(0.006, 0, -0.025);
-    const screwHead = rodZ(0.008, 0.006, rubber(0x1d1f23)); screwHead.position.set(0.006, 0, -0.042);
-    const arm = rodX(0.0048, reach, rodM); arm.position.x = reach / 2 + 0.02;
-    const jawM = std(0x3d4148, { metalness: 0.5, roughness: 0.4 });
-    const corkM = std(0xb98a5a, { roughness: 0.95 });
-    const jaws = group(
-      at(box(0.028, 0.004, 0.026, jawM), 0, 0.009, 0),
-      at(box(0.028, 0.004, 0.026, jawM), 0, -0.009, 0),
-      at(box(0.024, 0.0025, 0.022, corkM), 0, 0.0058, 0),
-      at(box(0.024, 0.0025, 0.022, corkM), 0, -0.0058, 0),
-      at(rodZ(0.0025, 0.03, rodM), -0.006, 0, 0),
-    );
-    jaws.position.x = reach + 0.02;
-    if (grip === 'vertical') jaws.rotation.x = PI / 2;
-    pivot.add(boss, screw, screwHead, arm, jaws);
-    g.add(pivot);
-    const r = reach + 0.02;
-    g.userData.clampPoints.push(new THREE.Vector3(r * Math.cos(angle), height, -r * Math.sin(angle)));
-  }
+  const pivot = new THREE.Group();
+  const boss = box(0.034, 0.034, 0.03, std(0x3d4148, { metalness: 0.5, roughness: 0.4 }), 0.004);
+  boss.position.x = 0.006;
+  const screw = rodZ(0.003, 0.03, rodM); screw.position.set(0.006, 0, -0.025);
+  const screwHead = rodZ(0.008, 0.006, rubber(0x1d1f23)); screwHead.position.set(0.006, 0, -0.042);
+  const arm = rodX(0.0048, reach, rodM); arm.position.x = reach / 2 + 0.02;
+  const jawM = std(0x3d4148, { metalness: 0.5, roughness: 0.4 });
+  const corkM = std(0xb98a5a, { roughness: 0.95 });
+  const jaws = group(
+    at(box(0.028, 0.004, 0.026, jawM), 0, 0.009, 0),
+    at(box(0.028, 0.004, 0.026, jawM), 0, -0.009, 0),
+    at(box(0.024, 0.0025, 0.022, corkM), 0, 0.0058, 0),
+    at(box(0.024, 0.0025, 0.022, corkM), 0, -0.0058, 0),
+    at(rodZ(0.0025, 0.03, rodM), -0.006, 0, 0),
+  );
+  jaws.position.x = reach + 0.02;
+  pivot.add(boss, screw, screwHead, arm, jaws);
+  g.add(pivot);
+  const r = reach + 0.02;
+  g.userData.rodHeight = rodHeight;
+  g.userData.setClamp = (h, a = 0) => { pivot.position.y = h; pivot.rotation.y = a; };
+  g.userData.clampPoint = () => new THREE.Vector3(r * Math.cos(pivot.rotation.y), pivot.position.y, -r * Math.sin(pivot.rotation.y));
+  g.userData.setClamp(height, angle);
   return g;
 }
 
@@ -493,7 +487,7 @@ export function rheostat({ slider = 0.5 } = {}) {
   const g = group(end(-L / 2), end(L / 2), tube, bar, slide,
     at(terminal(0xd23b3b), -L / 2, 0.07, 0.012),
     at(terminal(0x1b1b1b), L / 2, 0.07, 0.012),
-    at(terminal(0x2f6fde), L / 2 + 0.002, 0.078, 0));
+    at(terminal(0x2f6fde), -L / 2, 0.07, -0.012));
   g.userData.setSlider = (f) => { slide.position.x = (f - 0.5) * (L - 0.06); };
   g.userData.setSlider(slider);
   return g;
@@ -528,18 +522,22 @@ export function oscilloscope() {
   const W = 400, H = 300;
   const tex = canvasTexture(W, H);
   const ctx = tex.userData.ctx;
-  const draw = ({ cycles = 2.5, amp = 0.6 } = {}) => {
+  const draw = ({ cycles = 2.5, amp = 0.6, offset = 0, on = true } = {}) => {
     ctx.fillStyle = '#071a10'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(120,220,160,0.25)'; ctx.lineWidth = 1;
     for (let i = 0; i <= 10; i++) { ctx.beginPath(); ctx.moveTo((i * W) / 10, 0); ctx.lineTo((i * W) / 10, H); ctx.stroke(); }
     for (let i = 0; i <= 8; i++) { ctx.beginPath(); ctx.moveTo(0, (i * H) / 8); ctx.lineTo(W, (i * H) / 8); ctx.stroke(); }
-    ctx.strokeStyle = '#6dffb0'; ctx.lineWidth = 3; ctx.shadowColor = '#6dffb0'; ctx.shadowBlur = 8;
-    ctx.beginPath();
-    for (let x = 0; x <= W; x += 2) {
-      const y = H / 2 - Math.sin((x / W) * cycles * PI * 2) * amp * (H / 2);
-      x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    if (on) {
+      ctx.strokeStyle = '#6dffb0'; ctx.lineWidth = 3; ctx.shadowColor = '#6dffb0'; ctx.shadowBlur = 8;
+      ctx.beginPath();
+      const step = cycles > 40 ? 0.5 : 2;
+      for (let x = 0; x <= W; x += step) {
+        let y = H / 2 - (offset + Math.sin((x / W) * cycles * PI * 2) * amp) * (H / 2);
+        y = Math.max(1, Math.min(H - 1, y));
+        x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.stroke(); ctx.shadowBlur = 0;
     }
-    ctx.stroke(); ctx.shadowBlur = 0;
     tex.needsUpdate = true;
   };
   draw();
@@ -547,7 +545,7 @@ export function oscilloscope() {
   const scr = panel(0.15, 0.112, tex, { basic: true }); scr.position.set(-0.05, 0.09, 0.1355);
   const g = group(body, bezel, scr);
   for (let i = 0; i < 6; i++) g.add(at(knob(i < 2 ? 0.011 : 0.008), 0.065 + (i % 2) * 0.04, 0.13 - Math.floor(i / 2) * 0.035, 0.13));
-  g.add(frontTerminal(0x1b1b1b, 0.085, 0.022, 0.13));
+  g.add(frontTerminal(0xd23b3b, 0.06, 0.022, 0.13), frontTerminal(0x1b1b1b, 0.09, 0.022, 0.13));
   g.userData.setWave = draw;
   return g;
 }
@@ -624,12 +622,13 @@ export function aluminiumBlock() {
 }
 
 export function immersionHeater() {
-  const rod = rodX(0.0065, 0.11, metal(0xb7bcc2, { roughness: 0.4 }), 20); rod.position.set(0.02, 0.0065, 0);
-  const cap = rodX(0.0095, 0.03, plastic(0x1d2025), 20); cap.position.set(-0.05, 0.0095, 0);
-  const g = group(rod, cap);
-  g.add(lead([[-0.066, 0.012, 0.004], [-0.09, 0.006, 0.02], [-0.14, 0.003, 0.03]], 0xd23b3b, { r: 0.0022 }));
-  g.add(lead([[-0.066, 0.012, -0.004], [-0.09, 0.006, -0.02], [-0.14, 0.003, -0.03]], 0x1b1b1b, { r: 0.0022 }));
-  return g;
+  // upright: element from y = 0 to 0.11, insulated cap above, terminals on top
+  const rod = cyl(0.0065, 0.0065, 0.11, metal(0xb7bcc2, { roughness: 0.4 }), 20); rod.position.y = 0.055;
+  const tip = sphere(0.0065, metal(0xb7bcc2), 12); tip.position.y = 0.0;
+  const cap = cyl(0.0095, 0.0095, 0.03, plastic(0x1d2025), 20); cap.position.y = 0.125;
+  const lbl = panel(0.016, 0.022, labelTexture(['12 V', '50 W'], { w: 128, h: 176, bg: '#1d2025', fg: '#f2c230', font: 'bold 44px system-ui' }));
+  lbl.position.set(0, 0.125, 0.0096);
+  return group(rod, tip, cap, lbl, at(terminal(0xd23b3b), -0.004, 0.14, 0), at(terminal(0x1b1b1b), 0.0045, 0.14, 0));
 }
 
 // ------------------------------------------------------------------- safety

@@ -129,7 +129,7 @@ export class Lab {
     let down = null;
     el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
     el.addEventListener('pointerup', (e) => {
-      if (!down) return;
+      if (!down || this.picking === false) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       down = null;
       if (moved > 6) return;
@@ -137,12 +137,12 @@ export class Lab {
       this.onPick(hit, e);
     });
     el.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch' || this.picking === false) return;
       const hit = this._pick(e);
       this._setHover(hit);
       this.onHover(hit, e);
     });
-    el.addEventListener('pointerleave', () => { this._setHover(null); this.onHover(null); });
+    el.addEventListener('pointerleave', () => { if (this.picking === false) return; this._setHover(null); this.onHover(null); });
   }
 
   _pick(e) {

@@ -1,17 +1,19 @@
-// Registry of practicals. To add one: create a file in this folder (copy
-// force-extension.js as a template), import it here and add it to PRACTICALS.
-import forceExtension from './force-extension.js';
+// Registry of practicals. To add one, write it (see alevel1.js for examples and
+// README.md for the format), import it here and add it to PRACTICALS.
+import { rp1, rp2, rp3, rp4, rp5, rp6 } from './alevel1.js';
+import { rp7a, rp7b, rp8a, rp8b, rp9, rp10, rp11, rp12 } from './alevel2.js';
+import { gHooke, gSHC, gResistance, gIV, gWaves } from './gcse.js';
 
-export const PRACTICALS = [forceExtension];
+export const PRACTICALS = [
+  rp1, rp2, rp3, rp4, rp5, rp6, rp7a, rp7b, rp8a, rp8b, rp9, rp10, rp11, rp12,
+  gHooke, gSHC, gResistance, gIV, gWaves,
+];
 
-// Shown as "coming soon" so students can see what's planned.
+// Shown as "coming soon".
 export const PLANNED = [
-  { title: 'Resistance of a wire', levels: ['GCSE', 'A-level'], summary: 'How does the length of a wire affect its resistance? Find the resistivity.' },
-  { title: 'I–V characteristics', levels: ['GCSE'], summary: 'Current–voltage graphs for a resistor, a filament lamp and a diode.' },
-  { title: 'Specific heat capacity', levels: ['GCSE'], summary: 'Heat an aluminium block and find how much energy it takes to warm 1 kg by 1 °C.' },
-  { title: 'Refraction of light', levels: ['GCSE', 'A-level'], summary: 'Trace rays through a glass block and find its refractive index.' },
-  { title: 'Acceleration: force and mass', levels: ['GCSE'], summary: 'Use light gates and a trolley to test Newton\'s second law.' },
-  { title: 'Waves on a string', levels: ['GCSE', 'A-level'], summary: 'Find the speed of a wave from its frequency and wavelength.' },
-  { title: 'Young modulus of a wire', levels: ['A-level'], summary: 'Load a long wire and use stress and strain to find the Young modulus.' },
-  { title: 'Simple harmonic motion', levels: ['A-level'], summary: 'Investigate how the period of a mass–spring system depends on mass.' },
+  { title: 'Density', group: 'GCSE', levels: ['GCSE'], summary: 'Measure the density of regular and irregular objects and liquids.' },
+  { title: 'Thermal insulation', group: 'GCSE', levels: ['GCSE'], summary: 'Compare how well different materials insulate a beaker of hot water.' },
+  { title: 'Acceleration: force and mass', group: 'GCSE', levels: ['GCSE'], summary: 'Use light gates and a trolley to test Newton\'s second law.' },
+  { title: 'Light: refraction', group: 'GCSE', levels: ['GCSE'], summary: 'Trace rays through a glass block and measure angles of refraction.' },
+  { title: 'Infrared radiation', group: 'GCSE', levels: ['GCSE'], summary: 'Compare the infrared emitted by different surfaces with a Leslie cube.' },
 ];

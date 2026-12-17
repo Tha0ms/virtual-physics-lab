@@ -1,40 +1,55 @@
 # Virtual Physics Lab
 
 A free, browser-based 3D physics lab for GCSE and A-level students who don't have access to a real lab.
-Students can explore real school apparatus and click through required practicals step by step:
-aim, variables, safety, method, readings, results table, graph and evaluation.
 
-- **No build step, no server code.** Plain HTML, CSS and JavaScript (ES modules) with [Three.js](https://threejs.org) bundled in `site/vendor/`, so it never depends on another CDN.
-- **Works on Chromebooks, laptops, tablets and phones** in any modern browser with WebGL.
-- **Free hosting** on GitHub Pages (see below).
+- **Sandbox** — an empty bench and a full stock room. Students drag apparatus into place, hang things from
+  clamps, connect leads terminal-to-terminal and build any experiment. Everything works: a real circuit
+  solver (including capacitors, diodes and lamps), standing waves, laser interference and diffraction,
+  refraction, springs and pendulums, free fall with an electromagnet and trapdoor, heating, gas laws,
+  magnetic forces, induction and gamma counting.
+- **Practicals** — all 12 AQA A-level required practicals (plus 5 GCSE ones). Students set up the apparatus
+  and take the readings themselves, with three levels of help:
+  - **Demo** – the lab sets up and runs each step while the student watches.
+  - **Guided** – the student does each step; it ticks off automatically when their set-up is right, with
+    hints and a "Show me" button.
+  - **Independent** – just the aim, the kit and a results table; "Check my set-up" gives feedback.
+- Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
+- Benches and results are saved in the browser. Works on Chromebooks, laptops, tablets and phones.
+- No build step and no server: plain HTML/CSS/JS modules with [Three.js](https://threejs.org) bundled in `site/vendor/`.
+
+Live site: https://tha0ms.github.io/virtual-physics-lab/
 
 ## Project layout
 
 ```
-site/                       ← everything that gets published
-  index.html
-  css/style.css
+site/
+  index.html, css/style.css
   js/
-    main.js                 app controller, routing (#/explore, #/practicals, #/practical/<id>/<step>)
-    lab.js                  renderer, camera, picking, highlighting, camera moves
-    room.js                 the room, benches, whiteboard, posters
-    explore.js              lays every piece of apparatus out on the benches
-    runner.js               runs a practical step by step; results table + graph
-    graph.js                scatter graph with line of best fit
+    main.js               app shell, inventory, routing (#/sandbox, #/practicals, #/practical/<id>/<mode>)
+    lab.js                renderer, camera, lighting, highlighting, camera moves
+    room.js               the room and benches
+    practical.js          the practical engine (Demo / Guided / Independent, results table, graph)
+    graph.js              scatter graph + best-fit line
     apparatus/
-      kit.js                shape helpers (boxes, cylinders, LCD screens, scales, leads…)
-      models.js             3D models of each piece of apparatus
-      catalogue.js          name, description, how-to-use and resolution for each item
+      kit.js              shape helpers (boxes, LCDs, scales, leads, terminals…)
+      models.js           3D models (measuring, mechanics, electricity…)
+      models2.js          3D models (components, waves & optics, fields, gases, nuclear)
+      catalogue.js        name, category, description, how-to-use and resolution for each item
+    sim/
+      world.js            items on the bench, attachments (sockets/plugs), leads, nets, save/load
+      behaviours.js       how each item behaves: terminals, sockets, controls, circuit elements, physics
+      circuit.js          nodal-analysis circuit solver (R, sources, diodes, lamps, capacitors)
+      interact.js         drag & drop, snapping, wiring, selection
+      inspector.js        the floating controls card for the selected item
     practicals/
-      index.js              list of practicals (+ "coming soon" list)
-      force-extension.js    worked example: Hooke's law
-  vendor/three/             Three.js r170 (MIT licence)
-.github/workflows/pages.yml deploys site/ to GitHub Pages on every push to main
+      index.js            the list of practicals
+      helpers.js          shared helpers for writing practicals
+      alevel1.js          AQA A-level RP1–6
+      alevel2.js          AQA A-level RP7–12
+      gcse.js             GCSE practicals
 ```
 
 ## Run it locally
-
-Any static file server works (ES modules don't load from `file://`):
 
 ```bash
 python3 -m http.server 8000 --directory site
@@ -42,37 +57,34 @@ python3 -m http.server 8000 --directory site
 
 Then open http://localhost:8000.
 
-## Add a practical
-
-1. Copy `site/js/practicals/force-extension.js` to a new file, e.g. `resistance-of-a-wire.js`.
-2. Fill in the metadata: `id`, `title`, `levels`, `aim`, `apparatus`, `variables`, `safety`, `theory`.
-3. In `setup(ctx)`, place apparatus with `ctx.add('<apparatusId>', options, [x, y, z], rotationY)`.
-   Positions are in metres; `y` is measured from the bench top. Return an object holding anything
-   your steps need (it is passed to every step as `s`).
-4. Write `steps`. Each step can have:
-   - `title`, `body` (HTML string, or `(s, ctx) => html`)
-   - `view` — camera `{ position, target }` or `(s, lab) => view`
-   - `highlight` — keys in your state object, or apparatus ids, to pulse
-   - `actions` — buttons: `{ label, primary, enabled(s, ctx), run(s, ctx) }`
-   - `status(s, ctx)` — a hint line under the buttons
-   - `show: ['table']` and/or `['graph']`
-5. Describe the results table (`results.columns`, with optional `calc` for derived columns) and the
-   graph (`graph.x`, `graph.y`, `graph.describe`). Record readings with `ctx.record({...})`.
-6. Import it in `site/js/practicals/index.js`, add it to `PRACTICALS`, and remove it from `PLANNED`.
-
-Deep link to any step: `#/practical/<id>/<step>`.
-
 ## Add apparatus
 
-1. Write a model function in `site/js/apparatus/models.js` (origin at the centre of its base, units in metres).
-2. Add an entry in `site/js/apparatus/catalogue.js` with `id`, `name`, `category`, `levels`, `summary`, `howTo`, `resolution`, `tips` and `build`.
-It appears automatically in "Explore the lab".
+1. Write a model function in `site/js/apparatus/models2.js` (origin at the centre of its base, metres).
+2. Add an entry in `site/js/apparatus/catalogue.js` (id, name, category, levels, summary, howTo, build).
+3. Give it behaviour in `site/js/sim/behaviours.js`:
+   - `terminals: [{ id, pos: [x, y, z], dir?, kind? }]` – where leads plug in (`kind: 'mech'` for strings, `'signal'` for GM tubes)
+   - `sockets: (item) => [{ id, type, pos }]` and `plug: { types, offset }` – what it can hold, and what it can be fitted onto
+   - `init`, `controls(item, world)`, `apply(item)` – state and the controls in its card
+   - `circuit(item)` – circuit elements, e.g. `{ type: 'R', a: 'a', b: 'b', R: 10 }`
+   - `update(item, world, dt)` (physics, sim time) and `frame(item, world, dtReal)` (visuals)
 
-## Hosting (free, always on): GitHub Pages
+## Add a practical
 
-1. Create a **public** repository on GitHub and push this folder to its `main` branch.
-2. In the repository go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-3. The workflow in `.github/workflows/pages.yml` publishes `site/` on every push.
-   The site will be at `https://<username>.github.io/<repository>/`.
+Copy one from `site/js/practicals/alevel1.js` and add it to `PRACTICALS` in `index.js`. A practical has:
 
-GitHub Pages is free for public repositories, has no sleep or cold starts, and serves over HTTPS.
+- `kit` – apparatus the student will need (shown at the top of their list)
+- `steps` – each with `title`, `text`, optional `hint`, `check(c)` (return `true`, or a short message saying
+  what's wrong) and `demo(c)` (performs the step: used by Demo mode and the "Show me" button).
+  Steps with `phase: 'do'` are about taking readings rather than set-up.
+- `task` – the brief shown in Independent mode
+- `table` – columns; `calc(row, rows)` makes a calculated column
+- `graph` – `x`, `y`, labels, and `describe(fit, c)` to explain the gradient
+- `analysis`, `evaluation`
+
+The check/demo context `c` has helpers such as `c.find(type)`, `c.role(name, type, {x, z, state})`,
+`c.attach(child, parent, socket)`, `c.wire(a, terminal, b, terminal, colour)`, `c.set(item, key, value)`,
+`c.joined(...)`, `c.series(a, b)`, `c.across(meter, component)`, `c.record(row)` and `c.lcd(item)`.
+
+## Hosting
+
+Hosted free on GitHub Pages. `.github/workflows/pages.yml` publishes `site/` on every push to `main`.

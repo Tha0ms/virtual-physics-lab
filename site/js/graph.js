@@ -4,10 +4,11 @@ export function linearFit(xs, ys) {
   const n = xs.length;
   const mx = xs.reduce((a, b) => a + b, 0) / n;
   const my = ys.reduce((a, b) => a + b, 0) / n;
-  let sxx = 0, sxy = 0;
-  for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); }
+  let sxx = 0, sxy = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); syy += (ys[i] - my) ** 2; }
   const m = sxx ? sxy / sxx : 0;
-  return { gradient: m, intercept: my - m * mx, n };
+  const r2 = sxx && syy ? (sxy * sxy) / (sxx * syy) : 1;
+  return { gradient: m, intercept: my - m * mx, n, r2 };
 }
 
 function niceStep(range, target = 5) {
@@ -19,7 +20,8 @@ function niceStep(range, target = 5) {
 
 const trim = (v) => Number(v.toPrecision(6)).toString();
 
-export function drawGraph(canvas, { points, xLabel, yLabel, fit }) {
+/** Draw points with an optional best-fit line. Axes include the origin unless fromOrigin is false. */
+export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = true, extrapolate = false }) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = canvas.clientWidth, H = canvas.clientHeight;
   if (!W || !H) return;
@@ -28,30 +30,41 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit }) {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
 
-  const pad = { l: 52, r: 14, t: 12, b: 42 };
+  const pad = { l: 56, r: 14, t: 12, b: 42 };
   const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
-  const xMax = Math.max(1e-9, ...xs) * 1.1, yMax = Math.max(1e-9, ...ys) * 1.1;
-  const xStep = niceStep(xMax), yStep = niceStep(yMax);
-  const X1 = Math.ceil(xMax / xStep) * xStep, Y1 = Math.ceil(yMax / yStep) * yStep;
-  const px = (x) => pad.l + (x / X1) * (W - pad.l - pad.r);
-  const py = (y) => H - pad.b - (y / Y1) * (H - pad.t - pad.b);
+  let x0 = Math.min(...xs, fromOrigin ? 0 : Infinity), x1 = Math.max(...xs, fromOrigin ? 0 : -Infinity);
+  let y0 = Math.min(...ys, fromOrigin ? 0 : Infinity), y1 = Math.max(...ys, fromOrigin ? 0 : -Infinity);
+  if (extrapolate && fit && fit.gradient) { // include the x-intercept
+    const xi = -fit.intercept / fit.gradient;
+    if (Number.isFinite(xi)) { x0 = Math.min(x0, xi); x1 = Math.max(x1, xi); y0 = Math.min(y0, 0); }
+  }
+  if (!points.length) { x0 = 0; x1 = 1; y0 = 0; y1 = 1; }
+  if (x1 - x0 < 1e-12) { x1 += 1; x0 -= fromOrigin ? 0 : 1; }
+  if (y1 - y0 < 1e-12) { y1 += 1; y0 -= fromOrigin ? 0 : 1; }
+  const xr = x1 - x0, yr = y1 - y0;
+  const xStep = niceStep(xr * 1.1), yStep = niceStep(yr * 1.1);
+  const X0 = Math.floor((x0 - (x0 < 0 || !fromOrigin ? xr * 0.05 : 0)) / xStep) * xStep, X1 = Math.ceil((x1 + xr * 0.05) / xStep) * xStep;
+  const Y0 = Math.floor((y0 - (y0 < 0 || !fromOrigin ? yr * 0.05 : 0)) / yStep) * yStep, Y1 = Math.ceil((y1 + yr * 0.05) / yStep) * yStep;
+  const px = (x) => pad.l + ((x - X0) / (X1 - X0)) * (W - pad.l - pad.r);
+  const py = (y) => H - pad.b - ((y - Y0) / (Y1 - Y0)) * (H - pad.t - pad.b);
 
-  // grid
   ctx.strokeStyle = '#e8edf3'; ctx.lineWidth = 1;
   ctx.fillStyle = '#5b6878'; ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (let x = 0; x <= X1 + 1e-12; x += xStep) {
+  for (let x = X0; x <= X1 + 1e-9 * xStep; x += xStep) {
     ctx.beginPath(); ctx.moveTo(px(x), pad.t); ctx.lineTo(px(x), H - pad.b); ctx.stroke();
     ctx.fillText(trim(x), px(x), H - pad.b + 5);
   }
   ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (let y = 0; y <= Y1 + 1e-12; y += yStep) {
+  for (let y = Y0; y <= Y1 + 1e-9 * yStep; y += yStep) {
     ctx.beginPath(); ctx.moveTo(pad.l, py(y)); ctx.lineTo(W - pad.r, py(y)); ctx.stroke();
     ctx.fillText(trim(y), pad.l - 6, py(y));
   }
-  // axes
+  // axes (through zero where visible)
   ctx.strokeStyle = '#33404f'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, H - pad.b); ctx.lineTo(W - pad.r, H - pad.b); ctx.stroke();
+  const ax = X0 <= 0 && X1 >= 0 ? px(0) : pad.l;
+  const ay = Y0 <= 0 && Y1 >= 0 ? py(0) : H - pad.b;
+  ctx.beginPath(); ctx.moveTo(ax, pad.t); ctx.lineTo(ax, H - pad.b); ctx.moveTo(pad.l, ay); ctx.lineTo(W - pad.r, ay); ctx.stroke();
   ctx.fillStyle = '#18222f'; ctx.font = '600 12px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
   ctx.fillText(xLabel, (pad.l + W - pad.r) / 2, H - 4);
@@ -60,18 +73,17 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit }) {
 
   if (!points.length) {
     ctx.fillStyle = '#7a8796'; ctx.font = '13px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText('Take some readings to plot the graph', (pad.l + W) / 2, (pad.t + H - pad.b) / 2);
+    ctx.fillText('Fill in the table to plot the graph', (pad.l + W) / 2, (pad.t + H - pad.b) / 2);
     return;
   }
-  // best-fit line
   if (fit && points.length >= 2) {
     ctx.save();
     ctx.beginPath(); ctx.rect(pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b); ctx.clip();
     ctx.strokeStyle = '#2f6fde'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(px(0), py(fit.intercept)); ctx.lineTo(px(X1), py(fit.intercept + fit.gradient * X1)); ctx.stroke();
+    if (extrapolate) ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(px(X0), py(fit.intercept + fit.gradient * X0)); ctx.lineTo(px(X1), py(fit.intercept + fit.gradient * X1)); ctx.stroke();
     ctx.restore();
   }
-  // points as crosses
   ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2;
   for (const [x, y] of points) {
     const cx = px(x), cy = py(y);

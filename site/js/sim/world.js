@@ -1,0 +1,579 @@
+// The sandbox world: apparatus on the bench, attachments, leads, nets, circuit and physics.
+import * as THREE from 'three';
+import { Lab } from '../lab.js';
+import { createApparatus, byId } from '../apparatus/catalogue.js';
+import { BEHAVIOURS } from './behaviours.js';
+import { solveCircuit, elementCurrent } from './circuit.js';
+import { MAIN_BENCH } from '../room.js';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpBox = new THREE.Box3();
+export const LEAD_COLOURS = { red: 0xd23b3b, black: 0x1b1b1b, blue: 0x2f6fde, yellow: 0xf2c230, green: 0x2e9d57 };
+export const g = 9.81;
+
+const v3 = (a) => (a.isVector3 ? a.clone() : new THREE.Vector3(...a));
+
+export class World {
+  constructor(lab) {
+    this.lab = lab;
+    this.Y = lab.Y;
+    this.items = new Map();
+    this.leads = [];
+    this.nextId = 1;
+    this.t = 0;
+    this.timeScale = 1;
+    this.paused = false;
+    this.listeners = new Set();
+    this.netsDirty = true;
+    this.edges = { x0: MAIN_BENCH.x - MAIN_BENCH.w / 2, x1: MAIN_BENCH.x + MAIN_BENCH.w / 2, z0: MAIN_BENCH.z - MAIN_BENCH.d / 2, z1: MAIN_BENCH.z + MAIN_BENCH.d / 2 };
+    this.bounds = { x0: this.edges.x0 + 0.06, x1: this.edges.x1 - 0.06, z0: this.edges.z0 + 0.06, z1: this.edges.z1 - 0.06 };
+    this.fx = new THREE.Group();
+    this.fx.name = 'fx';
+    lab.scene.add(this.fx);
+    this.leadGroup = new THREE.Group();
+    lab.scene.add(this.leadGroup);
+    lab.tick((dt) => this.step(dt), { workspace: false });
+  }
+
+  B(item) { return BEHAVIOURS[item.type] || {}; }
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  changed(kind = 'state', payload) { for (const fn of this.listeners) fn(kind, payload); }
+  warn(msg) { this.changed('warn', msg); }
+
+  // ------------------------------------------------------------------ items
+  spawn(type, { x, z, yaw = 0, state = {}, uid } = {}) {
+    const def = byId[type];
+    if (!def) throw new Error(`Unknown apparatus ${type}`);
+    const obj = createApparatus(type, def.modelOpts || {});
+    obj.rotation.order = 'YXZ';
+    const item = { uid: uid ?? this.nextId++, type, def, obj, state: {}, parent: null, rt: {} };
+    this.nextId = Math.max(this.nextId, item.uid + 1);
+    const B = this.B(item);
+    item.state = { ...(B.init ? B.init() : {}), ...structuredClone(state) };
+    obj.userData.uid = item.uid;
+    this._addPickers(item);
+    this.items.set(item.uid, item);
+    this.lab.workspace.add(obj);
+    item.yaw = yaw;
+    B.mount?.(item, this);
+    B.apply?.(item, this);
+    if (x === undefined) ({ x, z } = this.freeSpot(item));
+    this.place(item, x, z);
+    this.netsDirty = true;
+    this.changed('items');
+    return item;
+  }
+
+  _addPickers(item) {
+    const B = this.B(item);
+    item.terms = (B.terminals || []).map((t) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), new THREE.MeshBasicMaterial({ visible: false }));
+      m.userData.picker = true;
+      m.userData.terminal = { uid: item.uid, id: t.id };
+      item.obj.add(m);
+      return { ...t, mesh: m };
+    });
+    this.syncPickers(item);
+    this._addHull(item);
+  }
+
+  /** Invisible box around an item so thin things (springs, wires) are easy to grab. */
+  _addHull(item) {
+    const obj = item.obj;
+    const saved = obj.parent;
+    if (saved) saved.remove(obj);
+    const pos = obj.position.clone(), rot = obj.rotation.clone();
+    obj.position.set(0, 0, 0); obj.rotation.set(0, 0, 0);
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    for (const m of Lab.ownMeshes(obj)) {
+      if (m.userData.picker || m.userData.hull) continue;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      box.union(tmpBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
+    }
+    obj.position.copy(pos); obj.rotation.copy(rot);
+    if (saved) saved.add(obj);
+    if (box.isEmpty()) return;
+    const size = box.getSize(new THREE.Vector3()).addScalar(0.02);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial({ visible: false }));
+    box.getCenter(hull.position);
+    hull.userData.hull = true;
+    hull.userData.picker = true;
+    obj.add(hull);
+  }
+
+  syncPickers(item) {
+    for (const t of item.terms) t.mesh.position.copy(this.termLocal(item, t.id));
+  }
+
+  termDef(item, id) { return item.terms.find((t) => t.id === id); }
+
+  termLocal(item, id) {
+    const t = this.termDef(item, id);
+    return v3(typeof t.pos === 'function' ? t.pos(item) : t.pos);
+  }
+
+  termWorld(item, id) {
+    item.obj.updateWorldMatrix(true, false);
+    return item.obj.localToWorld(this.termLocal(item, id));
+  }
+
+  termDirWorld(item, id) {
+    const t = this.termDef(item, id);
+    const d = v3(t.dir || [0, 1, 0]);
+    return d.transformDirection(item.obj.matrixWorld);
+  }
+
+  remove(item) {
+    if (!item || !this.items.has(item.uid)) return;
+    for (const c of this.children(item)) this.detach(c);
+    if (item.parent) this.detach(item, { drop: false });
+    this.leads.filter((l) => l.a.uid === item.uid || l.b.uid === item.uid).forEach((l) => this.removeLead(l, false));
+    this.B(item).unmount?.(item, this);
+    item.obj.parent?.remove(item.obj);
+    disposeTree(item.obj);
+    this.items.delete(item.uid);
+    this.netsDirty = true;
+    this.changed('items');
+  }
+
+  clear() {
+    for (const it of [...this.items.values()]) { this.B(it).unmount?.(it, this); it.obj.parent?.remove(it.obj); disposeTree(it.obj); }
+    this.items.clear();
+    for (const l of this.leads) { this.leadGroup.remove(l.mesh); disposeTree(l.mesh); }
+    this.leads = [];
+    this.fx.clear();
+    this.netsDirty = true;
+    this.changed('items');
+  }
+
+  all(type) { return [...this.items.values()].filter((i) => !type || i.type === type); }
+  find(type) { return this.all(type)[0] || null; }
+  get(uid) { return this.items.get(uid); }
+  children(item) { return this.all().filter((c) => c.parent?.uid === item.uid); }
+
+  // --------------------------------------------------------------- placement
+  ownBox(item) {
+    item.obj.updateWorldMatrix(true, true);
+    const box = new THREE.Box3();
+    for (const m of Lab.ownMeshes(item.obj)) {
+      if (m.userData.picker || !m.visible) continue;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      tmpBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld);
+      box.union(tmpBox);
+    }
+    return box;
+  }
+
+  applyRestPose(item) {
+    const r = this.B(item).rest || {};
+    item.obj.rotation.set(r.x || 0, item.yaw || 0, r.z || 0, 'YXZ');
+  }
+
+  /** Put an unattached item on the bench at (x, z). */
+  place(item, x, z) {
+    const B = this.B(item);
+    if (B.edge) return this.placeOnEdge(item, x, z);
+    this.applyRestPose(item);
+    x = THREE.MathUtils.clamp(x, this.bounds.x0, this.bounds.x1);
+    z = THREE.MathUtils.clamp(z, this.bounds.z0, this.bounds.z1);
+    item.obj.position.set(x, this.Y + 1, z);
+    const box = this.ownBox(item);
+    item.obj.position.y += this.Y - box.min.y;
+    this.changed('move');
+  }
+
+  placeOnEdge(item, x, z) {
+    const e = this.edges, B = this.B(item);
+    const cands = [
+      { d: e.x1 - x, yaw: 0, px: e.x1, pz: z },
+      { d: x - e.x0, yaw: Math.PI, px: e.x0, pz: z },
+    ];
+    if (!B.edgeXOnly) {
+      cands.push({ d: e.z1 - z, yaw: -Math.PI / 2, px: x, pz: e.z1 });
+      cands.push({ d: z - e.z0, yaw: Math.PI / 2, px: x, pz: e.z0 });
+    }
+    cands.sort((a, b) => a.d - b.d);
+    const c = cands[0];
+    item.yaw = c.yaw;
+    item.obj.rotation.set(0, c.yaw, 0, 'YXZ');
+    item.obj.position.set(
+      THREE.MathUtils.clamp(c.px, e.x0, e.x1), this.Y,
+      THREE.MathUtils.clamp(c.pz, e.z0 + 0.05, e.z1 - 0.05));
+    this.changed('move');
+  }
+
+  freeSpot(item) {
+    const target = this.lab.controls.target;
+    const cx = THREE.MathUtils.clamp(target.x, this.bounds.x0, this.bounds.x1);
+    const cz = THREE.MathUtils.clamp(target.z + 0.25, this.bounds.z0, this.bounds.z1);
+    this.applyRestPose(item);
+    item.obj.position.set(0, this.Y, 0);
+    const own = this.ownBox(item);
+    const hw = (own.max.x - own.min.x) / 2 + 0.03, hd = (own.max.z - own.min.z) / 2 + 0.03;
+    const others = this.all().filter((o) => o !== item && !o.parent).map((o) => this.ownBox(o));
+    for (let r = 0; r < 30; r++) {
+      for (let k = 0; k < Math.max(1, r * 8); k++) {
+        const a = (k / Math.max(1, r * 8)) * Math.PI * 2;
+        const x = cx + Math.cos(a) * r * 0.09, z = cz + Math.sin(a) * r * 0.07;
+        if (x - hw < this.bounds.x0 || x + hw > this.bounds.x1 || z - hd < this.bounds.z0 || z + hd > this.bounds.z1) continue;
+        const clash = others.some((b) => x + hw > b.min.x && x - hw < b.max.x && z + hd > b.min.z && z - hd < b.max.z);
+        if (!clash) return { x, z };
+      }
+    }
+    return { x: cx, z: cz };
+  }
+
+  rotate(item, delta) {
+    if (item.parent) return;
+    item.yaw = (item.yaw || 0) + delta;
+    if (this.B(item).edge) return;
+    const p = item.obj.position;
+    this.place(item, p.x, p.z);
+  }
+
+  // -------------------------------------------------------------- attaching
+  sockets(item) {
+    const s = this.B(item).sockets;
+    return s ? s(item, this) : [];
+  }
+
+  socketWorld(item, sock) {
+    item.obj.updateWorldMatrix(true, false);
+    return item.obj.localToWorld(v3(sock.pos));
+  }
+
+  plug(item) {
+    const p = this.B(item).plug;
+    return typeof p === 'function' ? p(item, this) : p || null;
+  }
+
+  occupant(parent, socketId) {
+    return this.all().find((c) => c.parent?.uid === parent.uid && c.parent.socket === socketId);
+  }
+
+  /** Compatible free sockets for item, nearest first (by horizontal distance to point). */
+  snapCandidates(item, point, maxDist = 0.09) {
+    const plug = this.plug(item);
+    if (!plug) return [];
+    const out = [];
+    for (const other of this.items.values()) {
+      if (other === item || this.isDescendant(other, item)) continue;
+      for (const s of this.sockets(other)) {
+        if (!plug.types.includes(s.type)) continue;
+        if (s.enabled === false) continue;
+        if (!s.multi && this.occupant(other, s.id)) continue;
+        const wp = this.socketWorld(other, s);
+        const d = Math.hypot(wp.x - point.x, wp.z - point.z);
+        if (d < maxDist) out.push({ parent: other, socket: s, d, wp });
+      }
+    }
+    return out.sort((a, b) => a.d - b.d);
+  }
+
+  isDescendant(item, ancestor) {
+    let p = item.parent && this.items.get(item.parent.uid);
+    while (p) { if (p === ancestor) return true; p = p.parent && this.items.get(p.parent.uid); }
+    return false;
+  }
+
+  attach(child, parent, socketId) {
+    const sock = this.sockets(parent).find((s) => s.id === socketId);
+    if (!sock) return false;
+    const PB = this.B(parent);
+    if (PB.accept) {
+      const res = PB.accept(parent, child, sock, this);
+      if (res === 'consumed' || res === false) { this.changed('attach'); return res === 'consumed'; }
+    }
+    if (child.parent) this.detach(child, { drop: false });
+    child.parent = { uid: parent.uid, socket: socketId };
+    parent.obj.add(child.obj);
+    this.updateAttached(child);
+    this.B(child).onAttach?.(child, parent, this);
+    PB.onChildAttach?.(parent, child, this);
+    this.netsDirty = true;
+    this.changed('attach');
+    return true;
+  }
+
+  updateAttached(child) {
+    const parent = this.items.get(child.parent.uid);
+    const sock = this.sockets(parent).find((s) => s.id === child.parent.socket);
+    if (!sock) return;
+    const plug = this.plug(child);
+    const h = this.B(child).hang || {};
+    child.obj.rotation.set(h.x || 0, h.y || 0, h.z || 0, h.order || 'YXZ');
+    const off = v3(plug?.offset || [0, 0, 0]).applyEuler(child.obj.rotation);
+    child.obj.position.copy(v3(sock.pos)).sub(off);
+  }
+
+  detach(child, { drop = true } = {}) {
+    if (!child.parent) return;
+    const parent = this.items.get(child.parent.uid);
+    this.lab.workspace.attach(child.obj);
+    child.parent = null;
+    this.B(child).onDetach?.(child, parent, this);
+    if (parent) this.B(parent).onChildDetach?.(parent, child, this);
+    child.yaw = parent ? parent.obj.rotation.y : child.yaw;
+    if (drop) { const p = child.obj.position; this.place(child, p.x, p.z); }
+    this.netsDirty = true;
+    this.changed('attach');
+  }
+
+  // ------------------------------------------------------------------- leads
+  addLead(a, b, color = 'red') {
+    if (a.uid === b.uid && a.id === b.id) return null;
+    const ia = this.items.get(a.uid), ib = this.items.get(b.uid);
+    if (!ia || !ib) return null;
+    const ka = this.termDef(ia, a.id)?.kind || 'elec', kb = this.termDef(ib, b.id)?.kind || 'elec';
+    if (ka !== kb) return { error: ka === 'mech' || kb === 'mech' ? 'A string can only go from the vibration generator to a pulley.' : 'Those two sockets do not connect together.' };
+    if (this.leads.some((l) => (same(l.a, a) && same(l.b, b)) || (same(l.a, b) && same(l.b, a)))) return null;
+    if (ka === 'mech' && this.leads.some((l) => l.kind === 'mech' && (same(l.a, a) || same(l.b, a) || same(l.a, b) || same(l.b, b)))) return { error: 'That already has a string attached.' };
+    const lead = { id: `L${this.nextId++}`, a: { ...a }, b: { ...b }, color: ka === 'mech' ? 'string' : color, kind: ka, mesh: null, key: '' };
+    this.leads.push(lead);
+    this.netsDirty = true;
+    this.changed('leads');
+    return lead;
+  }
+
+  removeLead(lead, notify = true) {
+    this.leads = this.leads.filter((l) => l !== lead);
+    if (lead.mesh) { this.leadGroup.remove(lead.mesh); disposeTree(lead.mesh); }
+    this.netsDirty = true;
+    if (notify) this.changed('leads');
+  }
+
+  leadsAt(item, termId) {
+    return this.leads.filter((l) => (l.a.uid === item.uid && l.a.id === termId) || (l.b.uid === item.uid && l.b.id === termId));
+  }
+
+  _updateLeadMesh(lead) {
+    const ia = this.items.get(lead.a.uid), ib = this.items.get(lead.b.uid);
+    if (!ia || !ib) return;
+    const pa = this.termWorld(ia, lead.a.id), pb = this.termWorld(ib, lead.b.id);
+    if (lead.kind === 'mech') return this._updateString(lead, pa, pb, ia, ib);
+    const key = `${pa.x.toFixed(4)},${pa.y.toFixed(4)},${pa.z.toFixed(4)}|${pb.x.toFixed(4)},${pb.y.toFixed(4)},${pb.z.toFixed(4)}|${lead.color}|${lead.selected ? 1 : 0}`;
+    if (key === lead.key) return;
+    lead.key = key;
+    const da = this.termDirWorld(ia, lead.a.id), db = this.termDirWorld(ib, lead.b.id);
+    const dist = pa.distanceTo(pb);
+    const reach = Math.min(0.05, 0.02 + dist * 0.15);
+    const a1 = pa.clone().addScaledVector(da, reach), b1 = pb.clone().addScaledVector(db, reach);
+    const mid = a1.clone().lerp(b1, 0.5);
+    mid.y = Math.max(this.Y + 0.004, Math.min(a1.y, b1.y) - Math.min(0.25, dist * 0.35));
+    const q1 = a1.clone().lerp(mid, 0.5); q1.y = Math.max(this.Y + 0.004, (a1.y + mid.y) / 2 - dist * 0.04);
+    const q2 = b1.clone().lerp(mid, 0.5); q2.y = Math.max(this.Y + 0.004, (b1.y + mid.y) / 2 - dist * 0.04);
+    const curve = new THREE.CatmullRomCurve3([pa, a1, q1, mid, q2, b1, pb], false, 'centripetal');
+    const col = LEAD_COLOURS[lead.color] ?? 0xd23b3b;
+    if (!lead.mesh) {
+      lead.mesh = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 });
+      lead.mesh.add(new THREE.Mesh(new THREE.BufferGeometry(), mat));
+      for (let i = 0; i < 2; i++) {
+        const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0048, 0.022, 14), mat);
+        plug.castShadow = true;
+        lead.mesh.add(plug);
+      }
+      lead.mesh.traverse((o) => { o.userData.leadId = lead.id; });
+      this.leadGroup.add(lead.mesh);
+    }
+    const [tube, p1, p2] = lead.mesh.children;
+    tube.geometry.dispose();
+    tube.geometry = new THREE.TubeGeometry(curve, 48, 0.0023, 7, false);
+    tube.castShadow = true;
+    tube.material.color.setHex(col);
+    tube.material.emissive.setHex(lead.selected ? 0x2a5ad8 : 0x000000);
+    for (const [plug, p, d] of [[p1, pa, da], [p2, pb, db]]) {
+      plug.position.copy(p).addScaledVector(d, 0.011);
+      plug.quaternion.setFromUnitVectors(UP, d);
+    }
+  }
+
+  _updateString(lead, pa, pb, ia, ib) {
+    if (!lead.mesh) {
+      const geo = new THREE.BufferGeometry();
+      const N = 120;
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 2 * 3), 3));
+      const idx = [];
+      for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xf6f3ea, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+      m.userData.leadId = lead.id;
+      m.frustumCulled = false;
+      lead.mesh = m;
+      lead.N = N;
+      this.leadGroup.add(m);
+    }
+    const env = lead.envelope || (() => 0);
+    const pos = lead.mesh.geometry.attributes.position;
+    const N = lead.N;
+    for (let i = 0; i <= N; i++) {
+      const f = i / N;
+      const p = pa.clone().lerp(pb, f);
+      const half = Math.max(0.0006, env(f));
+      pos.setXYZ(i * 2, p.x, p.y + half, p.z);
+      pos.setXYZ(i * 2 + 1, p.x, p.y - half, p.z);
+    }
+    pos.needsUpdate = true;
+    lead.mesh.geometry.computeBoundingSphere();
+    lead.mesh.material.opacity = lead.selected ? 1 : 0.85;
+    lead.mesh.material.color.setHex(lead.selected ? 0x9fc0ff : 0xf6f3ea);
+  }
+
+  // -------------------------------------------------------------------- nets
+  _buildNets() {
+    const parent = new Map();
+    const find = (k) => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
+    const add = (k) => { if (!parent.has(k)) parent.set(k, k); };
+    for (const it of this.items.values()) for (const t of it.terms) if ((t.kind || 'elec') !== 'mech') add(`${it.uid}:${t.id}`);
+    for (const l of this.leads) {
+      if (l.kind === 'mech') continue;
+      const a = `${l.a.uid}:${l.a.id}`, b = `${l.b.uid}:${l.b.id}`;
+      add(a); add(b);
+      const ra = find(a), rb = find(b);
+      if (ra !== rb) parent.set(ra, rb);
+    }
+    const ids = new Map();
+    this.netOfKey = new Map();
+    for (const k of parent.keys()) {
+      const r = find(k);
+      if (!ids.has(r)) ids.set(r, ids.size);
+      this.netOfKey.set(k, ids.get(r));
+    }
+    this.netCount = ids.size;
+    this.netsDirty = false;
+  }
+
+  net(item, termId) {
+    if (this.netsDirty) this._buildNets();
+    return this.netOfKey.get(`${item.uid}:${termId}`) ?? -1;
+  }
+
+  /** Are these two terminals joined by leads (directly or through other leads)? */
+  joined(a, ta, b, tb) { return this.net(a, ta) === this.net(b, tb); }
+
+  /** Number of leads/terminals on the same net (excluding the given terminal). */
+  netMembers(netId) {
+    const out = [];
+    for (const it of this.items.values()) for (const t of it.terms) if (this.net(it, t.id) === netId) out.push({ item: it, id: t.id });
+    return out;
+  }
+
+  // ------------------------------------------------------------------ circuit
+  _solve(dt) {
+    if (this.netsDirty) this._buildNets();
+    const elements = [];
+    for (const it of this.items.values()) {
+      const B = this.B(it);
+      if (!B.circuit) continue;
+      const els = B.circuit(it, this) || [];
+      for (const e of els) {
+        const map = (tid) => (tid === undefined ? undefined : this.net(it, tid));
+        const el = { ...e, item: it, a: map(e.a), b: map(e.b), p: map(e.p), n: map(e.n), _dt: dt };
+        // carry nonlinear state between frames
+        const key = `${it.uid}:${e.key || e.type}`;
+        const prev = this._prevEls?.get(key);
+        if (prev) { el._vd = prev._vd; el._R = prev._R; }
+        el._key = key;
+        elements.push(el);
+      }
+    }
+    const res = solveCircuit(this.netCount || 0, elements, dt);
+    this.nodeV = res.V;
+    this._prevEls = new Map(elements.map((e) => [e._key, e]));
+    // store results per item
+    for (const it of this.items.values()) it.elec = {};
+    for (const e of elements) {
+      const I = res.ok ? elementCurrent(e, res.V) : 0;
+      const va = (i) => (i >= 0 && res.V ? res.V[i] : 0);
+      const V = e.type === 'V' ? va(e.p) - va(e.n) : va(e.a) - va(e.b);
+      e.item.elec[e.key || 'main'] = { I: Number.isFinite(I) ? I : 0, V: Number.isFinite(V) ? V : 0, el: e };
+    }
+    for (const it of this.items.values()) this.B(it).afterSolve?.(it, this, dt);
+  }
+
+  /** Voltage between two terminals from the last solve. */
+  volts(item, ta, tb) {
+    const a = this.net(item, ta), b = this.net(item, tb);
+    const V = this.nodeV;
+    if (!V) return 0;
+    return (a >= 0 ? V[a] || 0 : 0) - (b >= 0 ? V[b] || 0 : 0);
+  }
+
+  /** If item's two terminals are driven by a switched-on signal generator, return {f, amp, sg}. */
+  acDrive(item, ta = 'a', tb = 'b') {
+    const na = this.net(item, ta), nb = this.net(item, tb);
+    if (na < 0 || nb < 0 || na === nb) return null;
+    for (const sg of this.all('signalGenerator')) {
+      if (!sg.state.on) continue;
+      const p = this.net(sg, '+'), n = this.net(sg, '-');
+      if ((p === na && n === nb) || (p === nb && n === na)) return { f: sg.state.f, amp: sg.state.amp, sg, sign: p === na ? 1 : -1 };
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------------- step
+  step(dtReal) {
+    if (!this.items.size && !this.leads.length) return;
+    const dtTotal = this.paused ? 0 : dtReal * this.timeScale;
+    const nSub = Math.max(1, Math.ceil(dtTotal / 0.02));
+    const dt = dtTotal / nSub;
+    if (dtTotal > 0) {
+      for (let s = 0; s < nSub; s++) {
+        this.t += dt;
+        this._solve(dt);
+        for (const it of this.items.values()) this.B(it).update?.(it, this, dt);
+      }
+    } else {
+      this._solve(1e-3);
+    }
+    for (const it of this.items.values()) {
+      if (it.parent) this.updateAttached(it);
+    }
+    for (const it of this.items.values()) {
+      this.B(it).frame?.(it, this, dtReal);
+      if (it.terms.length) this.syncPickers(it);
+    }
+    for (const l of this.leads) this._updateLeadMesh(l);
+  }
+
+  // ------------------------------------------------------------- save/load
+  serialize() {
+    return {
+      v: 1,
+      items: this.all().map((it) => ({
+        uid: it.uid, type: it.type, x: +it.obj.position.x.toFixed(4), z: +it.obj.position.z.toFixed(4), yaw: +(it.yaw || 0).toFixed(4),
+        state: it.state, parent: it.parent,
+      })),
+      leads: this.leads.map((l) => ({ a: l.a, b: l.b, color: l.color })),
+    };
+  }
+
+  load(data) {
+    this.clear();
+    if (!data?.items) return;
+    for (const d of data.items) {
+      if (!byId[d.type]) continue;
+      this.spawn(d.type, { x: d.x, z: d.z, yaw: d.yaw, state: d.state, uid: d.uid });
+    }
+    // attach parents before children
+    const byUid = new Map(data.items.map((d) => [d.uid, d]));
+    const depth = (d) => { let n = 0, p = d.parent; while (p && n < 6) { n++; p = byUid.get(p.uid)?.parent; } return n; };
+    for (const d of data.items.filter((x) => x.parent).sort((x, y) => depth(x) - depth(y))) {
+      const c = this.items.get(d.uid), p = this.items.get(d.parent.uid);
+      if (c && p) this.attach(c, p, d.parent.socket);
+    }
+    for (const l of data.leads || []) this.addLead(l.a, l.b, l.color);
+    this.changed('items');
+  }
+}
+
+function same(a, b) { return a.uid === b.uid && a.id === b.id; }
+
+function disposeTree(o) {
+  o.traverse((m) => {
+    if (!m.isMesh) return;
+    m.geometry?.dispose();
+    for (const mat of [].concat(m.material)) { mat.map?.dispose(); mat.dispose(); }
+  });
+}
