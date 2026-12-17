@@ -1,0 +1,277 @@
+// The 3D lab: renderer, camera, lights, picking, highlighting and camera moves.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildRoom, BENCH_Y, ROOM_BOUNDS } from './room.js';
+
+const HOVER_COLOR = new THREE.Color(0x3a6fd8);
+const HILITE_COLOR = new THREE.Color(0xffb020);
+export const HOME_VIEW = { position: [0.0, BENCH_Y + 1.05, 2.55], target: [0, BENCH_Y + 0.15, 0] };
+
+export class Lab {
+  constructor(container) {
+    this.container = container;
+    this.Y = BENCH_Y;
+    this.onHover = () => {};
+    this.onPick = () => {};
+    this.tickers = new Set();
+    this.highlighted = new Set();
+    this.hovered = null;
+    this.tween = null;
+
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.05;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(r.domElement);
+    r.domElement.setAttribute('tabindex', '0');
+    r.domElement.setAttribute('aria-label', '3D view of the physics lab. Drag to look around.');
+
+    const scene = (this.scene = new THREE.Scene());
+    scene.background = new THREE.Color(0xdfe6ee);
+    const pmrem = new THREE.PMREMGenerator(r);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.45;
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9aab, 0.9));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(2.5, 5, 3);
+    sun.target.position.set(0, BENCH_Y, 0);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -2.6; sc.right = 2.6; sc.top = 2.6; sc.bottom = -2.6; sc.near = 1; sc.far = 12;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
+    scene.add(sun, sun.target);
+
+    buildRoom(scene);
+    this.workspace = new THREE.Group();
+    this.workspace.name = 'workspace';
+    scene.add(this.workspace);
+
+    const cam = (this.camera = new THREE.PerspectiveCamera(45, 1, 0.01, 60));
+    cam.position.set(...HOME_VIEW.position);
+    const ctl = (this.controls = new OrbitControls(cam, r.domElement));
+    ctl.target.set(...HOME_VIEW.target);
+    ctl.enableDamping = true;
+    ctl.dampingFactor = 0.08;
+    ctl.minDistance = 0.08;
+    ctl.maxDistance = 6.5;
+    ctl.maxPolarAngle = Math.PI * 0.53;
+    ctl.zoomToCursor = true;
+    ctl.listenToKeyEvents(r.domElement);
+    ctl.addEventListener('start', () => { this.tween = null; });
+
+    this.raycaster = new THREE.Raycaster();
+    this.raycaster.params.Line.threshold = 0.002;
+    this.pointer = new THREE.Vector2();
+    this._bindPointer();
+
+    this.clock = new THREE.Clock();
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.resize();
+    const hv = this.homeView();
+    cam.position.set(...hv.position);
+    ctl.target.set(...hv.target);
+    r.setAnimationLoop(() => this._frame());
+  }
+
+  resize() {
+    const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ---------- workspace ----------
+  add(obj, pos) {
+    if (pos) obj.position.set(...pos);
+    this.workspace.add(obj);
+    return obj;
+  }
+
+  clear() {
+    this.setHighlight([]);
+    this._setHover(null);
+    for (const fn of [...this.tickers]) if (fn.__workspace) this.tickers.delete(fn);
+    const kids = [...this.workspace.children];
+    for (const k of kids) {
+      this.workspace.remove(k);
+      k.traverse((o) => {
+        if (!o.isMesh) return;
+        o.geometry?.dispose();
+        for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); }
+      });
+    }
+  }
+
+  /** All placed apparatus, optionally filtered by catalogue id. */
+  apparatus(id) {
+    const out = [];
+    this.workspace.traverse((o) => { if (o.userData.apparatusId && (!id || o.userData.apparatusId === id)) out.push(o); });
+    return out;
+  }
+
+  /** Run fn(dt, t) every frame. Workspace tickers are removed by clear(). Returns a remover. */
+  tick(fn, { workspace = true } = {}) {
+    fn.__workspace = workspace;
+    this.tickers.add(fn);
+    return () => this.tickers.delete(fn);
+  }
+
+  // ---------- picking ----------
+  _bindPointer() {
+    const el = this.renderer.domElement;
+    let down = null;
+    el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+    el.addEventListener('pointerup', (e) => {
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      down = null;
+      if (moved > 6) return;
+      const hit = this._pick(e);
+      this.onPick(hit, e);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      const hit = this._pick(e);
+      this._setHover(hit);
+      this.onHover(hit, e);
+    });
+    el.addEventListener('pointerleave', () => { this._setHover(null); this.onHover(null); });
+  }
+
+  _pick(e) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObject(this.workspace, true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && !o.userData.apparatusId) o = o.parent;
+      if (o && o.visible) return o;
+    }
+    return null;
+  }
+
+  // ---------- highlighting ----------
+  /** Meshes that belong to this apparatus (not to apparatus nested inside it). */
+  static ownMeshes(app) {
+    const out = [];
+    const walk = (o) => {
+      if (o !== app && o.userData.apparatusId) return;
+      if (o.isMesh) out.push(o);
+      o.children.forEach(walk);
+    };
+    walk(app);
+    return out;
+  }
+
+  _paint(app, color, amount) {
+    for (const m of Lab.ownMeshes(app)) {
+      for (const mat of [].concat(m.material)) {
+        if (!mat.emissive) continue;
+        if (!mat.userData.baseEmissive) mat.userData.baseEmissive = mat.emissive.clone();
+        mat.emissive.copy(mat.userData.baseEmissive).lerp(color, amount);
+      }
+    }
+  }
+
+  _setHover(app) {
+    if (this.hovered === app) return;
+    const prev = this.hovered;
+    this.hovered = app;
+    if (prev && !this.highlighted.has(prev)) this._paint(prev, HOVER_COLOR, 0);
+    if (app) this._paint(app, HOVER_COLOR, 0.35);
+    this.renderer.domElement.style.cursor = app ? 'pointer' : '';
+  }
+
+  /** Persistently pulse these apparatus objects. */
+  setHighlight(objs) {
+    for (const o of this.highlighted) this._paint(o, HILITE_COLOR, 0);
+    this.highlighted = new Set(objs.filter(Boolean));
+  }
+
+  // ---------- camera ----------
+  /** Smoothly move the camera. view = {position, target} or an Object3D to frame. */
+  focus(view, { duration = 900, distance, elevation } = {}) {
+    let toPos, toTarget;
+    if (view?.isObject3D) {
+      const box = new THREE.Box3().setFromObject(view);
+      const size = box.getSize(new THREE.Vector3());
+      toTarget = box.getCenter(new THREE.Vector3());
+      const dist = distance ?? Math.max(0.45, Math.max(size.x, size.y, size.z) * 2 + 0.3);
+      const dir = this.camera.position.clone().sub(this.controls.target);
+      dir.y = 0;
+      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
+      dir.normalize();
+      const el = elevation ?? 0.45;
+      toPos = toTarget.clone().addScaledVector(dir, dist * Math.cos(el)).add(new THREE.Vector3(0, dist * Math.sin(el), 0));
+    } else {
+      toPos = new THREE.Vector3(...view.position);
+      toTarget = new THREE.Vector3(...view.target);
+    }
+    this.tween = {
+      t: 0, duration: duration / 1000,
+      fromPos: this.camera.position.clone(), fromTarget: this.controls.target.clone(),
+      toPos, toTarget,
+    };
+  }
+
+  /** Frame the main bench, backing off further on narrow screens. */
+  home() { this.focus(this.homeView()); }
+
+  homeView() {
+    const vfov = THREE.MathUtils.degToRad(this.camera.fov);
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
+    const d = Math.min(3.3, Math.max(1.6, 1.0 / Math.tan(hfov / 2)));
+    const dir = new THREE.Vector3(0, 0.75, 1).normalize();
+    const target = new THREE.Vector3(0, BENCH_Y + 0.05, -0.1);
+    return { position: target.clone().addScaledVector(dir, d).toArray(), target: target.toArray() };
+  }
+
+  /** Screen position (px, relative to the canvas) of a world point. */
+  toScreen(v) {
+    const p = v.clone().project(this.camera);
+    const el = this.renderer.domElement;
+    return { x: ((p.x + 1) / 2) * el.clientWidth, y: ((1 - p.y) / 2) * el.clientHeight, visible: p.z < 1 };
+  }
+
+  _frame() {
+    const raw = this.clock.getDelta();
+    const dt = Math.min(raw, 0.05);
+    const t = this.clock.elapsedTime;
+
+    if (this.tween) {
+      const tw = this.tween;
+      tw.t += Math.min(raw, 0.25) / tw.duration;
+      const k = tw.t >= 1 ? 1 : tw.t < 0.5 ? 4 * tw.t ** 3 : 1 - (-2 * tw.t + 2) ** 3 / 2;
+      this.camera.position.lerpVectors(tw.fromPos, tw.toPos, k);
+      this.controls.target.lerpVectors(tw.fromTarget, tw.toTarget, k);
+      if (tw.t >= 1) this.tween = null;
+    }
+
+    // keep the camera inside the room
+    const c = this.camera.position, b = ROOM_BOUNDS;
+    c.x = THREE.MathUtils.clamp(c.x, b.minX, b.maxX);
+    c.z = THREE.MathUtils.clamp(c.z, b.minZ, b.maxZ);
+    c.y = THREE.MathUtils.clamp(c.y, 0.15, b.maxY);
+    const tg = this.controls.target;
+    tg.x = THREE.MathUtils.clamp(tg.x, b.minX, b.maxX);
+    tg.z = THREE.MathUtils.clamp(tg.z, b.minZ, b.maxZ);
+    tg.y = THREE.MathUtils.clamp(tg.y, 0.1, b.maxY);
+
+    if (this.highlighted.size) {
+      const amt = 0.14 + 0.12 * Math.sin(t * 4);
+      for (const o of this.highlighted) if (o !== this.hovered) this._paint(o, HILITE_COLOR, amt);
+    }
+
+    for (const fn of this.tickers) fn(dt, t);
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+}

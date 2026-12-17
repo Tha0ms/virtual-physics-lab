@@ -1,0 +1,197 @@
+// Small helpers for building apparatus out of simple shapes.
+// Units are metres. Every material is created fresh so each piece of
+// apparatus can be highlighted on its own.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+export { THREE };
+
+export const std = (color, o = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, ...o });
+export const metal = (color = 0xb9bec5, o = {}) => std(color, { metalness: 0.85, roughness: 0.32, ...o });
+export const plastic = (color, o = {}) => std(color, { roughness: 0.42, ...o });
+export const rubber = (color = 0x222222) => std(color, { roughness: 0.9 });
+export const glass = (color = 0xd8ecff, o = {}) =>
+  new THREE.MeshStandardMaterial({
+    color, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.22,
+    depthWrite: false, side: THREE.DoubleSide, ...o,
+  });
+export const screen = (map) => new THREE.MeshBasicMaterial({ map, toneMapped: false });
+
+export function mesh(geo, material, { shadow = true } = {}) {
+  const m = new THREE.Mesh(geo, material);
+  m.castShadow = shadow && !material.transparent;
+  m.receiveShadow = true;
+  return m;
+}
+
+export function box(w, h, d, material, radius = 0) {
+  const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, 3, Math.min(radius, w / 2, h / 2, d / 2))
+                       : new THREE.BoxGeometry(w, h, d);
+  return mesh(g, material);
+}
+
+export function cyl(rTop, rBottom, h, material, seg = 32) {
+  return mesh(new THREE.CylinderGeometry(rTop, rBottom, h, seg), material);
+}
+
+export function sphere(r, material, seg = 24) {
+  return mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), material);
+}
+
+/** Cylinder lying along the x axis. */
+export function rodX(r, length, material, seg = 20) {
+  const m = cyl(r, r, length, material, seg);
+  m.rotation.z = Math.PI / 2;
+  return m;
+}
+/** Cylinder lying along the z axis. */
+export function rodZ(r, length, material, seg = 20) {
+  const m = cyl(r, r, length, material, seg);
+  m.rotation.x = Math.PI / 2;
+  return m;
+}
+
+export function at(obj, x = 0, y = 0, z = 0) {
+  obj.position.set(x, y, z);
+  return obj;
+}
+
+export function group(...children) {
+  const g = new THREE.Group();
+  for (const c of children) if (c) g.add(c);
+  return g;
+}
+
+export function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  draw?.(ctx, w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.userData.ctx = ctx;
+  return t;
+}
+
+/** A flat panel with a texture (faces +z). */
+export function panel(w, h, texture, { basic = false } = {}) {
+  const mat = basic ? screen(texture) : std(0xffffff, { map: texture, roughness: 0.6 });
+  return mesh(new THREE.PlaneGeometry(w, h), mat, { shadow: false });
+}
+
+/**
+ * A digital read-out. Returns a plane facing +z with userData.setText(text).
+ */
+export function lcd(w, h, text = '', { bg = '#bfcca8', fg = '#16200f', align = 'right' } = {}) {
+  const W = 320, H = Math.max(32, Math.round((W * h) / w));
+  const tex = canvasTexture(W, H);
+  const ctx = tex.userData.ctx;
+  const draw = (txt) => {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const grd = ctx.createLinearGradient(0, 0, 0, H);
+    grd.addColorStop(0, 'rgba(255,255,255,0.18)'); grd.addColorStop(1, 'rgba(0,0,0,0.08)');
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = fg;
+    ctx.font = `bold ${Math.round(H * 0.6)}px "Courier New", Menlo, monospace`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = align;
+    ctx.fillText(txt, align === 'right' ? W - 14 : align === 'center' ? W / 2 : 14, H / 2 + 2);
+    tex.needsUpdate = true;
+  };
+  draw(text);
+  const m = panel(w, h, tex, { basic: true });
+  m.userData.setText = draw;
+  return m;
+}
+
+/** Text label texture on a coloured background. */
+export function labelTexture(lines, { w = 512, h = 256, bg = '#2b2f36', fg = '#ffffff', font = 'bold 60px system-ui, sans-serif' } = {}) {
+  return canvasTexture(w, h, (ctx) => {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const arr = Array.isArray(lines) ? lines : [lines];
+    arr.forEach((ln, i) => {
+      const f = typeof ln === 'object' ? ln.font : font;
+      ctx.font = f;
+      ctx.fillText(typeof ln === 'object' ? ln.text : ln, w / 2, (h / (arr.length + 1)) * (i + 1));
+    });
+  });
+}
+
+/**
+ * Ruler-style scale. The scale runs left to right along the texture; ticks hang
+ * from the bottom edge (v = 0). Returns a CanvasTexture.
+ */
+export function scaleTexture({
+  lengthMm = 1000, pxPerMm = 4, height = 120, bg = '#efd9a6', fg = '#1a1a1a',
+  label = (mm) => String(mm / 10), labelEvery = 10, startMm = 0, edge = 'bottom',
+} = {}) {
+  const W = Math.round(lengthMm * pxPerMm);
+  const H = height;
+  return canvasTexture(W, H, (ctx) => {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = fg; ctx.strokeStyle = fg;
+    ctx.textAlign = 'center'; ctx.textBaseline = edge === 'bottom' ? 'bottom' : 'top';
+    ctx.font = `bold ${Math.round(H * 0.28)}px Arial, sans-serif`;
+    for (let mm = 0; mm <= lengthMm; mm++) {
+      const x = Math.min(W - 1, Math.max(1, mm * pxPerMm));
+      const big = (mm + startMm) % 10 === 0, mid = (mm + startMm) % 5 === 0;
+      const len = big ? H * 0.42 : mid ? H * 0.3 : H * 0.18;
+      ctx.lineWidth = big ? 2.2 : 1.4;
+      ctx.beginPath();
+      if (edge === 'bottom') { ctx.moveTo(x, H); ctx.lineTo(x, H - len); }
+      else { ctx.moveTo(x, 0); ctx.lineTo(x, len); }
+      ctx.stroke();
+      if ((mm + startMm) % labelEvery === 0) {
+        const tx = Math.min(W - 24, Math.max(24, x));
+        if (edge === 'bottom') ctx.fillText(label(mm + startMm), tx, H - H * 0.46);
+        else ctx.fillText(label(mm + startMm), tx, H * 0.46);
+      }
+    }
+  });
+}
+
+/** Box with a different material on its +z face. */
+export function faceBox(w, h, d, sideMat, frontMat) {
+  return mesh(new THREE.BoxGeometry(w, h, d), [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
+}
+
+/** A connecting lead following a list of points, with 4 mm plugs on the ends. */
+export function lead(points, color = 0xd23b3b, { r = 0.0025, plugs = true } = {}) {
+  const pts = points.map((p) => (p.isVector3 ? p : new THREE.Vector3(...p)));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.35);
+  const g = group(mesh(new THREE.TubeGeometry(curve, Math.max(24, pts.length * 14), r, 8, false), plastic(color, { roughness: 0.5 })));
+  if (plugs) {
+    for (const [p, t] of [[pts[0], 0], [pts[pts.length - 1], 1]]) {
+      const dir = curve.getTangent(t).multiplyScalar(t === 0 ? -1 : 1);
+      const plug = group(
+        at(cyl(r * 1.9, r * 1.9, 0.022, plastic(color)), 0, 0.011, 0),
+        at(cyl(0.0012, 0.0012, 0.012, metal(0xc8a24a)), 0, 0.028, 0),
+      );
+      plug.position.copy(p);
+      plug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      g.add(plug);
+    }
+  }
+  return g;
+}
+
+/** 4 mm terminal socket (sticks up from a surface along +y). */
+export function terminal(color = 0xd23b3b) {
+  return group(
+    at(cyl(0.0065, 0.0075, 0.012, plastic(color)), 0, 0.006, 0),
+    at(cyl(0.005, 0.005, 0.004, plastic(color, { roughness: 0.3 })), 0, 0.014, 0),
+    at(cyl(0.0022, 0.0022, 0.0012, std(0x111111)), 0, 0.0162, 0),
+  );
+}
+
+/** Knob (axis along +z). */
+export function knob(r = 0.012, color = 0x2a2d33) {
+  const k = group(
+    at(rodZ(r, 0.012, plastic(color), 28), 0, 0, 0.006),
+    at(box(0.002, r * 1.3, 0.002, std(0xffffff)), 0, r * 0.35, 0.0125),
+  );
+  return k;
+}
