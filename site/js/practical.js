@@ -260,8 +260,15 @@ export class Session {
       if (this.shownPage && !matchMedia('(prefers-reduced-motion: reduce)').matches) body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
     }
     this.shownView = view; this.shownPage = page;
-    // only tables with lots of columns need the wider panel
-    const wide = !method && this.p.table.columns.length > 5;
+    // use the wider panel only if this table doesn't fit the normal one
+    if (!method && this.fitsFor !== this.p.id) {
+      this.fitsFor = this.p.id;
+      const was = panel.classList.contains('wide'), box = panel.querySelector('.table-wrap');
+      panel.classList.remove('wide');
+      this.needsWide = box.scrollWidth > box.clientWidth + 1;
+      panel.classList.toggle('wide', was);
+    }
+    const wide = !method && this.needsWide;
     if (panel.classList.contains('wide') !== wide || panel.classList.contains('results') === method) {
       panel.classList.toggle('wide', wide);
       panel.classList.toggle('results', !method);
