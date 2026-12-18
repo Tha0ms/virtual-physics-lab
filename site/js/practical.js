@@ -5,19 +5,24 @@
 import { drawGraph, linearFit } from './graph.js';
 import { hangingMass } from './sim/behaviours.js';
 
-import { esc, toast, store, savedWork } from './ui.js';
+import { esc, toast, store, savedWork, morph } from './ui.js';
 
 /** Thrown to abandon a demo when the student leaves or starts again. */
 class Cancelled extends Error {}
 
 export class Session {
-  constructor({ world, lab, panel, onChange }) {
-    Object.assign(this, { world, lab, panel, onChange });
+  constructor({ world, lab, panel, onChange, onLayout }) {
+    Object.assign(this, { world, lab, panel, onChange, onLayout });
     this.p = null;
     this.run = 0;
     this.tab = 'method';
     setInterval(() => this.liveChecks(), 600);
-    world.on((k) => { if (this.p && k !== 'move') this.dirty = true; });
+    world.on((k) => {
+      if (this.p && k !== 'move') this.dirty = true;
+      // tick a step off as soon as it is right, without checking on every tiny change
+      this.soon ||= setTimeout(() => { this.soon = null; this.liveChecks(); }, 90);
+    });
+    this.listen();
     setInterval(() => this.save(), 2500);
   }
 
@@ -37,7 +42,7 @@ export class Session {
     this.busy = false;
     if (saved?.bench) this.world.load(saved.bench); else this.world.clear();
     while (this.rows.length < (p.table.rows || 6)) this.rows.push({});
-    this.lab.focus(saved?.bench?.items?.length ? this.wholeView() : p.view || this.lab.homeView());
+    this.lab.focus(saved?.bench?.items?.length ? this.wholeView() : p.view || this.lab.homeView(), { duration: 0 });
     this.render();
     this.onChange?.();
   }
@@ -230,22 +235,38 @@ export class Session {
     if (st.view) this.lab.focus(typeof st.view === 'function' ? st.view(this.ctx()) : st.view);
     this.dirty = true;
     this.render();
-    this.panel.querySelector('.panel-body').scrollTop = 0;
   }
 
   // ---------------------------------------------------------------- render
   render() {
     if (!this.p) return;
-    const method = this.tab === 'method';
-    this.panel.classList.toggle('wide', !method);
-    this.panel.innerHTML = `
+    const method = this.tab === 'method', { panel } = this;
+    const html = `
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected="${method}" data-tab="method">${this.mode === 'independent' ? 'Task' : 'Method'}</button>
         <button role="tab" aria-selected="${!method}" data-tab="results">Results</button>
       </div>
       <div class="panel-body" id="prac-body">${!method ? this.resultsHTML() : this.mode === 'independent' ? this.taskHTML() : this.stepHTML()}</div>
-      ${method ? this.footHTML() : ''}`;
-    this.bind();
+      <div class="panel-foot">${method ? this.footHTML() : ''}</div>`;
+    // a new tab or step gets fresh contents and a quick fade; anything else is updated in place
+    const view = `${this.p.id}|${this.mode}|${this.tab}`, page = `${view}|${this.index}`;
+    const turned = page !== this.shownPage;
+    if (view !== this.shownView) { panel.querySelector('#prac-body')?.replaceChildren(); panel.querySelector('#prac-body')?.scrollTo(0, 0); }
+    morph(panel, html);
+    if (turned) {
+      const body = panel.querySelector('#prac-body');
+      panel.querySelector('.all-steps')?.removeAttribute('open');
+      body.scrollTop = 0;
+      if (this.shownPage && !matchMedia('(prefers-reduced-motion: reduce)').matches) body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    }
+    this.shownView = view; this.shownPage = page;
+    // only tables with lots of columns need the wider panel
+    const wide = !method && this.p.table.columns.length > 5;
+    if (panel.classList.contains('wide') !== wide || panel.classList.contains('results') === method) {
+      panel.classList.toggle('wide', wide);
+      panel.classList.toggle('results', !method);
+      this.onLayout?.();
+    }
     if (!method) this.drawGraph();
     this.liveChecks();
     this.onChange?.();
@@ -254,7 +275,7 @@ export class Session {
   renderResultsOnly() {
     if (this.tab !== 'results') return;
     const body = this.panel.querySelector('#prac-body');
-    if (body) { body.innerHTML = this.resultsHTML(); this.bindResults(); this.drawGraph(); }
+    if (body) { morph(body, this.resultsHTML()); this.drawGraph(); }
   }
 
   /** Aim, variables, safety and theory, folded away: students have already seen them on the start page. */
@@ -275,7 +296,7 @@ export class Session {
       <h2>${esc(st.title)}</h2>
       <div class="step-text">${st.text}</div>
       ${guided && st.hint && this.revealed.has(i) ? `<p class="hint">${st.hint}</p>` : ''}
-      ${guided ? '<p class="checkmsg" data-checkmsg aria-live="polite"></p>' : ''}
+      ${guided ? '<p class="checkmsg" data-checkmsg data-keep aria-live="polite"></p>' : ''}
       ${guided ? `<div class="actions">
         ${st.hint && !this.revealed.has(i) ? '<button class="btn quiet" data-act="hint">Give me a hint</button>' : ''}
         ${st.demo ? `<button class="btn quiet" data-act="show" ${this.busy ? 'disabled' : ''}>${this.busy ? 'Showing you…' : 'Show me'}</button>` : ''}
@@ -287,7 +308,7 @@ export class Session {
   taskHTML() {
     return `<h2>Your task</h2>
       <ol class="task">${this.p.task.map((t) => `<li>${t}</li>`).join('')}</ol>
-      <div id="feedback" aria-live="polite"></div>
+      <div id="feedback" data-keep aria-live="polite"></div>
       ${this.briefHTML()}`;
   }
 
@@ -300,7 +321,7 @@ export class Session {
     if (this.playing) return `<nav class="foot-nav" aria-label="Steps">${back}<button class="btn grow" data-act="play">Pause after this step</button></nav>`;
     const main = this.busy ? '<button class="btn primary grow" disabled>Playing…</button>'
       : this.played.has(this.index) ? next.replace('btn grow', 'btn primary grow') : '<button class="btn primary grow" data-act="show">Play this step</button>';
-    return `<nav class="foot-nav" aria-label="Steps">${back}${main}${this.busy || (last && this.played.has(this.index)) ? '' : '<button class="btn" data-act="play">Play all</button>'}</nav>`;
+    return `<nav class="foot-nav" aria-label="Steps">${back}${main}${last && this.played.has(this.index) ? '' : `<button class="btn" data-act="play" ${this.busy ? 'disabled' : ''}>Play all</button>`}</nav>`;
   }
 
   resultsHTML() {
@@ -350,54 +371,56 @@ export class Session {
     requestAnimationFrame(() => drawGraph(canvas, { points: this.points(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : this.fit(), fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate }));
   }
 
-  bind() {
-    const q = (sel) => this.panel.querySelectorAll(sel);
-    q('[data-tab]').forEach((b) => { b.onclick = () => { this.tab = b.dataset.tab; this.render(); }; });
-    q('[data-go]').forEach((b) => { b.onclick = () => this.go(+b.dataset.go); });
-    const act = (name, fn) => q(`[data-act="${name}"]`).forEach((b) => { b.onclick = (e) => { e.preventDefault(); fn(); }; });
-    act('next', () => this.go(this.index + 1));
-    act('prev', () => this.go(this.index - 1));
-    act('hint', () => { this.revealed.add(this.index); this.render(); });
-    act('show', () => this.showMe());
-    act('play', () => this.playAll());
-    act('results', () => { this.tab = 'results'; this.render(); });
-    act('check', () => this.checkAll());
-    this.bindResults();
+  /** One set of listeners for the whole panel, so its contents can be updated in place. */
+  listen() {
+    const acts = {
+      next: () => this.go(this.index + 1),
+      prev: () => this.go(this.index - 1),
+      hint: () => { this.revealed.add(this.index); this.render(); },
+      show: () => this.showMe(),
+      play: () => this.playAll(),
+      results: () => this.show('results'),
+      check: () => this.checkAll(),
+      addrow: () => { this.rows.push({}); this.renderResultsOnly(); },
+      clearrows: () => {
+        const before = this.rows;
+        const put = (rows) => { this.rows = rows; this.dirty = true; this.renderResultsOnly(); };
+        put(before.map(() => ({})));
+        toast('Table cleared.', { action: { label: 'Undo', run: () => put(before) } });
+      },
+    };
+    this.panel.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled || !this.p) return;
+      if (b.dataset.tab) this.show(b.dataset.tab);
+      else if (b.dataset.go) this.go(+b.dataset.go);
+      else acts[b.dataset.act]?.();
+    });
+    this.panel.addEventListener('input', (e) => { if (e.target.dataset.r) this.typed(e.target); });
+    this.panel.addEventListener('keydown', (e) => {
+      const inp = e.target;
+      if (e.key !== 'Enter' || !inp.dataset.r) return;
+      const all = [...this.panel.querySelectorAll('input[data-r]')];
+      const cols = all.filter((x) => x.dataset.k === inp.dataset.k);
+      (cols[cols.indexOf(inp) + 1] || all[all.indexOf(inp) + 1])?.focus();
+    });
   }
 
-  bindResults() {
-    const q = (sel) => this.panel.querySelectorAll(sel);
-    q('input[data-r]').forEach((inp) => {
-      inp.oninput = () => {
-        this.rows[+inp.dataset.r][inp.dataset.k] = inp.value.trim();
-        this.dirty = true;
-        const derived = this.derivedRows();
-        const cols = this.p.table.columns;
-        const tr = inp.closest('tr');
-        cols.forEach((c, ci) => { if (c.calc) tr.children[ci].textContent = fmtNum(derived[+inp.dataset.r][c.key], c.dp); });
-        // other rows may depend on this one (e.g. extension from the first reading)
-        this.panel.querySelectorAll('table.data tbody tr').forEach((row, ri) => cols.forEach((c, ci) => { if (c.calc) row.children[ci].textContent = fmtNum(derived[ri][c.key], c.dp); }));
-        const fr = this.panel.querySelector('.fit-result');
-        if (fr && this.p.graph?.describe) fr.innerHTML = this.p.graph.describe(this.fit(), this.ctx());
-        this.drawGraph();
-      };
-      inp.onkeydown = (e) => {
-        if (e.key !== 'Enter') return;
-        const all = [...this.panel.querySelectorAll('input[data-r]')];
-        const i = all.indexOf(inp);
-        const cols = all.filter((x) => x.dataset.k === inp.dataset.k);
-        const next = cols[cols.indexOf(inp) + 1] || all[i + 1];
-        next?.focus();
-      };
-    });
-    const act = (name, fn) => q(`[data-act="${name}"]`).forEach((b) => { b.onclick = (e) => { e.preventDefault(); fn(); }; });
-    act('addrow', () => { this.rows.push({}); this.renderResultsOnly(); });
-    act('clearrows', () => {
-      const before = this.rows;
-      const put = (rows) => { this.rows = rows; this.dirty = true; this.renderResultsOnly(); };
-      put(before.map(() => ({})));
-      toast('Table cleared.', { action: { label: 'Undo', run: () => put(before) } });
-    });
+  typed(inp) {
+    this.rows[+inp.dataset.r][inp.dataset.k] = inp.value.trim();
+    this.dirty = true;
+    // every row may depend on this one (e.g. extension from the first reading)
+    const derived = this.derivedRows(), cols = this.p.table.columns;
+    this.panel.querySelectorAll('table.data tbody tr').forEach((row, ri) => cols.forEach((c, ci) => { if (c.calc) row.children[ci].textContent = fmtNum(derived[ri][c.key], c.dp); }));
+    const fr = this.panel.querySelector('.fit-result');
+    if (fr && this.p.graph?.describe) fr.innerHTML = this.p.graph.describe(this.fit(), this.ctx());
+    this.drawGraph();
+  }
+
+  show(tab) {
+    if (tab === this.tab) return;
+    this.tab = tab;
+    this.render();
   }
 
   checkAll() {

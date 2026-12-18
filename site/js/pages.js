@@ -115,7 +115,7 @@ export async function libraryPage(page, params, live) {
     const d = new FormData(form);
     for (const k of ['board', 'level', 'topic', 'q']) f[k] = d.get(k) ?? '';
     store.set('vpl-board', f.board); store.set('vpl-level', f.level);
-    history.replaceState(null, '', href(f));
+    history.replaceState(history.state, '', href(f));
     draw();
   };
   draw();
@@ -167,6 +167,8 @@ export async function startPage(page, id, live) {
   $$('input[name=mode]', page).forEach((r) => { r.onchange = () => { mode = r.value; }; });
   $('.choose', page).onsubmit = (e) => { e.preventDefault(); location.hash = `#/practical/${id}/${mode}`; };
   $('#restart', page)?.addEventListener('click', () => { store.remove(`vpl-prac-${id}`); location.hash = `#/practical/${id}/${mode}`; });
+  // fetch the 3D engine while they read this page, so the lab opens straight away
+  (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => import('./labscreen.js').catch(() => {}));
   return p.title;
 }
 

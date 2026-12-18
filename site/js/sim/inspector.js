@@ -1,5 +1,6 @@
 // Floating card for the selected apparatus or lead: controls, read-outs and actions.
 import { LEAD_COLOURS } from './world.js';
+import { morph } from '../ui.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -73,7 +74,7 @@ export class Inspector {
     const markup = `
       <button class="close" aria-label="Close">&times;</button>
       <h3 class="insp-title">${esc(def.name)}</h3>
-      <div class="readout"></div>
+      <div class="readout" data-keep></div>
       ${html}
       <div class="insp-actions">
         <button data-act="look">Look closely</button>
@@ -89,16 +90,18 @@ export class Inspector {
       </details>`;
     const sig = `${it.uid}|${markup}`;
     if (sig === this.lastSig) { this.updateReadout(); return; }
+    // the same item with something changed: update in place, so switches slide and focus stays put
+    if (this.lastSig?.startsWith(`${it.uid}|`)) morph(this.el, markup); else this.el.innerHTML = markup;
     this.lastSig = sig;
-    this.el.innerHTML = markup;
     this.updateReadout();
     const q = (s) => this.el.querySelector(s);
     q('.close').onclick = () => this.interact.select(null);
     q('details').ontoggle = (e) => { this.showInfo = e.target.open; };
     q('[data-act="look"]').onclick = () => this.lab.focus(it.obj, { distance: 0.35, elevation: 0.25 });
-    q('[data-act="rotL"]')?.addEventListener('click', () => w.rotate(it, -Math.PI / 12));
-    q('[data-act="rotR"]')?.addEventListener('click', () => w.rotate(it, Math.PI / 12));
-    q('[data-act="detach"]')?.addEventListener('click', () => { w.detach(it); this.render(); });
+    const on = (act, fn) => { const b = q(`[data-act="${act}"]`); if (b) b.onclick = fn; };
+    on('rotL', () => w.rotate(it, -Math.PI / 12));
+    on('rotR', () => w.rotate(it, Math.PI / 12));
+    on('detach', () => { w.detach(it); this.render(); });
     q('[data-act="remove"]').onclick = () => { w.remove(it); this.interact.select(null); };
 
     controls.forEach((c, i) => {

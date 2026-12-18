@@ -9,6 +9,38 @@ export const store = {
   remove: (k) => { try { localStorage.removeItem(k); } catch { /* blocked */ } },
 };
 
+/**
+ * Update el's contents to match some HTML, changing only what is different. Pictures don't reload,
+ * and focus, scroll position, open sections and half-typed numbers all survive.
+ * Elements marked data-keep (and canvases) are filled in by other code and left alone.
+ */
+export function morph(el, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  syncKids(el, t.content);
+}
+const alike = (a, b) => a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.type === b.type && a.dataset.c === b.dataset.c));
+function syncKids(from, to) {
+  const want = [...to.childNodes];
+  want.forEach((w, i) => {
+    const have = from.childNodes[i];
+    if (!have) from.append(w); else if (alike(have, w)) sync(have, w); else have.replaceWith(w);
+  });
+  while (from.childNodes.length > want.length) from.lastChild.remove();
+}
+function sync(a, b) {
+  if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; }
+  if (a.nodeName === 'CANVAS') return;
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'open' && a.nodeName === 'DETAILS')) a.removeAttribute(name);
+  for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value && !(name === 'open' && a.nodeName === 'DETAILS')) a.setAttribute(name, value);
+  if (a.nodeName === 'INPUT') {
+    if (a.type === 'checkbox') a.checked = b.hasAttribute('checked');
+    else if (a !== document.activeElement && a.value !== b.value) a.value = b.value;
+  }
+  if (a.nodeName === 'OPTION' && b.hasAttribute('selected')) a.selected = true;
+  if (!a.hasAttribute('data-keep')) syncKids(a, b);
+}
+
 let timer;
 /** Brief message at the bottom of the screen, optionally with one action (e.g. Undo). */
 export function toast(msg, { ms = 3600, action } = {}) {

@@ -22,12 +22,16 @@ export class Interact {
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
     this.band = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: 0xd23b3b, dashSize: 0.01, gapSize: 0.006, depthTest: false }));
     this.band.renderOrder = 998; this.band.visible = false; this.band.frustumCulled = false;
-    lab.scene.add(this.marker, this.termRing, this.band);
+    // a yellow outline on the bench round the selected item, so its own colours stay true
+    this.outline = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xf2c230, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+    this.outline.visible = false;
+    lab.scene.add(this.marker, this.termRing, this.band, this.outline);
 
     const el = lab.renderer.domElement;
     const host = el.parentElement;
     host.addEventListener('pointerdown', (e) => this.down(e), true);
-    window.addEventListener('pointermove', (e) => this.move(e));
+    window.addEventListener('pointermove', (e) => { this.pending = e; }); // handled once per frame, in flush()
+    lab.beforeTick = () => this.flush();
     window.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointerleave', () => { if (!this.drag) { this.hover(null); } });
     window.addEventListener('keydown', (e) => this.key(e));
@@ -97,19 +101,30 @@ export class Interact {
     }
   }
 
+  /** Handle the latest pointer position. Runs once per drawn frame, however fast the mouse reports. */
+  flush() {
+    const d = this.drag;
+    const e = this.pending || (d?.started && d.lift < 1 ? d.last : null);
+    this.pending = null;
+    if (e) this.move(e);
+  }
+
   move(e) {
     if (!this.enabled) return;
-    if (this.drag || this.wiring) this.lab.invalidate();
+    if (this.drag || this.wiring) { this.lab.invalidate(); this.lab.movingUntil = performance.now() + 250; }
     const d = this.drag;
     if (d) {
       if (!d.started) {
         if (Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 5) return;
         d.started = true;
+        d.lift = 0;
         if (d.item.parent) this.world.detach(d.item, { drop: false });
         this.world.applyRestPose(d.item);
         this.select({ item: d.item });
         this.hover(null);
       }
+      d.last = e;
+      d.lift = Math.min(1, d.lift + 0.18); // pick it up smoothly
       const p = this.benchPoint(e);
       if (!p) return;
       const x = p.x + d.offset.x, z = p.z + d.offset.z;
@@ -117,7 +132,7 @@ export class Interact {
       d.item.obj.position.x = THREE.MathUtils.clamp(x, w.edges.x0 - 0.1, w.edges.x1 + 0.1);
       d.item.obj.position.z = THREE.MathUtils.clamp(z, w.edges.z0 - 0.1, w.edges.z1 + 0.1);
       const box = w.ownBox(d.item);
-      d.item.obj.position.y += w.Y + 0.03 - box.min.y;
+      d.item.obj.position.y += w.Y + 0.03 * d.lift - box.min.y;
       // snap if the item is below a socket, or the pointer is over it on screen
       const r = this.lab.renderer.domElement.getBoundingClientRect();
       const px = e.clientX - r.left, py = e.clientY - r.top;
@@ -131,6 +146,7 @@ export class Interact {
       return;
     }
     if (e.target !== this.lab.renderer.domElement) return;
+    if (e.buttons && !this.wiring) return; // turning the camera
     if (e.pointerType === 'touch' && !this.wiring) return; // no hover on touch screens
     const hit = this.pick(e);
     this.hover(hit, e);
@@ -148,6 +164,7 @@ export class Interact {
 
   up(e) {
     if (!this.enabled) return;
+    if (this.drag) this.flush(); // don't lose the last bit of movement
     const d = this.drag;
     this.drag = null;
     this.marker.visible = false;
@@ -162,8 +179,9 @@ export class Interact {
         const ok = w.attach(d.item, d.snap.parent, d.snap.socket.id);
         if (!ok && w.items.has(d.item.uid) && !d.item.parent) w.place(d.item, d.from.x, d.from.z);
       } else {
-        const p = d.item.obj.position;
+        const p = d.item.obj.position.clone();
         w.place(d.item, p.x, p.z);
+        this.lab.glide(d.item.obj, p); // set it down rather than dropping it
       }
       w.changed('move');
       return;
@@ -220,6 +238,7 @@ export class Interact {
   }
 
   cancelWiring() {
+    if (!this.wiring) return;
     this.wiring = null;
     this.band.visible = false;
     this.onWiring?.(null);
@@ -253,7 +272,40 @@ export class Interact {
     } else this.termRing.visible = false;
     if (ringWas !== this.termRing.visible) this.lab.invalidate();
     if (this.selection?.item && !this.world.items.has(this.selection.item.uid)) this.select(null);
+    this.drawOutline();
   }
+
+  drawOutline() {
+    const it = this.selection?.item, o = this.outline;
+    const show = !!it && !it.parent && !this.world.B(it).edge;
+    if (show) {
+      const b = this.world.ownBox(it);
+      const key = [b.min.x, b.max.x, b.min.z, b.max.z].map((v) => v.toFixed(3)).join();
+      if (key !== this.outlineKey) {
+        this.outlineKey = key;
+        const w = (b.max.x - b.min.x) / 2 + 0.014, d = (b.max.z - b.min.z) / 2 + 0.014, size = `${w.toFixed(3)},${d.toFixed(3)}`;
+        if (size !== this.outlineSize) {
+          this.outlineSize = size;
+          const shape = roundRect(new THREE.Shape(), w, d, 0.016);
+          shape.holes.push(roundRect(new THREE.Path(), w - 0.0035, d - 0.0035, 0.0125));
+          o.geometry.dispose();
+          o.geometry = new THREE.ShapeGeometry(shape, 6).rotateX(-Math.PI / 2);
+        }
+        o.position.set((b.min.x + b.max.x) / 2, this.world.Y + 0.0015, (b.min.z + b.max.z) / 2);
+        this.lab.invalidate();
+      }
+    }
+    if (o.visible !== show) { o.visible = show; this.lab.invalidate(); }
+  }
+}
+
+function roundRect(p, w, d, r) {
+  p.moveTo(-w + r, -d);
+  p.lineTo(w - r, -d); p.quadraticCurveTo(w, -d, w, -d + r);
+  p.lineTo(w, d - r); p.quadraticCurveTo(w, d, w - r, d);
+  p.lineTo(-w + r, d); p.quadraticCurveTo(-w, d, -w, d - r);
+  p.lineTo(-w, -d + r); p.quadraticCurveTo(-w, -d, -w + r, -d);
+  return p;
 }
 
 function isInside(o, root) { while (o) { if (o === root) return true; o = o.parent; } return false; }

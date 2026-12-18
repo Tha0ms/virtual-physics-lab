@@ -47,9 +47,18 @@ function leaveLab(screen) {
   document.body.dataset.screen = screen;
 }
 
+// Back and Forward return to where you were on the page; following a link starts at the top.
+history.scrollRestoration = 'manual';
+const places = new Map();
+let here = null;
+
 let token = 0;
 async function route() {
   const mine = ++token;
+  if (here && !page.hidden) places.set(here, scrollY);
+  const returning = history.state?.k;
+  here = returning || `${Date.now()}-${mine}`;
+  if (!returning) history.replaceState({ k: here }, '');
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [section, id, mode] = path.split('/');
   const params = Object.fromEntries(new URLSearchParams(query));
@@ -73,7 +82,8 @@ async function route() {
     const render = section === 'practicals' ? libraryPage : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;
-    window.scrollTo(0, 0);
+    window.scrollTo(0, places.get(here) || 0);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
   }
   document.title = title ? `${title} · Virtual Physics Lab` : 'Virtual Physics Lab';
   $$('[data-nav]').forEach((a) => {

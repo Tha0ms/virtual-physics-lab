@@ -215,13 +215,22 @@ export class World {
     const own = this.ownBox(item);
     const hw = (own.max.x - own.min.x) / 2 + 0.03, hd = (own.max.z - own.min.z) / 2 + 0.03;
     const others = this.all().filter((o) => o !== item && !o.parent).map((o) => this.ownBox(o));
-    for (let r = 0; r < 30; r++) {
+    const tall = own.max.y - own.min.y;
+    // would the nearer of two things hide the further one, seen from the front of the bench?
+    const hides = (near, nearTall, far) => near.z0 > far.z0 && nearTall * 1.5 > near.z0 - far.z1
+      && Math.min(near.x1, far.x1) - Math.max(near.x0, far.x0) > 0.3 * Math.min(near.x1 - near.x0, far.x1 - far.x0);
+    const flat = (b) => ({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z });
+    // first look for somewhere clear and in plain sight, then settle for somewhere clear
+    for (const strict of [true, false]) for (let r = 0; r < 30; r++) {
       for (let k = 0; k < Math.max(1, r * 8); k++) {
         const a = (k / Math.max(1, r * 8)) * Math.PI * 2;
         const x = cx + Math.cos(a) * r * 0.09, z = cz + Math.sin(a) * r * 0.07;
         if (x - hw < this.bounds.x0 || x + hw > this.bounds.x1 || z - hd < this.bounds.z0 || z + hd > this.bounds.z1) continue;
         const clash = others.some((b) => x + hw > b.min.x && x - hw < b.max.x && z + hd > b.min.z && z - hd < b.max.z);
-        if (!clash) return { x, z };
+        if (clash) continue;
+        const me = { x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd };
+        if (strict && others.some((b) => hides(me, tall, flat(b)) || hides(flat(b), b.max.y - b.min.y, me))) continue;
+        return { x, z };
       }
     }
     return { x: cx, z: cz };
