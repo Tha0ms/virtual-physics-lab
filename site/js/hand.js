@@ -1,6 +1,7 @@
 // The student's gloved right hand. It rests at the edge of view, reaches for whatever is under the pointer,
 // points at terminals, and closes round things to pick them up.
 import * as THREE from 'three';
+import { BENCH_Y, MAIN_BENCH } from './room.js';
 
 const glove = () => new THREE.MeshStandardMaterial({ color: 0x3f7fd0, roughness: 0.5 });
 // how far each joint bends: [knuckle, middle] for index, middle, ring, little; then the thumb
@@ -14,7 +15,7 @@ const POSES = {
 export class Hand {
   constructor(lab) {
     this.lab = lab;
-    const skin = glove(), coat = new THREE.MeshStandardMaterial({ color: 0x93a6ba, roughness: 1 });
+    const skin = glove();
     const add = (parent, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
     const bone = (parent, r, len) => { const g = new THREE.CapsuleGeometry(r, len, 4, 10); g.rotateX(Math.PI / 2); g.translate(0, 0, -len / 2); return add(parent, g, skin); };
 
@@ -25,14 +26,10 @@ export class Hand {
     add(body, palm, skin, 0, 0, 0.045);
     const heel = new THREE.SphereGeometry(1, 16, 12); heel.scale(0.032, 0.018, 0.034);
     add(body, heel, skin, -0.006, -0.002, 0.075);
-    add(body, new THREE.CylinderGeometry(0.0235, 0.026, 0.08, 20).rotateX(Math.PI / 2), skin, 0, 0, 0.122);
-    // the sleeve always runs back to the student's shoulder, just out of view
-    this.wrist = new THREE.Object3D(); this.wrist.position.set(0, 0, 0.15); body.add(this.wrist);
-    this.arm = new THREE.Group();
-    add(this.arm, new THREE.CylinderGeometry(0.028, 0.044, 1, 24, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), coat);
-    add(this.arm, new THREE.SphereGeometry(0.028, 20, 12), coat);
-    this.cuff = add(this.arm, new THREE.TorusGeometry(0.0285, 0.004, 8, 24), coat);
-    lab.scene.add(this.arm);
+    add(body, new THREE.CylinderGeometry(0.0235, 0.0235, 0.03, 24).rotateX(Math.PI / 2), skin, 0, 0, 0.097);
+    add(body, new THREE.TorusGeometry(0.0235, 0.003, 8, 28), skin, 0, 0, 0.112); // rolled edge of the glove
+    const end = new THREE.SphereGeometry(0.0232, 20, 12); end.scale(1, 1, 0.45);
+    add(body, end, skin, 0, 0, 0.112);
 
     this.fingers = [[-0.028, 0.041, 0.04], [-0.0095, 0.045, 0.044], [0.0095, 0.042, 0.041], [0.027, 0.034, 0.033]].map(([x, a, b], i) => {
       const k = new THREE.Group(); k.position.set(x, 0.002, 0.004 + Math.abs(i - 1) * 0.004); k.rotation.y = -x * 2.2;
@@ -82,7 +79,7 @@ export class Hand {
     const mid = this.thumb.tip.getWorldPosition(v).applyMatrix4(inv).add(tip).multiplyScalar(0.5);
     this.body.position.copy(tip.lerp(mid, this.touch)).negate();
 
-    // where it should be, and which way the arm comes in: from the student's lower right
+    // where it should be, and which way it comes in: from the student's lower right
     const shoulder = new THREE.Vector3(0.46, -0.46, 0.02).applyQuaternion(cam.quaternion).add(cam.position);
     const pos = new THREE.Vector3(), rot = new THREE.Quaternion();
     if (want.at) {
@@ -96,6 +93,9 @@ export class Hand {
       pos.copy(cam.position).addScaledVector(v, 0.62 / v.dot(fwd));
       rot.copy(cam.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.45, 0.3, -0.25, 'YXZ')));
     }
+    // leaning in close, the resting hand would be inside the bench: put it out of sight instead
+    const sunk = !want.at && pos.y < BENCH_Y + 0.08 && Math.abs(pos.x) < MAIN_BENCH.w / 2 && Math.abs(pos.z) < MAIN_BENCH.d / 2;
+    if (group.visible === sunk) { group.visible = !sunk; lab.invalidate(); }
     const was = group.position.clone();
     // once holding something, or while resting as you walk, stay locked on so nothing lags or swims
     const tight = this.settled && (want.kind === 'grip' || want.kind === 'rest');
@@ -105,11 +105,6 @@ export class Hand {
       if (group.position.distanceTo(pos) < 0.004) this.settled = true;
     }
     group.updateMatrixWorld(true);
-    this.wrist.getWorldPosition(this.arm.position);
-    this.arm.lookAt(shoulder);
-    const reach = this.arm.position.distanceTo(shoulder);
-    this.arm.children[0].scale.z = Math.max(0.05, reach);
-    this.arm.updateMatrixWorld(true);
     if (change > 0.002 || was.distanceToSquared(group.position) > 1e-8) lab.invalidate();
   }
 }

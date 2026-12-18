@@ -72,8 +72,9 @@ export class Walk extends THREE.EventDispatcher {
       const was = Math.hypot(p.x - other.x, p.y - other.y), now = Math.hypot(e.clientX - other.x, e.clientY - other.y);
       this.push((now - was) * 0.006, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
     } else {
-      // the room follows the pointer, as if you had hold of it
-      const k = THREE.MathUtils.degToRad(this.camera.fov) / Math.max(200, this.camera.view?.fullHeight || this.el.clientHeight);
+      // mouse: look where you drag, as in a first-person game. Touch: the room follows your finger, as with a photo
+      const way = e.pointerType === 'touch' ? 1 : -1;
+      const k = way * THREE.MathUtils.degToRad(this.camera.fov) / Math.max(200, this.camera.view?.fullHeight || this.el.clientHeight);
       this.yaw += dx * k;
       this.pitch = clamp(this.pitch + dy * k, -1.45, 1.1);
       this.anchor = null;
