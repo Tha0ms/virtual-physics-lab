@@ -42,7 +42,7 @@ export async function homePage(page, _params, live) {
       <div class="shot">${picture('sandbox', 'site', 'A circuit with a power supply, lamp, resistor and meters built in the sandbox')}</div>
       <div>
         <h2>Or build your own experiment</h2>
-        <p>The sandbox is an empty bench and a full stock room. Circuits, waves, light, springs, heating and radiation all behave as they should, so you can try whatever you like.</p>
+        <p>The sandbox is an empty bench and cupboards full of apparatus. Circuits, waves, light, springs, heating and radiation all behave as they should, so you can try whatever you like.</p>
         <p><a class="btn" href="#/sandbox">Open the sandbox</a></p>
       </div>
     </section>

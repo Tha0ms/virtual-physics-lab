@@ -11,8 +11,8 @@ import { esc, toast, store, savedWork, morph } from './ui.js';
 class Cancelled extends Error {}
 
 export class Session {
-  constructor({ world, lab, panel, onChange, onLayout }) {
-    Object.assign(this, { world, lab, panel, onChange, onLayout });
+  constructor({ world, lab, panel, onChange, onLayout, instruments }) {
+    Object.assign(this, { world, lab, panel, onChange, onLayout, instruments });
     this.p = null;
     this.run = 0;
     this.tab = 'method';
@@ -29,6 +29,7 @@ export class Session {
   // ------------------------------------------------------------- lifecycle
   start(p, mode) {
     this.stop();
+    this.instruments?.close();
     this.p = p;
     const saved = savedWork(p.id);
     this.mode = mode || saved?.mode || 'guided';
@@ -42,7 +43,7 @@ export class Session {
     this.busy = false;
     if (saved?.bench) this.world.load(saved.bench); else this.world.clear();
     while (this.rows.length < (p.table.rows || 6)) this.rows.push({});
-    this.lab.focus(saved?.bench?.items?.length ? this.wholeView() : p.view || this.lab.homeView(), { duration: 0 });
+    this.lab.focus(this.lab.homeView(), { duration: 0 });
     this.render();
     this.onChange?.();
   }
@@ -51,7 +52,7 @@ export class Session {
   wholeView() {
     const v = this.p?.view, objs = this.world.all().map((i) => i.obj);
     const dir = v ? v.position.map((x, i) => x - v.target[i]) : undefined;
-    return objs.length ? this.lab.viewOf(objs, { dir, min: 1 }) : v || this.lab.homeView();
+    return objs.length ? this.lab.viewOf(objs, { dir, min: 0.75 }) : v || this.lab.homeView();
   }
 
   stop() {
@@ -130,6 +131,8 @@ export class Session {
         live();
       },
       look(v, opts) { live(); const it = typeof v === 'string' ? c.item(v) : v; s.lab.focus(it?.obj || v, opts); },
+      /** Demo: measure something with the micrometer in front of the student. */
+      measure: async (role, key, times = 3) => { live(); await s.instruments.demoMic(c.item(role), key, times, c.wait); live(); },
       record(row) {
         live();
         const empty = s.rows.find((r) => !Object.values(r).some((x) => x !== '' && x !== undefined));
@@ -232,7 +235,8 @@ export class Session {
   go(i) {
     this.index = Math.max(0, Math.min(i, this.p.steps.length - 1));
     const st = this.p.steps[this.index];
-    if (st.view) this.lab.focus(typeof st.view === 'function' ? st.view(this.ctx()) : st.view);
+    // in a demo the camera goes where the action is; otherwise the student does the walking
+    if (st.view && this.mode === 'demo') this.lab.focus(typeof st.view === 'function' ? st.view(this.ctx()) : st.view);
     this.dirty = true;
     this.render();
   }

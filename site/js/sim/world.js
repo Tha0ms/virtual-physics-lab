@@ -207,9 +207,9 @@ export class World {
   }
 
   freeSpot(item) {
-    const target = this.lab.controls.target;
+    const target = this.lab.lookPoint();
     const cx = THREE.MathUtils.clamp(target.x, this.bounds.x0, this.bounds.x1);
-    const cz = THREE.MathUtils.clamp(target.z + 0.25, this.bounds.z0, this.bounds.z1);
+    const cz = THREE.MathUtils.clamp(target.z + 0.15, this.bounds.z0, this.bounds.z1);
     this.applyRestPose(item);
     item.obj.position.set(0, this.Y, 0);
     const own = this.ownBox(item);

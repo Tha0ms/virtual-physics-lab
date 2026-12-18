@@ -1,4 +1,4 @@
-// The lab: the 3D bench with a kit tray, stock room, tools, and (for practicals) the guide.
+// The lab: the 3D bench with a kit list, cupboards, tools, and (for practicals) the guide.
 import { Lab } from './lab.js';
 import { APPARATUS, CATEGORIES, byId, createApparatus } from './apparatus/catalogue.js';
 import { World, LEAD_COLOURS } from './sim/world.js';
@@ -6,6 +6,8 @@ import { Interact } from './sim/interact.js';
 import { Inspector } from './sim/inspector.js';
 import { byPracticalId } from './practicals/index.js';
 import { Session } from './practical.js';
+import { Instruments } from './instruments.js';
+import { Cupboards } from './cupboards.js';
 import { $, $$, esc, parse, store, toast, picture } from './ui.js';
 
 const SANDBOX_KEY = 'vpl-bench-sandbox';
@@ -25,13 +27,19 @@ export class LabScreen {
     lab.picking = false;
     const world = (this.world = new World(lab));
     this.inspector = new Inspector($('#float-card'), { world, lab, interact: null });
+    this.cupboards = new Cupboards(lab);
     this.interact = this.inspector.interact = new Interact(lab, world, {
+      stock: this.cupboards,
+      onHold: (it) => this.holding(it),
       onSelect: (sel) => { if (sel) this.closeStock(); this.inspector.show(sel); },
       onHover: (hit, e) => this.tooltip(hit, e),
       toast,
       onWiring: (w) => this.wireBar(w),
     });
-    this.session = new Session({ world, lab, panel: $('#panel'), onChange: () => this.tray(), onLayout: () => this.layout() });
+    this.instruments = new Instruments({ world, el: $('#instrument'), mode: () => (this.mode === 'practical' ? this.session.mode : 'guided'), onChange: () => this.session.liveChecks() });
+    this.inspector.onUse = (it) => { this.closeStock(); this.interact.select(null); this.instruments.show(it); };
+    lab.controls.busy = () => !$('#help').hidden || this.instruments.open;
+    this.session = new Session({ instruments: this.instruments, world, lab, panel: $('#panel'), onChange: () => this.tray(), onLayout: () => this.layout() });
     lab.onResize = () => this.layout(false);
     window.__lab = lab; window.__world = world; window.__session = this.session; // for debugging
 
@@ -41,11 +49,12 @@ export class LabScreen {
       if (kind === 'items') { clearTimeout(this.trayTimer); this.trayTimer = setTimeout(() => this.tray(), 40); }
       if (this.mode === 'sandbox' && kind !== 'warn') { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveSandbox(), 800); }
     });
-    addEventListener('beforeunload', () => this.save());
+    addEventListener('beforeunload', () => { this.interact.putBack(); this.save(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
 
     this.tools();
     this.quality();
+    this.walking();
     $('#btn-guide').onclick = () => this.guide(!$('#lab').classList.contains('with-guide'));
     $('#mode-select').onchange = (e) => { history.replaceState(history.state, '', `#/practical/${this.session.p.id}/${e.target.value}`); this.session.setMode(e.target.value); this.tray(); if (!this.lab.inView(this.world.all().map((i) => i.obj))) this.lab.focus(this.session.wholeView()); };
     $('#stage').addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu')) this.closeMenus(); });
@@ -57,7 +66,10 @@ export class LabScreen {
   enter() { this.interact.enabled = true; this.lab.setActive(true); }
 
   leave() {
+    this.interact.putBack();
     this.save();
+    this.instruments.close();
+    this.interact.putBack(); this.cupboards.closeAll();
     this.session.stop();
     this.mode = null;
     this.interact.cancelWiring();
@@ -73,15 +85,18 @@ export class LabScreen {
 
   sandbox() {
     if (this.mode === 'sandbox') return;
+    this.interact.putBack();
     if (this.mode) { this.save(); this.session.stop(); }
     this.interact.select(null);
     this.setSpeed(1);
     this.closeStock();
+    this.instruments.close();
+    this.interact.putBack(); this.cupboards.closeAll();
     this.mode = null; // don't save while loading
     this.world.load(parse(store.get(SANDBOX_KEY)));
     this.mode = 'sandbox';
     this.guide(false, false);
-    this.lab.focus(this.session.wholeView(), { duration: 0 });
+    this.lab.focus(this.lab.homeView(), { duration: 0 });
     $('#crumbs').innerHTML = '<a href="#/" class="up">Back</a><b aria-current="page">Sandbox</b>';
     $('#help-level').hidden = true;
     $('#btn-guide').hidden = true;
@@ -92,9 +107,11 @@ export class LabScreen {
     const p = byPracticalId[id];
     if (!p) return null;
     if (this.mode === 'practical' && this.session.p === p) { if (mode !== this.session.mode) this.session.setMode(mode); $('#mode-select').value = mode; this.tray(); return p; }
+    this.interact.putBack();
     this.save();
     this.interact.select(null);
     this.closeStock();
+    this.interact.putBack(); this.cupboards.closeAll();
     this.setSpeed(1);
     this.mode = 'practical';
     $('#crumbs').innerHTML = `<a href="#/practical/${p.id}" class="up">Back</a><a href="#/practicals">Practicals</a><span aria-hidden="true">/</span><a href="#/practical/${p.id}" class="here">${esc(p.title)}</a>`;
@@ -146,6 +163,31 @@ export class LabScreen {
     idle(next);
   }
 
+  /** A thumb stick for touch screens, and a reminder of the controls until the student has walked somewhere. */
+  walking() {
+    const ctl = this.lab.controls, stick = $('#stick'), hint = $('#walk-hint');
+    const touch = matchMedia('(pointer: coarse)').matches;
+    stick.hidden = !touch;
+    if (touch) {
+      const nub = $('i', stick), R = 30;
+      const move = (e) => {
+        const r = stick.getBoundingClientRect();
+        let x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+        const d = Math.hypot(x, y); if (d > R) { x *= R / d; y *= R / d; }
+        nub.style.transform = `translate(${x}px, ${y}px)`;
+        ctl.stick.x = Math.abs(x) < 5 ? 0 : x / R; ctl.stick.y = Math.abs(y) < 5 ? 0 : y / R;
+      };
+      const stop = () => { nub.style.transform = ''; ctl.stick.x = ctl.stick.y = 0; stick.onpointermove = null; };
+      stick.onpointerdown = (e) => { e.preventDefault(); stick.setPointerCapture(e.pointerId); ctl.start(); move(e); stick.onpointermove = move; };
+      stick.onpointerup = stick.onpointercancel = stop;
+    }
+    setInterval(() => { if (this.mode) $('#empty-bench').hidden = !this.bare || !ctl.benchSpot(); }, 250); // only when you're looking at the bench
+    if (store.get('vpl-walked')) return;
+    hint.innerHTML = touch ? 'Use the stick to walk. Drag to look, pinch to lean in.' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk. Drag to look, scroll to lean in.';
+    hint.hidden = false;
+    const t = setInterval(() => { if (ctl.walked) { clearInterval(t); hint.hidden = true; store.set('vpl-walked', '1'); } }, 700);
+  }
+
   // ------------------------------------------------------------------ tools
   tools() {
     const menu = $('#speed-menu'), btn = $('.tool', menu), list = $('.menu-list', menu);
@@ -153,7 +195,7 @@ export class LabScreen {
     list.innerHTML = opts.map(([s, t]) => `<button type="button" role="menuitemradio" data-speed="${s}">${t}</button>`).join('');
     btn.onclick = () => { const open = list.hidden; this.closeMenus(); list.hidden = !open; btn.setAttribute('aria-expanded', open); };
     $$('[data-speed]', list).forEach((b) => { b.onclick = () => { this.setSpeed(+b.dataset.speed); this.closeMenus(); btn.focus(); }; });
-    $('#btn-reset-view').onclick = () => this.lab.focus(this.session.wholeView());
+    $('#btn-reset-view').onclick = () => this.lab.focus(this.lab.homeView());
     $('#btn-clear').onclick = () => this.clearBench();
     this.setSpeed(1);
   }
@@ -189,7 +231,7 @@ export class LabScreen {
   }
 
   // ------------------------------------------------------------------- tray
-  /** The strip at the bottom: this practical's kit, or a way into the stock room. */
+  /** The strip at the bottom: this practical's kit, or the way to the cupboards. */
   tray() {
     if (!this.mode) return;
     const el = $('#tray'), p = this.session.p, empty = $('#empty-bench');
@@ -202,12 +244,13 @@ export class LabScreen {
       const items = p ? p.kit.map((k) => `<button type="button" class="tray-item" data-add="${k.id}" title="${esc(byId[k.id].name)}">
           <span class="pic">${picture(k.id, 'a')}</span><span class="name">${esc(byId[k.id].name)}</span><span class="tally"></span></button>`).join('') : '';
       el.innerHTML = `${items ? `<div class="tray-items" aria-label="Kit for this practical">${items}</div>` : ''}
-        <button type="button" class="stock-btn ${p ? '' : 'solo'}">${p ? 'Stock room' : 'Add apparatus'}</button>`;
-      $$('[data-add]', el).forEach((b) => { b.onclick = () => this.add(b.dataset.add); });
-      $('.stock-btn', el).onclick = () => this.toggleStock();
+        ${p ? '' : '<button type="button" class="stock-btn solo">Go to the cupboards</button>'}<button type="button" class="stock-btn">Find apparatus</button>`;
+      $$('[data-add]', el).forEach((b) => { b.onclick = (e) => this.fetch(b.dataset.add, e); });
+      $('.stock-btn:not(.solo)', el).onclick = () => this.toggleStock();
+      const go = $('.stock-btn.solo', el); if (go) go.onclick = () => { this.closeStock(); this.lab.focus(this.cupboards.viewOf(this.cupboards.units[1]), { duration: 1100 }); };
     }
     if (p) $$('.tray-item', el).forEach((b, i) => {
-      const k = p.kit[i], have = this.world.all(k.id).length, need = k.qty || 1, done = have >= need;
+      const k = p.kit[i], have = this.world.all(k.id).filter((x) => x !== this.interact.drag?.item || !this.interact.drag.held).length, need = k.qty || 1, done = have >= need;
       const tally = done ? '<span class="sr">On the bench</span>✓' : need > 1 ? `${have} of ${need}` : '';
       b.classList.toggle('done', done);
       const t = $('.tally', b);
@@ -215,33 +258,61 @@ export class LabScreen {
     });
 
     const bare = !this.world.items.size && !demo;
-    empty.hidden = !bare;
-    if (bare) empty.innerHTML = p ? '<b>The bench is empty</b><span>Click something in the tray to put it on the bench.</span>' : '<b>An empty bench</b><span>Open the stock room and build whatever you like.</span>';
+    this.bare = bare;
+    empty.hidden = !bare || !this.lab.controls.benchSpot();
+    if (bare) empty.innerHTML = p ? '<b>The bench is empty</b><span>Fetch your kit from the cupboards on the left. Click something below and you’ll walk to it.</span>' : '<b>An empty bench</b><span>The cupboards on the left have everything you need.</span>';
+  }
+
+  /** Walk to the cupboard that something lives in, open it and point it out. The student picks it up. */
+  fetch(id, e) {
+    const unit = this.cupboards.unitOf(id);
+    if (!unit) return;
+    this.closeStock(); this.instruments.close(); this.interact.select(null);
+    if (e?.detail === 0) { this.add(id); return; } // chosen from the keyboard: put it straight on the bench
+    if (unit.open && this.cupboards.pointed === id) { this.interact.take(id); return; } // asked twice: hand it over
+    this.lab.focus(this.cupboards.viewOf(unit), { duration: 1100 });
+    this.cupboards.wanted = unit.open ? null : id;
+    if (unit.open) this.cupboards.point(id); else this.cupboards.toggle(unit, true);
+    $('#empty-bench').hidden = true;
+  }
+
+  /** Everything on the kit list that isn't out yet, straight onto the bench. */
+  bringAll() {
+    this.closeStock();
+    for (const k of this.session.p.kit) for (let n = this.world.all(k.id).length; n < (k.qty || 1); n++) this.world.spawn(k.id);
+    this.lab.focus(this.lab.benchView(), { duration: 900 });
   }
 
   add(id) {
     const it = this.world.spawn(id);
     this.reveal(it);
-    this.setDown(it);
-    if (innerWidth > 620) this.interact.select({ item: it }); // on a phone the settings card would cover the bench
+    if (!it.parent && !this.world.B(it).edge) { const from = it.obj.position.clone(); from.y += 0.07; this.lab.glide(it.obj, from, 220); }
+    toast(`${byId[id].name} is on the bench.`, { ms: 1800 });
   }
 
-  /** New items are lowered onto the bench, which also shows where they went. */
-  setDown(it) {
-    if (it.parent || this.world.B(it).edge) return;
-    const from = it.obj.position.clone(); from.y += 0.07;
-    this.lab.glide(it.obj, from, 220);
+  /** The strip that shows what is in your hand. */
+  holding(it) {
+    const bar = $('#hold-bar');
+    bar.hidden = !it;
+    $('#tray').classList.toggle('away', !!it);
+    this.cupboards.point(null);
+    if (!it) { this.tray(); return; }
+    $('#tooltip').hidden = true;
+    bar.innerHTML = `<span><b>${esc(it.def.name)}</b> in your hand</span><button type="button" class="btn sm cta" data-go>Take it to the bench</button><button type="button" class="cancel">Put it back</button>`;
+    $('[data-go]', bar).onclick = () => this.lab.focus(this.lab.benchView(), { duration: 1300 });
+    $('.cancel', bar).onclick = () => this.interact.putBack();
   }
 
-  // ------------------------------------------------------------- stock room
+  // -------------------------------------------------------- finding apparatus
   toggleStock() { if ($('#stock').hidden) this.openStock(); else this.closeStock(); }
   closeStock() { $('#stock').hidden = true; }
   openStock() {
     this.interact.select(null);
     const el = $('#stock');
     el.hidden = false;
-    el.innerHTML = `<div class="stock-head"><h2>Stock room</h2><button type="button" class="close" aria-label="Close the stock room">&times;</button>
-      <input type="search" placeholder="Search apparatus" aria-label="Search apparatus" value="${esc(this.search)}"></div><div class="stock-list"></div>`;
+    el.innerHTML = `<div class="stock-head"><h2>Find apparatus</h2><button type="button" class="close" aria-label="Close">&times;</button>
+      <input type="search" placeholder="Search the cupboards" aria-label="Search the cupboards" value="${esc(this.search)}"></div>${this.session.p ? '<p class="stock-all"><button type="button" class="btn quiet sm">Bring me the whole kit</button></p>' : ''}<div class="stock-list"></div>`;
+    const all = $('.stock-all button', el); if (all) all.onclick = () => this.bringAll();
     $('.close', el).onclick = () => this.closeStock();
     const input = $('input', el);
     const draw = () => {
@@ -249,8 +320,8 @@ export class LabScreen {
       $('.stock-list', el).innerHTML = CATEGORIES.map((cat) => {
         const list = APPARATUS.filter((a) => a.category === cat && !a.hidden && (!q || `${a.name} ${a.summary}`.toLowerCase().includes(q)));
         return list.length ? `<h3>${esc(cat)}</h3><div class="stock-grid">${list.map((a) => `<button type="button" data-add="${a.id}" title="${esc(a.summary)}"><span class="pic">${picture(a.id, 'a')}</span><span>${esc(a.name)}</span></button>`).join('')}</div>` : '';
-      }).join('') || '<p class="muted">Nothing in the stock room matches that.</p>';
-      $$('[data-add]', el).forEach((b) => { b.onclick = () => { const it = this.world.spawn(b.dataset.add); this.reveal(it); this.setDown(it); toast(`${byId[b.dataset.add].name} is on the bench.`, { ms: 1800 }); }; });
+      }).join('') || '<p class="muted">Nothing in the cupboards matches that.</p>';
+      $$('[data-add]', el).forEach((b) => { b.onclick = (e) => this.fetch(b.dataset.add, e); });
     };
     input.oninput = () => { this.search = input.value; draw(); };
     draw();
@@ -279,7 +350,8 @@ export class LabScreen {
     if (hit.terminal) {
       const it = this.world.get(hit.terminal.uid), t = this.world.termDef(it, hit.terminal.id);
       text = `${it.def.name}: ${t?.label || hit.terminal.id}`;
-    } else if (hit.item) text = hit.item.def.name;
+    } else if (hit.stock) text = hit.stock.id ? byId[hit.stock.id].name : `${hit.stock.unit.cat} cupboard`;
+    else if (hit.item) text = hit.item.def.name;
     else if (hit.lead) text = hit.lead.kind === 'mech' ? 'String' : 'Lead';
     if (!text) { tip.hidden = true; return; }
     const r = $('#stage').getBoundingClientRect();

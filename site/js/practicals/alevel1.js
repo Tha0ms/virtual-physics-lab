@@ -1,5 +1,6 @@
 // AQA A-level required practicals 1–6.
 import * as THREE from 'three';
+import { micCheck, micResult } from '../instruments.js';
 import { G, gauss, round, dist, all, until } from './helpers.js';
 
 const A = ['A-level'];
@@ -410,8 +411,8 @@ export const rp4 = {
     {
       title: 'Measure the diameter of the wire',
       text: '<p>Use the <b>micrometer</b>: first check its zero with nothing between the jaws, then measure the wire. Take readings at several points along the wire, in two directions at right angles, and average.</p>',
-      check: (c) => (c.find('micrometer')?.state.wire === 'youngModulusRig' ? true : 'Use the micrometer on the wire.'),
-      demo: async (c) => { const m = c.role('mic', 'micrometer', { x: 1.3, z: 0.45 }); c.set(m, 'wire', 'youngModulusRig'); },
+      check: (c) => micCheck(c.w, 'youngModulusRig', 'the wire'),
+      demo: async (c) => { const m = c.role('mic', 'micrometer', { x: 1.3, z: 0.45 }); await c.measure('mic', 'youngModulusRig'); },
     },
     {
       title: 'Hang the mass hanger on the wire',
@@ -452,10 +453,12 @@ export const rp4 = {
   },
   graph: {
     x: 'e', y: 'F', xLabel: 'Extension e / mm', yLabel: 'F / N',
-    describe: (fit) => {
+    describe: (fit, c) => {
       if (!fit) return '<span class="muted">Fill in at least two rows.</span>';
-      const A = Math.PI * (0.15e-3) ** 2 / 4;
-      return `Gradient = <b>${fit.gradient.toFixed(2)} N/mm</b> = ${(fit.gradient * 1000).toFixed(0)} N/m · with L = 2.00 m and d = 0.15 mm: E = gradient × L / A ≈ <b>${((fit.gradient * 1000 * 2.0) / A / 1e9).toFixed(0)} GPa</b>`;
+      const m = micResult(c.w, 'youngModulusRig');
+      if (!m) return `Gradient = <b>${fit.gradient.toFixed(2)} N/mm</b>. Measure the wire with the micrometer to work out E.`;
+      const A = Math.PI * (m.d * 1e-3) ** 2 / 4;
+      return `Gradient = <b>${fit.gradient.toFixed(2)} N/mm</b> = ${(fit.gradient * 1000).toFixed(0)} N/m · with L = 2.00 m and your d = ${m.d.toFixed(3)} mm${m.zero ? '' : ' (zero error not checked)'}: E = gradient × L / A ≈ <b>${((fit.gradient * 1000 * 2.0) / A / 1e9).toFixed(0)} GPa</b>`;
     },
   },
   analysis: '<p>Within the elastic region, F is proportional to e. <b>E = gradient × L / A</b>, with A = πd²/4. Use your own micrometer reading for d — the diameter has the largest percentage uncertainty because it is squared.</p>',
@@ -489,8 +492,8 @@ export const rp5 = {
     {
       title: 'Measure the diameter',
       text: '<p>Check the <b>micrometer</b> for a zero error, then measure the diameter of the wire in several places and average. Correct for any zero error.</p>',
-      check: (c) => (c.find('micrometer')?.state.wire === 'resistanceWire' ? true : 'Use the micrometer on the resistance wire.'),
-      demo: async (c) => { const m = c.role('mic', 'micrometer', { x: 0.85, z: 0.45 }); c.set(m, 'wire', 'resistanceWire'); },
+      check: (c) => micCheck(c.w, 'resistanceWire', 'the wire'),
+      demo: async (c) => { const m = c.role('mic', 'micrometer', { x: 0.85, z: 0.45 }); await c.measure('mic', 'resistanceWire'); },
     },
     {
       title: 'Connect the supply and ammeter in series with the wire',
@@ -548,10 +551,11 @@ export const rp5 = {
     x: 'L', y: 'R', xLabel: 'L / m', yLabel: 'R / Ω',
     describe: (fit, c) => {
       if (!fit) return '<span class="muted">Fill in at least two rows.</span>';
-      const m = c.find('micrometer');
-      const d = (m?.state.wire === 'resistanceWire' && m.rt.reading ? m.rt.reading - 0.01 : 0.274) * 1e-3;
+      const m = micResult(c.w, 'resistanceWire');
+      if (!m) return `Gradient = <b>${fit.gradient.toFixed(2)} Ω/m</b> = ρ/A. Measure the wire with the micrometer to get A.`;
+      const d = m.d * 1e-3;
       const A = Math.PI * d * d / 4;
-      return `Gradient = <b>${fit.gradient.toFixed(2)} Ω/m</b> = ρ/A · with d = ${(d * 1000).toFixed(2)} mm: <b>ρ ≈ ${(fit.gradient * A).toExponential(2)} Ω m</b>`;
+      return `Gradient = <b>${fit.gradient.toFixed(2)} Ω/m</b> = ρ/A · with your d = ${m.d.toFixed(3)} mm${m.zero ? '' : ' (zero error not checked)'}: <b>ρ ≈ ${(fit.gradient * A).toExponential(2)} Ω m</b>`;
     },
   },
   analysis: '<p>R is proportional to L. <b>ρ = gradient × A</b>, with A = πd²/4 (remember to convert d to metres). The accepted value for constantan is about 4.9 × 10⁻⁷ Ω m.</p>',

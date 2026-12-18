@@ -53,17 +53,21 @@
           <button type="button" class="tool" aria-haspopup="true" aria-expanded="false" title="Speed up time"><span id="speed-label">1× time</span></button>
           <div class="menu-list" role="menu" hidden></div>
         </div>
-        <button type="button" class="tool" id="btn-reset-view" title="Put the camera back">Reset view</button>
+        <button type="button" class="tool" id="btn-reset-view" title="Stand back from the bench">Stand back</button>
         <button type="button" class="tool" id="btn-clear" title="Take everything off the bench">Clear bench</button>
       </div>
 
       <div class="float-card" id="float-card" hidden></div>
       <div class="empty-bench" id="empty-bench" hidden></div>
       <div class="tray" id="tray"></div>
+      <div class="stick" id="stick" aria-hidden="true" hidden><i></i></div>
+      <p class="walk-hint" id="walk-hint" hidden></p>
       <div class="wire-bar" id="wire-bar" hidden></div>
+      <div class="wire-bar" id="hold-bar" aria-live="polite" hidden></div>
+      <section class="instrument" id="instrument" role="dialog" aria-label="Measuring instrument" hidden></section>
       <div class="tooltip" id="tooltip" hidden></div>
 
-      <aside class="stock" id="stock" aria-label="Stock room" hidden></aside>
+      <aside class="stock" id="stock" aria-label="Find apparatus" hidden></aside>
       <div class="loading" id="loading"><div class="spinner"></div><p>Setting up the lab&hellip;</p></div>
     </section>
     <aside class="panel" id="panel" aria-label="Guide"></aside>
@@ -74,16 +78,18 @@
   <div class="modal" id="help" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <button type="button" class="close" data-close aria-label="Close">&times;</button>
-      <h2 id="help-title">Using the bench</h2>
+      <h2 id="help-title">Working in the lab</h2>
       <dl class="help-list">
-        <dt>Add apparatus</dt><dd>Click it in the tray at the bottom of the bench.</dd>
-        <dt>Move it</dt><dd>Drag it. Drop it on a clamp, spring, beaker or balance to fit it there.</dd>
-        <dt>Use it</dt><dd>Click it to open its switches, dials and settings.</dd>
+        <dt>Fetch apparatus</dt><dd>Open a cupboard, click what you need, then click the bench to put it down. Clicking your kit list walks you to the right cupboard.</dd>
+        <dt>Walk</dt><dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys. Keep walking at the bench to lean over it. On a touch screen, use the stick.</dd>
+        <dt>Look around</dt><dd>Drag the background. Scroll or pinch to lean in close.</dd>
+        <dt>Pick things up</dt><dd>Press on something and drag. You can walk while you hold it. Drop it on a clamp, spring, beaker or balance to fit it there.</dd>
+        <dt>Use it</dt><dd>Click it to open its switches and settings.</dd>
+        <dt>Measure</dt><dd>Click an instrument and choose <b>Use</b> or <b>Read</b>. You work it and read the scale yourself.</dd>
         <dt>Connect a lead</dt><dd>Click one terminal, then another.</dd>
-        <dt>Look around</dt><dd>Drag the background to turn, scroll or pinch to zoom, right-drag to slide.</dd>
         <dt>Save time</dt><dd>Run slow experiments at 10&times; or 60&times; speed.</dd>
       </dl>
-      <p class="muted">Shortcuts: <kbd>R</kbd> turns the selected item, <kbd>Delete</kbd> removes it, <kbd>Esc</kbd> cancels a lead. Everything is saved in this browser.</p>
+      <p class="muted">Shortcuts: <kbd>R</kbd> turns the selected item, <kbd>Delete</kbd> puts it away, <kbd>Esc</kbd> cancels a lead. Everything is saved in this browser.</p>
       <button type="button" class="btn primary" data-close>Got it</button>
     </div>
   </div>

@@ -4,6 +4,8 @@ import { std, metal, box, cyl, at, group, canvasTexture, mesh, plastic } from '.
 
 export const BENCH_Y = 0.92;          // height of the main bench top surface
 export const MAIN_BENCH = { w: 3.6, d: 1.4, x: 0, z: 0 };
+/** The apparatus cupboards stand along the left of the room, doors towards the bench (see cupboards.js). */
+export const CUPBOARDS = { front: -3.95, d: 0.42, z: 0.15, length: 5.16 };
 export const BACK_BENCH = { w: 7.0, d: 0.8, x: 0, z: -3.9 };
 
 const ROOM = { w: 12, d: 10, h: 3.2 };

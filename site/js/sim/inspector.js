@@ -1,6 +1,7 @@
 // Floating card for the selected apparatus or lead: controls, read-outs and actions.
 import { LEAD_COLOURS } from './world.js';
 import { morph } from '../ui.js';
+import { instrumentAction } from '../instruments.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -70,17 +71,19 @@ export class Inspector {
     const w = this.world, B = w.B(it), def = it.def;
     const controls = B.controls ? B.controls(it, w) : [];
     const attachedTo = it.parent ? w.get(it.parent.uid) : null;
+    const use = instrumentAction(it);
     const html = controls.map((c, i) => this.controlHTML(c, i, it)).join('');
     const markup = `
       <button class="close" aria-label="Close">&times;</button>
       <h3 class="insp-title">${esc(def.name)}</h3>
       <div class="readout" data-keep></div>
+      ${use ? `<button class="btn sm primary insp-use" data-act="use">${use}</button>` : ''}
       ${html}
       <div class="insp-actions">
         <button data-act="look">Look closely</button>
         ${it.parent || B.edge ? '' : '<button data-act="rotL" aria-label="Turn left" title="Turn (R)">↺</button><button data-act="rotR" aria-label="Turn right" title="Turn (Shift+R)">↻</button>'}
         ${it.parent ? `<button data-act="detach" title="Attached to the ${esc(attachedTo?.def.name.toLowerCase() || '')}">Take off</button>` : ''}
-        <button data-act="remove" title="Remove (Delete)">Remove</button>
+        <button data-act="remove" title="Put away (Delete)">Put away</button>
       </div>
       <details class="insp-info" ${this.showInfo ? 'open' : ''}><summary>How to use it</summary>
         <p>${esc(def.summary)}</p>
@@ -96,6 +99,7 @@ export class Inspector {
     this.updateReadout();
     const q = (s) => this.el.querySelector(s);
     q('.close').onclick = () => this.interact.select(null);
+    if (use) q('[data-act="use"]').onclick = () => this.onUse?.(it);
     q('details').ontoggle = (e) => { this.showInfo = e.target.open; };
     q('[data-act="look"]').onclick = () => this.lab.focus(it.obj, { distance: 0.35, elevation: 0.25 });
     const on = (act, fn) => { const b = q(`[data-act="${act}"]`); if (b) b.onclick = fn; };

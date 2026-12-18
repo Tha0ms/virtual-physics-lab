@@ -80,21 +80,7 @@ export const BEHAVIOURS = {
   },
 
   micrometer: {
-    init: () => ({ wire: 'none' }),
-    controls: (it, w) => {
-      const opts = [['none', 'Nothing (check zero)']];
-      if (w.find('resistanceWire')) opts.push(['resistanceWire', 'Resistance wire']);
-      if (w.find('youngModulusRig')) opts.push(['youngModulusRig', 'Young modulus wire']);
-      return [{ type: 'select', key: 'wire', label: 'Between the jaws', options: opts, onChange: () => { it.rt.reading = null; } }];
-    },
-    readout(it) {
-      const d = { none: 0, resistanceWire: 0.274, youngModulusRig: 0.15 }[it.state.wire] ?? 0;
-      if (it.rt.reading == null || it.rt.for !== it.state.wire) {
-        it.rt.reading = Math.round((d + 0.01 + (d ? gauss() * 0.004 : 0)) * 100) / 100;
-        it.rt.for = it.state.wire;
-      }
-      return `Scale reading: <b>${it.rt.reading.toFixed(2)} mm</b>`;
-    },
+    init: () => ({ in: 'none', log: {} }), // worked and read by the student: see instruments.js
   },
 
   balance: {
@@ -206,7 +192,7 @@ export const BEHAVIOURS = {
     },
     frame(it) { it.obj.userData.set(it.state.L, it.state.th); },
     controls: (it) => [
-      { type: 'range', key: 'L', label: 'String length (between the corks and the bob)', min: 0.1, max: 0.9, step: 0.01, fmt: (v) => `about ${Math.round(v * 100)} cm` },
+      { type: 'range', key: 'L', label: 'String length (between the corks and the bob)', min: 0.1, max: 0.9, step: 0.005, fmt: () => 'measure it' },
       {
         type: 'buttons', items: [
           { label: 'Pull aside 10° & let go', primary: true, disabled: !it.parent, run: () => { it.state.th = (10 * PI) / 180; it.state.om = 0; } },

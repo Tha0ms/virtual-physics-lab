@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { G, gauss, round, all, until } from './helpers.js';
 import { gAccel, gRefraction } from './gcse.js';
+import { micCheck, micResult } from '../instruments.js';
 import { BEHAVIOURS } from '../sim/behaviours.js';
 
 const PI = Math.PI;
@@ -30,7 +31,9 @@ export const eViscosity = {
       check: (c) => { const t = c.find('viscosityTube'); if (!t) return 'Add the tube.'; return t.state.bandA < 0.5 && t.state.bandA - t.state.bandB >= 0.15 ? true : 'Move the upper band lower, and keep the bands at least 15 cm apart.'; },
       demo: async (c) => { c.set('tube', 'bandA', 0.45); c.set('tube', 'bandB', 0.15); c.look({ position: [0.12, 1.3, 0.45], target: [0, 1.22, 0] }); },
     },
-    { phase: 'do', title: 'Measure the ball bearings', text: '<p>Measure the diameter of each ball bearing with a micrometer (2, 3, 4 and 5 mm bearings are provided).</p>' },
+    { phase: 'do', title: 'Measure the ball bearings', text: '<p>There are four ball bearings, A to D. Check the zero of the <b>micrometer</b>, then measure the diameter of each ball. Take the zero error off every reading before you use it.</p>',
+      check: (c) => { for (const [k, n] of [['ball2', 'ball A'], ['ball3', 'ball B'], ['ball4', 'ball C'], ['ball5', 'ball D']]) { const r = micCheck(c.w, k, n, 1); if (r !== true) return r; } return true; },
+      demo: async (c) => { c.role('mic', 'micrometer', { x: -0.3, z: 0.3 }); await c.measure('mic', ['ball2', 'ball3', 'ball4', 'ball5'], 1); } },
     {
       phase: 'do', title: 'Drop each ball and time it between the bands',
       text: '<p>Drop a ball bearing into the centre of the tube. Start the stopwatch as it passes the upper band and stop it at the lower band. Repeat three times for each size. (Use 10× time for the small ones.)</p>',
@@ -42,7 +45,7 @@ export const eViscosity = {
           c.set(t, 'd', d); Object.assign(t.state, { y: t.obj.userData.top, v: 0, dropping: true });
           await c.wait(800);
           const x = t.state.bandA - t.state.bandB;
-          c.record({ d, x: round(x, 0.001), t: round(x / vTerm(d) + gauss() * 0.15, 0.01) });
+          c.record({ d: round(micResult(c.w, `ball${d}`)?.d ?? d, 0.01), x: round(x, 0.001), t: round(x / vTerm(d) + gauss() * 0.15, 0.01) });
         }
       },
     },

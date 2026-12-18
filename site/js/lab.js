@@ -1,12 +1,16 @@
 // The 3D lab: renderer, camera, lights, picking, highlighting and camera moves.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildRoom, BENCH_Y, ROOM_BOUNDS } from './room.js';
+import { buildRoom, BENCH_Y, MAIN_BENCH } from './room.js';
+import { Walk, EYE } from './walk.js';
 
 const HOVER_COLOR = new THREE.Color(0x3a6fd8);
 const HILITE_COLOR = new THREE.Color(0xffb020);
-export const HOME_VIEW = { position: [0.0, BENCH_Y + 1.05, 2.55], target: [0, BENCH_Y + 0.15, 0] };
+/** Where you stand when you come in: back from the bench, with all of it in front of you. */
+const DOORWAY = { position: [0, EYE, 2.6], target: [0, BENCH_Y - 0.06, 0], fitted: true };
+const FOV = 60;
+// the hand-picked close-ups were composed for a 45° lens, so stand proportionally closer with this one
+const LENS = Math.tan(THREE.MathUtils.degToRad(22.5)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
 export class Lab {
   constructor(container) {
@@ -54,17 +58,8 @@ export class Lab {
     this.workspace.name = 'workspace';
     scene.add(this.workspace);
 
-    const cam = (this.camera = new THREE.PerspectiveCamera(45, 1, 0.01, 60));
-    cam.position.set(...HOME_VIEW.position);
-    const ctl = (this.controls = new OrbitControls(cam, r.domElement));
-    ctl.target.set(...HOME_VIEW.target);
-    ctl.enableDamping = true;
-    ctl.dampingFactor = 0.08;
-    ctl.minDistance = 0.08;
-    ctl.maxDistance = 6.5;
-    ctl.maxPolarAngle = Math.PI * 0.53;
-    ctl.zoomToCursor = true;
-    ctl.listenToKeyEvents(r.domElement);
+    const cam = (this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.02, 40));
+    const ctl = (this.controls = new Walk(cam, r.domElement));
     ctl.addEventListener('start', () => { this.tween = null; });
     this.inset = { r: 0, b: 0 }; // pixels covered by the guide now, and once it has finished sliding
     this.goal = { r: 0, b: 0 };
@@ -79,17 +74,16 @@ export class Lab {
     new ResizeObserver(() => { if (this.resize()) this.onResize?.(); }).observe(container);
     this.needsRender = 2;
     this.lastRender = 0;
-    ctl.addEventListener('change', () => this.invalidate());
     this.resize();
-    const hv = this.homeView();
-    cam.position.set(...hv.position);
-    ctl.target.set(...hv.target);
+    this.focus(this.homeView(), { duration: 0 });
     r.setAnimationLoop(() => this._frame());
   }
 
   /** Run the lab, or stop it completely while another screen is showing. */
   setActive(on) {
     this.clock.getDelta(); // don't count time spent away
+    this.controls.active = on;
+    this.controls.held.clear();
     this.renderer.setAnimationLoop(on ? () => this._frame() : null);
     if (on) { this.resize(); this.invalidate(4); } else this.slide = null;
   }
@@ -250,8 +244,8 @@ export class Lab {
     if (this.hovered === app) return;
     const prev = this.hovered;
     this.hovered = app;
-    if (prev) this._paint(prev, HILITE_COLOR, this.highlighted.has(prev) ? 0.05 : 0);
-    if (app) this._paint(app, HOVER_COLOR, 0.12);
+    if (prev) this._paint(prev, HILITE_COLOR, 0);
+    if (app) this._paint(app, HOVER_COLOR, 0.035);
     this.renderer.domElement.style.cursor = app ? 'pointer' : '';
     this.invalidate();
   }
@@ -260,7 +254,6 @@ export class Lab {
   setHighlight(objs) {
     for (const o of this.highlighted) this._paint(o, HILITE_COLOR, 0);
     this.highlighted = new Set(objs.filter(Boolean));
-    for (const o of this.highlighted) this._paint(o, HILITE_COLOR, 0.05); // steady glow: no constant redraws
     this.invalidate();
   }
 
@@ -286,10 +279,10 @@ export class Lab {
       toPos = new THREE.Vector3(...view.position);
       toTarget = new THREE.Vector3(...view.target);
       // hand-picked views assume a wide window, so stand further back on a narrow one
-      if (!view.fitted) toPos.sub(toTarget).multiplyScalar(THREE.MathUtils.clamp(1.15 / this.shape, 1, 1.8)).add(toTarget);
+      if (!view.fitted) toPos.sub(toTarget).multiplyScalar(LENS * THREE.MathUtils.clamp(1.15 / this.shape, 1, 1.8)).add(toTarget);
     }
     this.invalidate();
-    if (!duration) { this.tween = null; this.camera.position.copy(toPos); this.controls.target.copy(toTarget); return; }
+    if (!duration) { this.tween = null; this.camera.position.copy(toPos); this.controls.target.copy(toTarget); this.controls.sync(); return; }
     this.tween = {
       t: 0, duration: duration / 1000,
       fromPos: this.camera.position.clone(), fromTarget: this.controls.target.clone(),
@@ -297,16 +290,19 @@ export class Lab {
     };
   }
 
-  /** Frame the main bench, backing off further on narrow screens. */
-  home() { this.focus(this.homeView()); }
+  /** Stand back where you came in. */
+  homeView() { return DOORWAY; }
 
-  homeView() {
-    const vfov = THREE.MathUtils.degToRad(this.camera.fov);
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.shape);
-    const d = Math.min(3.3, Math.max(1.6, 1.0 / Math.tan(hfov / 2)));
-    const dir = new THREE.Vector3(0, 0.75, 1).normalize();
-    const target = new THREE.Vector3(0, BENCH_Y + 0.05, -0.1);
-    return { position: target.clone().addScaledVector(dir, d).toArray(), target: target.toArray() };
+  /** Standing at the front of the bench, ready to work. */
+  benchView() { return { position: [0, EYE, 1.3], target: [0, BENCH_Y, 0.02], fitted: true }; }
+
+  /** The spot on the bench you are looking at, within easy reach: where new things should go. */
+  lookPoint() {
+    const p = this.camera.position, d = this.controls.look, m = MAIN_BENCH;
+    const t = d.y < -0.05 ? Math.min((BENCH_Y - p.y) / d.y, 4) : 1.6;
+    const x = p.x + d.x * t, z = p.z + d.z * t, near = p.z > m.z ? 0.1 : -0.1; // keep to the student's side from a distance
+    const far = Math.hypot(x - p.x, z - p.z) > 1.1;
+    return new THREE.Vector3(THREE.MathUtils.clamp(x, m.x - m.w / 2, m.x + m.w / 2), BENCH_Y, THREE.MathUtils.clamp(far ? near : z, m.z - m.d / 2, m.z + m.d / 2));
   }
 
   /** The eight corners of each object's own box, in world space. */
@@ -423,6 +419,7 @@ export class Lab {
       const k = tw.t >= 1 ? 1 : tw.t < 0.5 ? 4 * tw.t ** 3 : 1 - (-2 * tw.t + 2) ** 3 / 2;
       this.camera.position.lerpVectors(tw.fromPos, tw.toPos, k);
       this.controls.target.lerpVectors(tw.fromTarget, tw.toTarget, k);
+      this.controls.sync();
       if (tw.t >= 1) this.tween = null;
     }
 
@@ -436,19 +433,9 @@ export class Lab {
       this.invalidate();
     }
 
-    // keep the camera inside the room
-    const c = this.camera.position, b = ROOM_BOUNDS;
-    c.x = THREE.MathUtils.clamp(c.x, b.minX, b.maxX);
-    c.z = THREE.MathUtils.clamp(c.z, b.minZ, b.maxZ);
-    c.y = THREE.MathUtils.clamp(c.y, 0.15, b.maxY);
-    const tg = this.controls.target;
-    tg.x = THREE.MathUtils.clamp(tg.x, b.minX, b.maxX);
-    tg.z = THREE.MathUtils.clamp(tg.z, b.minZ, b.maxZ);
-    tg.y = THREE.MathUtils.clamp(tg.y, 0.1, b.maxY);
-
+    if (this.controls.update(dt)) { this.invalidate(); this.movingUntil = performance.now() + 250; }
     this.beforeTick?.(); // pointer first, so leads follow a dragged item in the same frame
     for (const fn of [...this.tickers]) fn(dt, t);
-    if (this.controls.update()) { this.invalidate(); this.movingUntil = performance.now() + 250; }
     if (this.tween) this.invalidate();
 
     // Draw only when something has changed, plus a slow refresh as a safety net.

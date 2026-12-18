@@ -1,10 +1,11 @@
 // Pointer interaction for the sandbox: select, drag & drop, snap onto sockets, wire terminals.
 import * as THREE from 'three';
 import { LEAD_COLOURS } from './world.js';
+import { Hand } from '../hand.js';
 
 export class Interact {
-  constructor(lab, world, { onSelect, onHover, toast, onWiring }) {
-    Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring });
+  constructor(lab, world, { onSelect, onHover, toast, onWiring, onHold, stock }) {
+    Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring, onHold, stock });
     this.selection = null;
     this.wiring = null;
     this.wireColour = 'red';
@@ -27,6 +28,9 @@ export class Interact {
     this.outline.visible = false;
     lab.scene.add(this.marker, this.termRing, this.band, this.outline);
 
+    this.hand = new Hand(lab);
+    this.lastMove = 0;
+
     const el = lab.renderer.domElement;
     const host = el.parentElement;
     host.addEventListener('pointerdown', (e) => this.down(e), true);
@@ -35,7 +39,7 @@ export class Interact {
     window.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointerleave', () => { if (!this.drag) { this.hover(null); } });
     window.addEventListener('keydown', (e) => this.key(e));
-    lab.tick(() => this.frame(), { workspace: false });
+    lab.tick((dt) => this.frame(dt), { workspace: false });
   }
 
   setNdc(e) {
@@ -47,14 +51,15 @@ export class Interact {
 
   pick(e, { skip } = {}) {
     this.setNdc(e);
-    const hits = this.raycaster.intersectObjects([this.lab.workspace, this.world.leadGroup], true);
+    const hits = this.raycaster.intersectObjects([this.lab.workspace, this.world.leadGroup, this.stock.pickers], true);
     let first = null;
     for (const h of hits) {
       let o = h.object;
       if (skip && isInside(o, skip)) continue;
       if (o.userData.hull) continue;
+      if (o.userData.stock) return first || { stock: o.userData.stock, point: h.point };
       if (o.userData.terminal) return { terminal: o.userData.terminal, point: h.point };
-      if (o.userData.leadId) { if (!first) first = { lead: this.world.leads.find((l) => l.id === o.userData.leadId), dist: h.distance }; continue; }
+      if (o.userData.leadId) { if (!first) first = { lead: this.world.leads.find((l) => l.id === o.userData.leadId), dist: h.distance, point: h.point }; continue; }
       if (o.userData.picker || !o.visible) continue;
       while (o && o.userData.uid === undefined) o = o.parent;
       if (!o) continue;
@@ -88,8 +93,11 @@ export class Interact {
   // -------------------------------------------------------------- events
   down(e) {
     if (!this.enabled || e.button !== 0) return;
-    const hit = this.pick(e);
+    const held = this.drag?.held ? this.drag : null;
+    const hit = this.pick(e, { skip: held?.item.obj });
     this.downAt = { x: e.clientX, y: e.clientY, hit };
+    if (held) { held.fresh = false; return; } // a click puts it down; a drag looks around
+    if (hit?.stock?.id) { this.lab.controls.enabled = false; this.lab.tween = null; this.pending = e; this.take(hit.stock.id, hit.point); return; }
     if (hit?.terminal || hit?.item) {
       this.lab.controls.enabled = false;
       this.lab.tween = null;
@@ -97,14 +105,17 @@ export class Interact {
     if (hit?.item) {
       const p = this.benchPoint(e) || hit.item.obj.position.clone();
       const wp = new THREE.Vector3(); hit.item.obj.getWorldPosition(wp);
-      this.drag = { item: hit.item, started: false, offset: new THREE.Vector3(wp.x - p.x, 0, wp.z - p.z), from: wp.clone(), pointerId: e.pointerId };
+      this.drag = { item: hit.item, started: false, grab: hit.item.obj.worldToLocal(hit.point.clone()), offset: new THREE.Vector3(wp.x - p.x, 0, wp.z - p.z), from: wp.clone(), pointerId: e.pointerId };
     }
   }
 
   /** Handle the latest pointer position. Runs once per drawn frame, however fast the mouse reports. */
   flush() {
     const d = this.drag;
-    const e = this.pending || (d?.started && d.lift < 1 ? d.last : null);
+    // re-aim when the pointer moves, while lifting, or when you walk with something in your hand
+    const walked = this.lab.controls.moved && (d?.started || this.wiring);
+    const e = this.pending || (d?.held ? this.lastEvent : d?.started && (d.lift < 1 || walked) ? d.last : walked ? this.lastEvent : null);
+    if (this.pending) { this.lastEvent = this.pending; this.lastMove = performance.now(); }
     this.pending = null;
     if (e) this.move(e);
   }
@@ -113,6 +124,7 @@ export class Interact {
     if (!this.enabled) return;
     if (this.drag || this.wiring) { this.lab.invalidate(); this.lab.movingUntil = performance.now() + 250; }
     const d = this.drag;
+    if (d?.held) { this.carry(e); return; }
     if (d) {
       if (!d.started) {
         if (Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) < 5) return;
@@ -134,15 +146,7 @@ export class Interact {
       const box = w.ownBox(d.item);
       d.item.obj.position.y += w.Y + 0.03 * d.lift - box.min.y;
       // snap if the item is below a socket, or the pointer is over it on screen
-      const r = this.lab.renderer.domElement.getBoundingClientRect();
-      const px = e.clientX - r.left, py = e.clientY - r.top;
-      const cands = w.snapCandidates(d.item, d.item.obj.position, Infinity).map((c) => {
-        const sp = this.lab.toScreen(c.wp);
-        return { ...c, sd: Math.hypot(sp.x - px, sp.y - py) };
-      }).filter((c) => c.d < 0.09 || c.sd < 60).sort((a, b) => Math.min(a.sd / 60, a.d / 0.09) - Math.min(b.sd / 60, b.d / 0.09));
-      d.snap = cands[0] || null;
-      this.marker.visible = !!d.snap;
-      if (d.snap) this.marker.position.copy(d.snap.wp);
+      this.findSnap(d, e);
       return;
     }
     if (e.target !== this.lab.renderer.domElement) return;
@@ -162,8 +166,100 @@ export class Interact {
     }
   }
 
+  /** Mark the socket this would fit into if it were let go here. */
+  findSnap(d, e) {
+    const r = this.lab.renderer.domElement.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const cands = this.world.snapCandidates(d.item, d.item.obj.position, Infinity).map((c) => {
+      const sp = this.lab.toScreen(c.wp);
+      return { ...c, sd: Math.hypot(sp.x - px, sp.y - py) };
+    }).filter((c) => c.d < 0.09 || c.sd < 60).sort((a, b) => Math.min(a.sd / 60, a.d / 0.09) - Math.min(b.sd / 60, b.d / 0.09));
+    d.snap = cands[0] || null;
+    this.marker.visible = !!d.snap;
+    if (d.snap) this.marker.position.copy(d.snap.wp);
+  }
+
+  // ------------------------------------------------------------ carrying
+  /** Take something from a cupboard. It stays in the student's hand until they click the bench. */
+  take(id, from) {
+    this.putBack();
+    const item = this.world.spawn(id, { x: 0, z: 0 });
+    const box = this.world.ownBox(item), size = box.getSize(new THREE.Vector3()), o = item.obj.position;
+    this.select(null); this.hover(null);
+    // hold it by the top, on the right-hand side if it is wide
+    const grab = new THREE.Vector3(Math.min(size.x * 0.25, 0.06), box.max.y, (box.min.z + box.max.z) / 2 - o.z);
+    item.obj.worldToLocal(grab.add(new THREE.Vector3((box.min.x + box.max.x) / 2, 0, o.z)));
+    this.drag = { item, held: true, fresh: true, started: true, lift: 1, grab, size, low: o.y - box.min.y, mid: new THREE.Vector3((box.min.x + box.max.x) / 2 - o.x, 0, (box.min.z + box.max.z) / 2 - o.z) };
+    if (from) o.copy(from);
+    this.onHold?.(item);
+    return item;
+  }
+
+  /** Each frame while something is in hand: over the bench it hovers where it would go, otherwise it is carried. */
+  carry(e) {
+    const d = this.drag, w = this.world, cam = this.lab.camera, o = d.item.obj;
+    if (!w.items.has(d.item.uid)) { this.letGo(); return; }
+    const p = e.target === this.lab.renderer.domElement && this.benchPoint(e), E = w.edges;
+    d.over = !!p && !this.lab.tween && p.x > E.x0 - 0.05 && p.x < E.x1 + 0.05 && p.z > E.z0 - 0.05 && p.z < E.z1 + 0.05 && p.distanceTo(cam.position) < 3.4;
+    // anything it could hang on or fit into under the pointer comes first, even up in the air
+    d.snap = null; this.marker.visible = false;
+    if (e.target === this.lab.renderer.domElement && !this.lab.tween) {
+      this.findSnap(d, e);
+      if (d.snap && (d.snap.wp.distanceTo(cam.position) > 3.4 || (!d.over && d.snap.sd > 60))) { d.snap = null; this.marker.visible = false; }
+    }
+    const want = new THREE.Vector3();
+    if (d.snap) {
+      d.item.yaw = 0; w.applyRestPose(d.item);
+      want.copy(d.snap.wp);
+    } else if (d.over) {
+      d.item.yaw = 0; w.applyRestPose(d.item);
+      want.set(p.x - d.mid.x, w.Y + d.low + 0.03, p.z - d.mid.z);
+    } else {
+      const yaw = this.lab.controls.yaw, big = Math.max(d.size.x, d.size.z);
+      d.item.yaw = yaw; w.applyRestPose(d.item);
+      want.set(0.1, -0.2 - d.size.y * 0.55, -(0.6 + big * 0.55)).applyEuler(new THREE.Euler(this.lab.controls.pitch * 0.6, yaw, 0, 'YXZ')).add(cam.position);
+      want.y = Math.max(want.y, 0.1);
+    }
+    const far = o.position.distanceTo(want);
+    if (far > 0.0005) { o.position.lerp(want, far > 0.004 ? 0.3 : 1); this.lab.invalidate(); this.lab.movingUntil = performance.now() + 250; }
+  }
+
+  letGo() { this.drag = null; this.marker.visible = false; this.onHold?.(null); this.lab.invalidate(); }
+
+  /** Return whatever is in hand to its cupboard. */
+  putBack() {
+    const d = this.drag;
+    if (!d?.held) return;
+    this.letGo();
+    this.world.remove(d.item);
+  }
+
+  /** Set down what is in hand at the pointer. */
+  putDown(e) {
+    const d = this.drag, w = this.world, o = d.item.obj;
+    this.carry(e);
+    if (!d.over && !d.snap) return false;
+    const from = o.position.clone(), p = this.benchPoint(e), snap = d.snap;
+    this.letGo();
+    if (snap && w.attach(d.item, snap.parent, snap.socket.id)) { /* it fits there */ } else if (!p) w.place(d.item, from.x, from.z); else { w.place(d.item, p.x - d.mid.x, p.z - d.mid.z); this.lab.glide(o, from); }
+    w.changed('items');
+    if (innerWidth > 620) this.select({ item: d.item }); // on a phone the settings card would cover the bench
+    return true;
+  }
+
   up(e) {
     if (!this.enabled) return;
+    if (this.drag?.held) {
+      this.lab.controls.enabled = true;
+      const a = this.downAt, d = this.drag; this.downAt = null;
+      if (!a) return;
+      const moved = Math.hypot(e.clientX - a.x, e.clientY - a.y);
+      if (d.fresh) { d.fresh = false; if (moved > 6) this.putDown(e); return; } // dragged straight to the bench
+      if (moved > 6 || e.target !== this.lab.renderer.domElement) return;
+      if (a.hit?.stock) { this.putBack(); return; }
+      if (!this.putDown(e)) this.toast('Walk to the bench, then click where you want to put it.');
+      return;
+    }
     if (this.drag) this.flush(); // don't lose the last bit of movement
     const d = this.drag;
     this.drag = null;
@@ -187,6 +283,7 @@ export class Interact {
       return;
     }
     if (moved > 6) return;
+    if (hit?.stock) { this.stock.toggle(hit.stock.unit); return; }
     if (hit?.terminal) return this.clickTerminal(hit.terminal);
     if (this.wiring) { this.cancelWiring(); return; }
     if (hit?.item) return this.select({ item: hit.item });
@@ -198,7 +295,7 @@ export class Interact {
     if (!this.enabled) return;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    if (e.key === 'Escape') { if (this.wiring) this.cancelWiring(); else this.select(null); }
+    if (e.key === 'Escape') { if (this.drag?.held) this.putBack(); else if (this.wiring) this.cancelWiring(); else this.select(null); }
     const s = this.selection;
     if (!s) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.removeSelected(); }
@@ -257,10 +354,12 @@ export class Interact {
     const item = hit?.item || null;
     this.lab._setHover(item ? item.obj : null);
     this.hoverTerm = hit?.terminal || null;
+    this.hoverAt = hit?.item || hit?.lead || hit?.stock ? (hit.point || null) : null;
     this.onHover?.(hit, e);
   }
 
-  frame() {
+  frame(dt) {
+    this.moveHand(dt);
     const t = this.hoverTerm || this.wiring;
     const ringWas = this.termRing.visible;
     if (t && this.world.get(t.uid)) {
@@ -273,6 +372,18 @@ export class Interact {
     if (ringWas !== this.termRing.visible) this.lab.invalidate();
     if (this.selection?.item && !this.world.items.has(this.selection.item.uid)) this.select(null);
     this.drawOutline();
+  }
+
+  /** Decide what the hand is doing. */
+  moveHand(dt) {
+    const { hand, world, drag } = this;
+    const idle = performance.now() - this.lastMove > 1600; // step aside so the student can see what they're reading
+    if (drag?.started) hand.set({ kind: 'grip', at: drag.item.obj.localToWorld(drag.grab.clone()) });
+    else if (this.hoverTerm && world.get(this.hoverTerm.uid) && (this.wiring || !idle)) hand.set({ kind: this.wiring ? 'pinch' : 'point', at: world.termWorld(world.get(this.hoverTerm.uid), this.hoverTerm.id) });
+    else if (this.wiring && this.band.visible) { const p = this.band.geometry.attributes.position; hand.set({ kind: 'pinch', at: new THREE.Vector3().fromBufferAttribute(p, 1) }); }
+    else if (this.hoverAt && !idle && !this.lab.tween) hand.set({ kind: drag ? 'grip' : 'open', at: this.hoverAt });
+    else hand.set({ kind: 'rest' });
+    hand.update(Math.max(dt || 0.016, 0.004));
   }
 
   drawOutline() {

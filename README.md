@@ -7,7 +7,11 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
   - **Demo** – the lab sets up and runs each step while the student watches.
   - **Guided** – one step at a time, checked as they go, with hints and a "Show me" button.
   - **Independent** – just the aim, the kit and a results table; "Check my set-up" gives feedback.
-- **Sandbox** — an empty bench and a full stock room. Circuits, waves, optics, mechanics, heating, gases, fields and
+- **First person** — students walk round the lab (WASD, arrow keys or a touch stick), open labelled cupboards, pick up
+  apparatus and carry it to the bench in their hand.
+- **Real measuring** — instruments are worked and read by the student. The micrometer has a ratchet, a thimble and its own
+  zero error; other scales have parallax. The app says whether a reading is right and what went wrong, not the answer.
+- **Sandbox** — an empty bench and cupboards full of apparatus. Circuits, waves, optics, mechanics, heating, gases, fields and
   radiation all behave as they should.
 - Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
 - Work is saved in the browser. Works with a mouse or touch on Chromebooks, laptops, tablets and phones.
@@ -39,7 +43,11 @@ site/
   js/
     main.js               router
     pages.js              home, library and start page
-    labscreen.js          the lab screen: tray, stock room, tools, wiring bar
+    labscreen.js          the lab screen: kit list, finding apparatus, tools, wiring bar
+    walk.js               first-person walking, looking and leaning over the bench
+    hand.js               the gloved hand and its poses
+    cupboards.js          the apparatus cupboards and what is on the shelves
+    instruments.js        close-up instruments the student operates and reads
     practical.js          the guide and results table, demos and live checks
     ui.js                 shared helpers
     lab.js, room.js       renderer, camera and the room

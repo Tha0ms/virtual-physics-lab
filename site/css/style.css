@@ -210,12 +210,13 @@ input[type=search], input[type=number] { min-height: 42px; border: 1px solid var
 .stock-btn { border: 0; border-radius: var(--r); background: var(--navy); color: #fff; font-weight: 600; padding: 8px 16px; min-height: 44px; align-self: flex-end; box-shadow: var(--lift); }
 .stock-btn:hover { background: #21446d; }
 .stock-btn.solo { min-height: 50px; padding-inline: 26px; font-size: 1.05rem; }
-.empty-bench { position: absolute; left: calc((100% - var(--ir)) / 2); top: calc((100% - var(--ib)) * .42); transform: translate(-50%, -50%); z-index: 3; text-align: center; color: #fff; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.45); width: min(340px, 80%); }
+.empty-bench { position: absolute; left: calc((100% - var(--ir)) / 2); top: calc((100% - var(--ib)) * .62); transform: translate(-50%, -50%); z-index: 3; text-align: center; color: #fff; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.45); width: min(340px, 80%); }
 .empty-bench b { display: block; font-size: 1.3rem; }
 
 .stock { position: absolute; left: 0; top: 0; bottom: 0; width: min(360px, 100%); z-index: 8; background: var(--paper); box-shadow: var(--lift); display: flex; flex-direction: column; }
 .stock-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--line); }
 .stock-head input { grid-column: 1 / -1; margin-right: 6px; }
+.stock-all { margin: 8px 8px 0; }
 .stock-list { overflow-y: auto; overscroll-behavior: contain; padding: 4px 18px 24px; }
 .stock-list h3 { margin: 20px 0 8px; }
 .stock-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -266,6 +267,31 @@ table.mini { width: 100%; border-collapse: collapse; font-size: .9rem; font-vari
 table.mini td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
 table.mini td:not(:first-child) { text-align: right; }
 .readout .frames { max-height: 180px; overflow-y: auto; margin-top: 6px; }
+
+/* measuring instruments, close up */
+.instrument { position: absolute; z-index: 8; top: 12px; left: calc((100% - var(--ir)) / 2); translate: -50% 0; width: min(520px, calc(100% - var(--ir) - 24px)); max-height: calc(100% - 24px); overflow-y: auto; background: var(--paper); border-radius: 12px; box-shadow: var(--lift); padding: 16px 20px 14px; animation: appear .16s ease-out; }
+.instrument h2 { font-size: 1.15rem; margin-right: 40px; } .instrument h2:focus { outline: none; }
+.instrument .close { position: absolute; top: 8px; right: 8px; }
+.ins-pick { margin: 10px 0; } .ins-pick label { display: flex; align-items: center; gap: 10px; font-weight: 600; } .ins-pick select { flex: 1; }
+.ins-pick .seg { display: inline-flex; } .ins-pick .seg button { border: 0; background: none; min-height: 38px; padding: 0 14px; font-weight: 600; color: var(--ink-2); }
+.ins-pick .seg button + button { border-left: 1px solid var(--line); } .ins-pick .seg [aria-pressed="true"] { background: var(--navy); color: #fff; }
+.ins-view { display: block; width: 100%; border-radius: 8px; border: 1px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none; font-family: inherit; }
+.ins-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; } .ins-controls:empty { display: none; }
+.ins-controls .btn { touch-action: none; }
+.ins-eye { display: flex; align-items: center; gap: 12px; flex: 1; font-weight: 600; white-space: nowrap; } .ins-eye input { flex: 1; min-width: 0; accent-color: var(--blue); height: 28px; }
+.ins-read { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0 0; }
+.ins-read label { font-weight: 600; } .ins-read input { width: 92px; min-height: 42px; margin: 0 4px 0 8px; border: 1px solid #b9c5d2; border-radius: 8px; padding: 6px 10px; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.ins-say { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--wash); color: var(--ink-2); } .ins-say:empty { display: none; }
+.ins-say.good { background: var(--good-soft); font-weight: 400; } .ins-say.bad { background: var(--warn-soft); color: var(--ink); } .ins-say .btn { display: block; margin-top: 8px; }
+.ins-log { margin: 10px 0 0; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: .95rem; } .ins-log:empty { display: none; }
+.ins-help { margin-top: 12px; } .ins-help ol { margin: 8px 0 0; padding-left: 1.3em; color: var(--ink-2); font-size: .95rem; } .ins-help li + li { margin-top: 4px; }
+.insp-use { width: 100%; margin-top: 12px; }
+
+/* walking */
+.walk-hint { position: absolute; z-index: 3; left: calc((100% - var(--ir)) / 2); bottom: calc(132px + var(--ib)); transform: translateX(-50%); margin: 0; padding: 8px 16px; border-radius: 99px; background: rgba(21,33,47,.82); color: #fff; pointer-events: none; white-space: nowrap; animation: fade .3s ease-out .6s backwards; }
+.walk-hint kbd { background: rgba(255,255,255,.16); border-color: transparent; margin-right: 4px; }
+.stick { position: absolute; z-index: 4; left: 14px; bottom: calc(134px + var(--ib)); width: 84px; height: 84px; border-radius: 50%; background: rgba(255,255,255,.35); border: 2px solid rgba(255,255,255,.7); touch-action: none; display: grid; place-items: center; transition: bottom var(--slide); }
+.stick i { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.95); box-shadow: 0 1px 4px rgba(21,33,47,.35); pointer-events: none; }
 
 /* guide */
 .panel { position: absolute; top: 0; right: 0; bottom: 0; width: var(--panel); z-index: 6; display: flex; flex-direction: column; background: var(--paper); border-left: 1px solid var(--line); transform: translateX(100%); visibility: hidden; transition: transform var(--slide), visibility 0s .26s; }
@@ -377,6 +403,8 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
   .seg { width: 100%; } .seg label { flex: 1; } .seg span { justify-content: center; padding: 0 6px; }
   .matrix th { padding-right: 4px; } .matrix a { padding: 10px 6px; }
   .kit { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .walk-hint { bottom: auto; top: 56px; white-space: normal; width: max-content; max-width: calc(100% - 40px); text-align: center; border-radius: 12px; }
+  .instrument { top: 0; left: 0; translate: none; width: 100%; height: 100%; max-height: 100%; z-index: 9; border-radius: 0; box-shadow: none; padding: 12px 16px; }
   .tools { top: 8px; right: 8px; } .tool { padding: 4px 10px; }
   .tray { left: 8px; right: 8px; bottom: calc(8px + var(--ib)); }
   .wire-bar { flex-wrap: wrap; gap: 8px; width: calc(100% - 16px); } .wire-bar .cancel { margin-left: auto; }

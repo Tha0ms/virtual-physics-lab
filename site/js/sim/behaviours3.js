@@ -120,7 +120,7 @@ BEHAVIOURS.viscosityTube = {
   },
   busy: (it) => it.state.dropping,
   controls: (it) => [
-    { type: 'select', key: 'd', label: 'Ball bearing diameter', num: true, options: [2, 3, 4, 5].map((d) => [d, `${d} mm`]) },
+    { type: 'select', key: 'd', label: 'Ball bearing', num: true, options: [2, 3, 4, 5].map((d, i) => [d, `Ball ${'ABCD'[i]}${i === 0 ? ' (smallest)' : i === 3 ? ' (largest)' : ''}`]) },
     { type: 'range', key: 'bandA', label: 'Upper rubber band', min: 0.2, max: 0.55, step: 0.005, fmt: () => 'read the scale' },
     { type: 'range', key: 'bandB', label: 'Lower rubber band', min: 0.05, max: 0.4, step: 0.005, fmt: () => 'read the scale' },
     { type: 'buttons', items: [{ label: 'Drop a ball bearing in', primary: true, disabled: it.state.dropping, run: () => Object.assign(it.state, { y: it.obj.userData.top, v: 0, dropping: true }) }] },
