@@ -758,6 +758,12 @@ function countRate(gm, w) {
     }
     rate += (0.25 * f * att) / (d + 0.009) ** 2;
   }
+  // protactinium in the top layer of its bottle decays away
+  for (const pa of w.all('protactinium')) {
+    const to = pa.obj.localToWorld(V(0, 0.0605, 0)).sub(win);
+    const d = Math.max(0.005, to.length() - 0.026);
+    rate += (pa.state.A * 0.0012 * Math.max(0.15, to.normalize().dot(facing))) / (d + 0.02) ** 2;
+  }
   return rate;
 }
 

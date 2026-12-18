@@ -322,7 +322,7 @@ export const rp9 = {
     {
       phase: 'do',
       title: 'Discharge and record V every 10 s',
-      text: '<p>Switch to <b>B</b> and start the stopwatch at the same moment. Record the voltmeter reading every 10 s for at least 2 minutes. (You can use ×10 time to speed this up — the stopwatch speeds up too.)</p>',
+      text: '<p>Switch to <b>B</b> and start the stopwatch at the same moment. Record the voltmeter reading every 10 s for at least 2 minutes. (You can use 10× time to speed this up — the stopwatch speeds up too.)</p>',
       results: true,
       demo: async (c) => {
         const sw = c.role('watch', 'stopwatch', { x: 0.55, z: 0.45 });
@@ -549,7 +549,7 @@ export const rp12 = {
         c.role('pot', 'leadPot', { x: -1.4, z: 0.4 });
         const ct = c.item('ct'); ct.state.counts = 0; ct.state.t = 0; ct.state.running = true;
         const old = c.w.timeScale; c.w.timeScale = 60; await until(() => ct.state.t >= 120, 15000); ct.state.running = false; c.w.timeScale = old;
-        c.record({ d: 0, n: ct.state.counts, t: 120 });
+        c.record({ d: 0, n: ct.state.counts, t: round(ct.state.t, 0.1) });
       },
     },
     {
@@ -567,7 +567,7 @@ export const rp12 = {
     {
       phase: 'do',
       title: 'Measure the count rate at different distances',
-      text: '<p>Measure d from the front of the source to the front of the GM tube with a rule. Count for a fixed time at each distance, from about 5 cm to 30 cm. Use ×60 time so you don\'t have to wait.</p>',
+      text: '<p>Measure d from the front of the source to the front of the GM tube with a rule. Count for at least 60 s at each distance, from about 5 cm to 30 cm, and for several minutes beyond 12 cm, where the rate is low. Use 60× time so you don\'t have to wait.</p>',
       results: true,
       demo: async (c) => {
         const ct = c.item('ct'), src = c.item('src');
@@ -575,9 +575,9 @@ export const rp12 = {
         for (const d of [0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.3]) {
           src.yaw = PI; c.w.place(src, 0.227 - d, 0);
           ct.state.counts = 0; ct.state.t = 0; ct.state.running = true;
-          await until(() => ct.state.t >= 60, 15000);
+          await until(() => ct.state.t >= (d > 0.12 ? 300 : 60), 20000); // count for longer when the rate is low
           ct.state.running = false;
-          c.record({ d, n: ct.state.counts, t: 60 });
+          c.record({ d, n: ct.state.counts, t: round(ct.state.t, 0.1) });
         }
         c.w.timeScale = old;
       },

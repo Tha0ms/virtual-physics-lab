@@ -209,3 +209,17 @@ export function unknownMass() {
   lbl.position.set(0, -0.04, 0.0221);
   return group(body, hook, lbl);
 }
+
+// ---------------------------------------------------- protactinium generator
+/** Sealed bottle: the top (organic) layer holds the protactinium after shaking. userData.setGlow(0..1). */
+export function protactinium() {
+  const tray = box(0.11, 0.008, 0.09, plastic(0xd9dee4), 0.003); tray.position.y = 0.004;
+  const bottle = cyl(0.026, 0.026, 0.085, glass(0xeaf6ff, { opacity: 0.35 }), 28); bottle.position.y = 0.0505;
+  const lower = cyl(0.0242, 0.0242, 0.034, std(0xe7d27a, { transparent: true, opacity: 0.65, depthWrite: false }), 28); lower.position.y = 0.0255;
+  const upperM = std(0xf3ead0, { transparent: true, opacity: 0.6, depthWrite: false });
+  const upper = cyl(0.0242, 0.0242, 0.034, upperM, 28); upper.position.y = 0.0605;
+  const cap = cyl(0.014, 0.014, 0.016, plastic(0x1d2025), 20); cap.position.y = 0.101;
+  const sym = panel(0.026, 0.02, labelTexture('☢', { w: 160, h: 120, bg: '#f2c230', fg: '#111', font: 'bold 92px system-ui' }));
+  sym.position.set(0, 0.028, 0.0263);
+  return group(tray, lower, upper, bottle, cap, sym);
+}

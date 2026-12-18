@@ -342,3 +342,42 @@ BEHAVIOURS.planeMirror = { ...BEHAVIOURS.glassBlock };
 
 // ------------------------------------------------------------ unknown mass
 BEHAVIOURS.unknownMass = { plug: { types: ['hook'], offset: [0, 0, 0] }, mass: 340 };
+
+// --------------------------------------------------------------- ohmmeter
+/** Measures resistance with its own 1 V source behind 1 kΩ. */
+BEHAVIOURS.ohmmeter = {
+  terminals: BEHAVIOURS.ammeter.terminals,
+  circuit: () => [{ type: 'V', p: '+', n: '-', V: 1, r: 1000 }],
+  frame(it) {
+    const { I = 0, V: pd = 0 } = it.elec?.main || {};
+    const R = Math.abs(I) < 1e-8 ? Infinity : pd / I;
+    const t = !(R < 2e6) ? 'OL' : R >= 1000 ? `${(+(R / 1000).toPrecision(3))} kΩ` : `${+Math.max(0, R).toPrecision(3)} Ω`;
+    if (it.rt.lastText !== t) { it.rt.lastText = t; it.rt.R = R; it.obj.userData.setText(t); markDirty(); }
+  },
+  readout: () => 'Only use it on a component that is disconnected from any supply.',
+};
+
+// ----------------------------------------------------------- LDR and lamps
+/** Illuminance at an LDR in lux: the room light plus any lit filament lamps nearby. */
+export function luxAt(it, w) {
+  let lux = 10 ** ((3 * it.state.light) / 100);
+  const here = it.obj.localToWorld(V(0, 0.05, 0));
+  for (const l of w.all('filamentLamp')) {
+    const P = Math.abs((l.elec?.main?.I || 0) * (l.elec?.main?.V || 0));
+    if (P < 0.3) continue;
+    const d = l.obj.localToWorld(V(0, 0.058, 0)).distanceTo(here);
+    lux += (30 * (P / 3) ** 2) / (4 * PI * Math.max(0.02, d) ** 2);
+  }
+  return lux;
+}
+BEHAVIOURS.ldr.circuit = (it, w) => [{ type: 'R', a: 'a', b: 'b', R: 400 + 2e5 * luxAt(it, w) ** -0.8 }];
+BEHAVIOURS.ldr.controls = () => [{ type: 'range', key: 'light', label: 'Room light', min: 0, max: 100, step: 1, fmt: (v) => (v < 5 ? 'blinds closed' : v > 95 ? 'very bright' : `${v}%`) }];
+
+// ------------------------------------------------------------ protactinium
+export const PA_HALF_LIFE = 70;
+BEHAVIOURS.protactinium = {
+  init: () => ({ A: 0 }),
+  update(it, w, dt) { it.state.A *= 2 ** (-dt / PA_HALF_LIFE); },
+  controls: (it) => [{ type: 'buttons', items: [{ label: 'Shake the bottle', primary: true, run: () => { it.state.A = 100; } }] }],
+  readout: (it) => (it.state.A > 1 ? 'The top layer contains protactinium-234, which is decaying.' : 'Shake it to move fresh protactinium into the top layer.'),
+};

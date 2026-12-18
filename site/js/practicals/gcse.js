@@ -149,7 +149,7 @@ export const gSHC = {
     {
       phase: 'do',
       title: 'Switch on and record the temperature every minute',
-      text: '<p>Record the starting temperature. Set the supply to <b>12 V</b>, switch on and start the stopwatch. Record the temperature, V and I every 60 s for 10 minutes. (Use ×10 or ×60 time to save waiting.)</p>',
+      text: '<p>Record the starting temperature. Set the supply to <b>12 V</b>, switch on and start the stopwatch. Record the temperature, V and I every 60 s for 10 minutes. (Use ×10 or 60× time to save waiting.)</p>',
       results: true,
       demo: async (c) => {
         c.set('psu', 'V', 12); c.set('psu', 'on', true);
@@ -561,7 +561,7 @@ export const gInsulation = {
     {
       phase: 'do',
       title: 'Record the temperature after 10 minutes',
-      text: '<p>After 10 minutes, read the thermometer again. (Use ×60 time so you only wait 10 seconds.) Then repeat with each of the other materials, starting from the same temperature.</p>',
+      text: '<p>After 10 minutes, read the thermometer again. (Use 60× time so you only wait 10 seconds.) Then repeat with each of the other materials, starting from the same temperature.</p>',
       results: true,
       demo: async (c) => {
         const b = c.item('beaker'), th = c.item('therm');

@@ -369,6 +369,9 @@ export class World {
     const q1 = a1.clone().lerp(mid, 0.5); q1.y = Math.max(this.Y + 0.004, (a1.y + mid.y) / 2 - dist * 0.04);
     const q2 = b1.clone().lerp(mid, 0.5); q2.y = Math.max(this.Y + 0.004, (b1.y + mid.y) / 2 - dist * 0.04);
     const curve = new THREE.CatmullRomCurve3([pa, a1, q1, mid, q2, b1, pb], false, 'centripetal');
+    // the smooth curve can dip below its control points, so let the lead rest on the bench instead of passing through it
+    const getPoint = curve.getPoint, rest = this.Y + 0.0026;
+    curve.getPoint = function (t, target) { const p = getPoint.call(this, t, target); if (p.y < rest) p.y = rest; return p; };
     const col = LEAD_COLOURS[lead.color] ?? 0xd23b3b;
     if (!lead.mesh) {
       lead.mesh = new THREE.Group();

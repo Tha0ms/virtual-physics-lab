@@ -2,55 +2,59 @@
 
 A free, browser-based 3D physics lab for GCSE and A-level students who don't have access to a real lab.
 
-- **Sandbox** — an empty bench and a full stock room. Students drag apparatus into place, hang things from
-  clamps, connect leads terminal-to-terminal and build any experiment. Everything works: a real circuit
-  solver (including capacitors, diodes and lamps), standing waves, laser interference and diffraction,
-  refraction, springs and pendulums, free fall with an electromagnet and trapdoor, heating, gas laws,
-  magnetic forces, induction and gamma counting.
-- **Practicals** — all 12 AQA A-level required practicals and all 10 AQA GCSE physics required practicals. Students set up the apparatus
-  and take the readings themselves, with three levels of help:
+- **Practicals** — 54 of them, covering the AQA, Edexcel and OCR specifications at GCSE and A-level, plus extra
+  practice. Students set up the apparatus and take the readings themselves, with three levels of help:
   - **Demo** – the lab sets up and runs each step while the student watches.
-  - **Guided** – the student does each step; it ticks off automatically when their set-up is right, with
-    hints and a "Show me" button.
+  - **Guided** – one step at a time, checked as they go, with hints and a "Show me" button.
   - **Independent** – just the aim, the kit and a results table; "Check my set-up" gives feedback.
+- **Sandbox** — an empty bench and a full stock room. Circuits, waves, optics, mechanics, heating, gases, fields and
+  radiation all behave as they should.
 - Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
-- Benches and results are saved in the browser. Works on Chromebooks, laptops, tablets and phones (mouse or touch).
-- Graphics automatically simplify on slower devices. Add `?quality=low`, `?quality=medium` or `?quality=high`
-  to the address to force a setting, and `?fps` to show a frame-rate meter (handy when trying a new device).
-- No build step and no server: plain HTML/CSS/JS modules with [Three.js](https://threejs.org) bundled in `site/vendor/`.
+- Work is saved in the browser. Works with a mouse or touch on Chromebooks, laptops, tablets and phones.
+- The 3D engine only loads when someone opens the lab, only draws when something changes, and simplifies itself on slow
+  devices. Add `?quality=low`, `medium` or `high` before the `#` in the address to force a setting, or `?fps` for a meter.
+- No build step and no server: plain HTML, CSS and JavaScript modules. [Three.js](https://threejs.org) (MIT) and the
+  Atkinson Hyperlegible Next font (OFL) are bundled in `site/vendor/`.
+
+The board codes were compiled from published summaries of the specifications. Check them against the official documents.
 
 Live site: https://tha0ms.github.io/virtual-physics-lab/
+
+## Screens and links
+
+| Address | Screen |
+|---|---|
+| `#/` | Home |
+| `#/practicals?board=OCR&level=GCSE&topic=Waves` | Library, with any filters |
+| `#/practical/<id>` | Start page: aim, kit, variables, safety, choice of help |
+| `#/practical/<id>/guided` (or `demo`, `independent`) | The lab, running that practical |
+| `#/sandbox` | Free build |
 
 ## Project layout
 
 ```
 site/
   index.html, css/style.css
+  img/                    pictures rendered from the lab: p = practicals, a = apparatus
   js/
-    main.js               app shell, inventory, routing (#/sandbox, #/practicals, #/practical/<id>/<mode>)
-    lab.js                renderer, camera, lighting, highlighting, camera moves
-    room.js               the room and benches
-    practical.js          the practical engine (Demo / Guided / Independent, results table, graph)
-    graph.js              scatter graph + best-fit line
-    apparatus/
-      kit.js              shape helpers (boxes, LCDs, scales, leads, terminals…)
-      models.js           3D models (measuring, mechanics, electricity…)
-      models2.js          3D models (components, waves & optics, fields, gases, nuclear)
-      models3.js          3D models (trolley, runway, light gates, data logger, density, refraction, infrared)
-      catalogue.js        name, category, description, how-to-use and resolution for each item
+    main.js               router
+    pages.js              home, library and start page
+    labscreen.js          the lab screen: tray, stock room, tools, wiring bar
+    practical.js          the guide and results table, demos and live checks
+    ui.js                 shared helpers
+    lab.js, room.js       renderer, camera and the room
+    graph.js              scatter graph with best-fit line
+    apparatus/            3D models (models*.js) and the catalogue of names and descriptions
     sim/
-      world.js            items on the bench, attachments (sockets/plugs), leads, nets, save/load
-      behaviours.js       how each item behaves: terminals, sockets, controls, circuit elements, physics
-      behaviours2.js      more behaviours: dynamics and light gates, density, insulation, refraction, infrared
-      circuit.js          nodal-analysis circuit solver (R, sources, diodes, lamps, capacitors)
-      interact.js         drag & drop, snapping, wiring, selection
-      inspector.js        the floating controls card for the selected item
+      world.js            items on the bench, attachments, leads, save/load
+      behaviours*.js      how each item behaves: terminals, sockets, controls, circuit elements, physics
+      circuit.js          nodal-analysis circuit solver
+      interact.js         dragging, snapping, wiring, selection
+      inspector.js        the settings card for the selected item
     practicals/
+      specs.js            exam-board codes and topics
       index.js            the list of practicals
-      helpers.js          shared helpers for writing practicals
-      alevel1.js          AQA A-level RP1–6
-      alevel2.js          AQA A-level RP7–12
-      gcse.js             AQA GCSE physics required practicals
+      alevel1.js, alevel2.js, gcse.js, boards.js, more.js
 ```
 
 ## Run it locally
@@ -64,7 +68,8 @@ Then open http://localhost:8000.
 ## Add apparatus
 
 1. Write a model function in `site/js/apparatus/models2.js` (origin at the centre of its base, metres).
-2. Add an entry in `site/js/apparatus/catalogue.js` (id, name, category, levels, summary, howTo, build).
+2. Add an entry in `site/js/apparatus/catalogue.js` (id, name, category, levels, summary, howTo, build), and a 240 × 180
+   picture at `site/img/a/<id>.webp`.
 3. Give it behaviour in `site/js/sim/behaviours.js`:
    - `terminals: [{ id, pos: [x, y, z], dir?, kind? }]` – where leads plug in (`kind: 'mech'` for strings, `'signal'` for GM tubes)
    - `sockets: (item) => [{ id, type, pos }]` and `plug: { types, offset }` – what it can hold, and what it can be fitted onto
@@ -74,7 +79,8 @@ Then open http://localhost:8000.
 
 ## Add a practical
 
-Copy one from `site/js/practicals/alevel1.js` and add it to `PRACTICALS` in `index.js`. A practical has:
+Copy one from `site/js/practicals/more.js`, add it to `PRACTICALS` in `index.js`, and give it a topic and any board codes
+in `specs.js`. Save a 640 × 400 picture as `site/img/p/<id>.webp`. A practical has:
 
 - `kit` – apparatus the student will need (shown at the top of their list)
 - `steps` – each with `title`, `text`, optional `hint`, `check(c)` (return `true`, or a short message saying

@@ -84,6 +84,13 @@ export class Lab {
     r.setAnimationLoop(() => this._frame());
   }
 
+  /** Run the lab, or stop it completely while another screen is showing. */
+  setActive(on) {
+    this.clock.getDelta(); // don't count time spent away
+    this.renderer.setAnimationLoop(on ? () => this._frame() : null);
+    if (on) { this.resize(); this.invalidate(4); }
+  }
+
   resize() {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
@@ -222,8 +229,11 @@ export class Lab {
       const el = elevation ?? 0.45;
       toPos = toTarget.clone().addScaledVector(dir, dist * Math.cos(el)).add(new THREE.Vector3(0, dist * Math.sin(el), 0));
     } else {
+      this.resize(); // the panel may have just opened or closed
       toPos = new THREE.Vector3(...view.position);
       toTarget = new THREE.Vector3(...view.target);
+      // hand-picked views assume a wide window, so stand further back on a narrow one
+      if (!view.fitted) toPos.sub(toTarget).multiplyScalar(THREE.MathUtils.clamp(1.15 / this.camera.aspect, 1, 1.8)).add(toTarget);
     }
     this.invalidate();
     this.tween = {
@@ -243,6 +253,58 @@ export class Lab {
     const dir = new THREE.Vector3(0, 0.75, 1).normalize();
     const target = new THREE.Vector3(0, BENCH_Y + 0.05, -0.1);
     return { position: target.clone().addScaledVector(dir, d).toArray(), target: target.toArray() };
+  }
+
+  /** The eight corners of each object's own box, in world space. */
+  static corners(objs) {
+    const b = new THREE.Box3();
+    return objs.flatMap((o) => {
+      const box = new THREE.Box3();
+      o.updateWorldMatrix(true, true);
+      for (const m of Lab.ownMeshes(o)) {
+        if (m.userData.picker || m.userData.hull || !m.visible) continue;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        box.union(b.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld));
+      }
+      if (box.isEmpty()) return [];
+      const { min: n, max: x } = box;
+      return [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? x.x : n.x, i & 2 ? x.y : n.y, i & 4 ? x.z : n.z));
+    });
+  }
+
+  /** Are all these objects comfortably on screen (allowing for the tray along the bottom)? */
+  inView(objs) {
+    this.resize();
+    this.camera.updateMatrixWorld();
+    return Lab.corners(objs).every((c) => { const p = c.clone().project(this.camera); return Math.abs(p.x) < 0.98 && p.y < 0.95 && p.y > -0.64; });
+  }
+
+  /** A camera view that fits all of objs on screen, looking from direction dir. */
+  viewOf(objs, { dir = [0.12, 0.62, 1], bottom = 0.62, side = 0.9, top = 0.84, min = 0 } = {}) {
+    const pts = Lab.corners(objs);
+    if (!pts.length) return this.homeView();
+    this.resize();
+    const target = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
+    const d = new THREE.Vector3(...dir).normalize();
+    const cam = this.camera.clone();
+    const aim = () => { cam.position.copy(target).addScaledVector(d, dist); cam.lookAt(target); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return pts.map((c) => c.clone().project(cam)); };
+    let dist = 0.08;
+    for (let pass = 0; pass < 3; pass++) {
+      dist = 0.08;
+      let seen = [];
+      for (let i = 0; i < 110; i++, dist *= 1.05) {
+        seen = aim();
+        const w = Math.max(...seen.map((p) => p.x)) - Math.min(...seen.map((p) => p.x)), h = Math.max(...seen.map((p) => p.y)) - Math.min(...seen.map((p) => p.y));
+        if (seen.every((p) => p.z < 1) && w < 2 * side && h < top + bottom) break;
+      }
+      // slide the target so the group is centred in the space that isn't covered by the tray
+      const mx = (Math.max(...seen.map((p) => p.x)) + Math.min(...seen.map((p) => p.x))) / 2;
+      const my = (Math.max(...seen.map((p) => p.y)) + Math.min(...seen.map((p) => p.y))) / 2 - (top - bottom) / 2;
+      const half = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * dist;
+      target.addScaledVector(new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), mx * half * cam.aspect)
+        .addScaledVector(new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), my * half);
+    }
+    return { position: target.clone().addScaledVector(d, Math.max(min, dist)).toArray(), target: target.toArray(), fitted: true };
   }
 
   /** Screen position (px, relative to the canvas) of a world point. */

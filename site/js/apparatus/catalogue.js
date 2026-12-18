@@ -558,6 +558,21 @@ export const APPARATUS = [
     summary: 'A mass with a hook and no label — find its mass from how it oscillates on a spring.',
     howTo: ['Hang it on a spring and time its oscillations.'],
   },
+  {
+    id: 'ohmmeter', name: 'Ohmmeter', category: 'Electricity', levels: G,
+    build: M.ohmmeter,
+    summary: 'Measures the resistance of a component directly, using its own small battery.',
+    resolution: '3 significant figures',
+    howTo: ['Disconnect the component from any other circuit first.', 'Connect one lead to each end of the component.'],
+    tips: ['Never connect an ohmmeter to a component that is part of a live circuit.'],
+  },
+  {
+    id: 'protactinium', name: 'Protactinium generator', category: 'Fields & nuclear', levels: ['A-level'],
+    build: M4.protactinium,
+    summary: 'A sealed bottle. Shaking it moves protactinium-234 into the top layer, where it decays with a half-life of just over a minute.',
+    howTo: ['Put it right in front of the GM tube window.', 'Shake it, let the layers separate, then start counting.'],
+    tips: ['Never open the bottle. Stand it in a tray in case of leaks.'],
+  },
 ];
 
 export const byId = Object.fromEntries(APPARATUS.map((a) => [a.id, a]));

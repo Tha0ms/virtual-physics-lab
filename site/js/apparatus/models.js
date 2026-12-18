@@ -436,6 +436,7 @@ function meter(unit, name) {
 }
 export const ammeter = () => meter('A', 'DC AMMETER');
 export const voltmeter = () => meter('V', 'DC VOLTMETER');
+export const ohmmeter = () => meter('Ω', 'OHMMETER');
 
 function componentBase(len = 0.11) {
   const base = box(len, 0.016, 0.045, plastic(0x24272c), 0.003);

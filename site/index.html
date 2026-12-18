@@ -3,80 +3,92 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Virtual Physics Lab — GCSE &amp; A-level practicals</title>
-  <meta name="description" content="A free 3D virtual physics lab. Explore real apparatus and click through GCSE and A-level required practicals step by step.">
-  <meta name="theme-color" content="#1f3a5f">
+  <title>Virtual Physics Lab</title>
+  <meta name="description" content="A free 3D physics lab in your browser. Set up GCSE and A-level practicals for AQA, Edexcel and OCR, take your own readings and analyse the results.">
+  <meta name="theme-color" content="#16304f">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f3a5f'/%3E%3Cg fill='none' stroke='%237fd1ff' stroke-width='3'%3E%3Cellipse cx='32' cy='32' rx='22' ry='9'/%3E%3Cellipse cx='32' cy='32' rx='22' ry='9' transform='rotate(60 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='22' ry='9' transform='rotate(120 32 32)'/%3E%3C/g%3E%3Ccircle cx='32' cy='32' r='4' fill='%23ffd166'/%3E%3C/svg%3E">
+  <link rel="preload" href="vendor/font/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three/three.module.js",
+        "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/addons/"
       }
     }
   </script>
 </head>
-<body>
-  <header class="topbar">
-    <button class="icon-btn only-narrow" id="btn-menu" aria-label="Show list" aria-controls="sidebar">&#9776;</button>
-    <a class="brand" href="#/sandbox">
-      <span class="logo" aria-hidden="true"></span>
-      <span class="brand-text"><strong>Virtual Physics Lab</strong><small>GCSE &amp; A-level practicals</small></span>
-    </a>
-    <nav class="modes" aria-label="Mode">
-      <a href="#/sandbox" data-mode="sandbox">Sandbox</a>
-      <a href="#/practicals" data-mode="practicals">Practicals</a>
+<body data-screen="home">
+  <a class="skip" href="#page">Skip to content</a>
+
+  <header class="bar">
+    <a class="brand" href="#/"><span class="logo" aria-hidden="true"></span><span class="brand-name">Virtual Physics Lab</span></a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="#/practicals" data-nav="practicals">Practicals</a>
+      <a href="#/sandbox" data-nav="sandbox">Sandbox</a>
+      <button type="button" data-help>How it works</button>
     </nav>
-    <div class="level-filter" id="level-filter" role="group" aria-label="Filter by level">
-      <button data-level="all" class="active">All</button>
-      <button data-level="GCSE">GCSE</button>
-      <button data-level="A-level">A-level</button>
+    <div class="lab-nav">
+      <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+      <label class="help-level" id="help-level" hidden><span>Help</span>
+        <select id="mode-select">
+          <option value="demo">Demo</option>
+          <option value="guided">Guided</option>
+          <option value="independent">Independent</option>
+        </select>
+      </label>
+      <button type="button" class="bar-btn" id="btn-guide" aria-expanded="true" aria-controls="panel">Hide guide</button>
+      <button type="button" class="bar-btn round" data-help aria-label="How to use the lab">?</button>
     </div>
-    <button class="icon-btn" id="btn-help" aria-label="How to use the lab">?</button>
   </header>
 
-  <main class="layout">
-    <aside class="sidebar" id="sidebar" aria-label="Lists"></aside>
+  <main id="page" tabindex="-1"></main>
 
-    <section class="stage" id="stage" aria-label="3D lab">
+  <div id="lab" hidden>
+    <section class="stage" id="stage" aria-label="3D lab bench">
       <div id="viewport"></div>
-      <div class="tooltip" id="tooltip" hidden></div>
-      <div class="stage-tools">
-        <div class="tool-group" title="Colour of the next lead"><span class="tool-label">Leads</span><span id="lead-colours" class="swatches"></span></div>
-        <div class="tool-group seg small" id="time-speed" role="group" aria-label="Time speed"></div>
-        <button id="btn-reset-view" title="Reset the camera">Reset view</button>
-        <button id="btn-clear" title="Clear the bench">Clear bench</button>
-      </div>
-      <div class="wire-hint" id="wire-hint" hidden></div>
-      <div class="float-card" id="float-card" hidden></div>
-      <div class="loading" id="loading"><div class="spinner"></div><p>Setting up the lab&hellip;</p></div>
-      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-    </section>
 
-    <aside class="panel" id="panel" aria-label="Details"></aside>
-  </main>
+      <div class="tools">
+        <div class="menu" id="speed-menu">
+          <button type="button" class="tool" aria-haspopup="true" aria-expanded="false" title="Speed up time"><span id="speed-label">1× time</span></button>
+          <div class="menu-list" role="menu" hidden></div>
+        </div>
+        <button type="button" class="tool" id="btn-reset-view" title="Put the camera back">Reset view</button>
+        <button type="button" class="tool" id="btn-clear" title="Take everything off the bench">Clear bench</button>
+      </div>
+
+      <div class="float-card" id="float-card" hidden></div>
+      <div class="empty-bench" id="empty-bench" hidden></div>
+      <div class="tray" id="tray"></div>
+      <div class="wire-bar" id="wire-bar" hidden></div>
+      <div class="tooltip" id="tooltip" hidden></div>
+
+      <aside class="stock" id="stock" aria-label="Stock room" hidden></aside>
+      <div class="loading" id="loading"><div class="spinner"></div><p>Setting up the lab&hellip;</p></div>
+    </section>
+    <aside class="panel" id="panel" aria-label="Guide"></aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <div class="modal" id="help" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
-      <button class="icon-btn modal-close" data-close aria-label="Close">&times;</button>
-      <h2 id="help-title">How to use the lab</h2>
-      <div class="help-grid">
-        <div><strong>Look around</strong><span>Drag the background, or one finger</span></div>
-        <div><strong>Zoom</strong><span>Scroll wheel, or pinch</span></div>
-        <div><strong>Move apparatus</strong><span>Drag it across the bench</span></div>
-        <div><strong>Use apparatus</strong><span>Click it for its controls</span></div>
-        <div><strong>Connect a lead</strong><span>Click a terminal, then another terminal</span></div>
-        <div><strong>Hang or fit things</strong><span>Drag onto a clamp, spring, block or balance</span></div>
-      </div>
-      <p><strong>Sandbox</strong> is an empty bench and a full stock room: build any experiment you like.</p>
-      <p><strong>Practicals</strong> are the GCSE and A-level required practicals. You set up the apparatus and take the readings yourself — with as much or as little help as you want.</p>
-      <p class="muted">Readings have realistic uncertainty, and you have to read the instruments yourself, just like in a real lab.</p>
-      <button class="btn primary" data-close>Start exploring</button>
+      <button type="button" class="close" data-close aria-label="Close">&times;</button>
+      <h2 id="help-title">Using the bench</h2>
+      <dl class="help-list">
+        <dt>Add apparatus</dt><dd>Click it in the tray at the bottom of the bench.</dd>
+        <dt>Move it</dt><dd>Drag it. Drop it on a clamp, spring, beaker or balance to fit it there.</dd>
+        <dt>Use it</dt><dd>Click it to open its switches, dials and settings.</dd>
+        <dt>Connect a lead</dt><dd>Click one terminal, then another.</dd>
+        <dt>Look around</dt><dd>Drag the background to turn, scroll or pinch to zoom, right-drag to slide.</dd>
+        <dt>Save time</dt><dd>Run slow experiments at 10&times; or 60&times; speed.</dd>
+      </dl>
+      <p class="muted">Shortcuts: <kbd>R</kbd> turns the selected item, <kbd>Delete</kbd> removes it, <kbd>Esc</kbd> cancels a lead. Everything is saved in this browser.</p>
+      <button type="button" class="btn primary" data-close>Got it</button>
     </div>
   </div>
 
-  <noscript><div class="noscript">This lab needs JavaScript and WebGL turned on.</div></noscript>
+  <noscript><p class="noscript">This lab needs JavaScript turned on.</p></noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

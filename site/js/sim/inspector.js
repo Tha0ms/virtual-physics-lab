@@ -53,10 +53,10 @@ export class Inspector {
     const isString = lead.kind === 'mech';
     const markup = `
       <button class="close" aria-label="Close">&times;</button>
-      <div class="eyebrow">${isString ? 'String' : 'Connecting lead'}</div>
-      <p class="insp-sub">From <b>${esc(name(ia, lead.a.id))}</b><br>to <b>${esc(name(ib, lead.b.id))}</b></p>
-      ${isString || lead.kind === 'signal' ? '' : `<div class="insp-row"><span>Colour</span><span class="swatches">${Object.entries(LEAD_COLOURS).map(([k, v]) => `<button class="swatch ${lead.color === k ? 'on' : ''}" data-col="${k}" style="background:#${v.toString(16).padStart(6, '0')}" aria-label="${k}"></button>`).join('')}</span></div>`}
-      <div class="insp-actions"><button class="btn danger" data-act="remove">Remove ${isString ? 'string' : 'lead'}</button></div>`;
+      <h3 class="insp-title">${isString ? 'String' : 'Lead'}</h3>
+      <p class="insp-sub">${esc(name(ia, lead.a.id))} to ${esc(name(ib, lead.b.id))}</p>
+      ${isString || lead.kind === 'signal' ? '' : `<div class="insp-row"><span>Colour</span><span class="swatches">${Object.entries(LEAD_COLOURS).map(([k, v]) => `<button class="swatch ${lead.color === k ? 'on' : ''}" data-col="${k}" style="--c:#${v.toString(16).padStart(6, '0')}" aria-label="${k}"></button>`).join('')}</span></div>`}
+      <div class="insp-actions"><button data-act="remove">Remove</button></div>`;
     if (markup === this.lastSig) return;
     this.lastSig = markup;
     this.el.innerHTML = markup;
@@ -72,22 +72,20 @@ export class Inspector {
     const html = controls.map((c, i) => this.controlHTML(c, i, it)).join('');
     const markup = `
       <button class="close" aria-label="Close">&times;</button>
-      <div class="eyebrow">${esc(def.category)}</div>
       <h3 class="insp-title">${esc(def.name)}</h3>
-      ${attachedTo ? `<p class="insp-sub">Attached to the ${esc(attachedTo.def.name.toLowerCase())}</p>` : ''}
       <div class="readout"></div>
       ${html}
       <div class="insp-actions">
-        <button class="btn sm" data-act="look" title="Move the camera close">🔍 Look closely</button>
-        ${it.parent || B.edge ? '' : '<button class="btn sm" data-act="rotL" title="Rotate (R)">↺</button><button class="btn sm" data-act="rotR" title="Rotate (Shift+R)">↻</button>'}
-        ${it.parent ? '<button class="btn sm" data-act="detach">Take off</button>' : ''}
-        <button class="btn sm danger" data-act="remove" title="Remove (Delete)">Remove</button>
+        <button data-act="look">Look closely</button>
+        ${it.parent || B.edge ? '' : '<button data-act="rotL" aria-label="Turn left" title="Turn (R)">↺</button><button data-act="rotR" aria-label="Turn right" title="Turn (Shift+R)">↻</button>'}
+        ${it.parent ? `<button data-act="detach" title="Attached to the ${esc(attachedTo?.def.name.toLowerCase() || '')}">Take off</button>` : ''}
+        <button data-act="remove" title="Remove (Delete)">Remove</button>
       </div>
-      <details class="insp-info" ${this.showInfo ? 'open' : ''}><summary>About the ${esc(def.name.toLowerCase())}</summary>
+      <details class="insp-info" ${this.showInfo ? 'open' : ''}><summary>How to use it</summary>
         <p>${esc(def.summary)}</p>
-        ${def.resolution ? `<p><b>Resolution:</b> ${esc(def.resolution)}</p>` : ''}
         ${def.howTo?.length ? `<ul>${def.howTo.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
-        ${def.tips?.length ? `<div class="callout tip">${esc(def.tips[0])}</div>` : ''}
+        ${def.resolution ? `<p>Resolution: <b>${esc(def.resolution)}</b></p>` : ''}
+        ${def.tips?.length ? `<p>${esc(def.tips[0])}</p>` : ''}
       </details>`;
     const sig = `${it.uid}|${markup}`;
     if (sig === this.lastSig) { this.updateReadout(); return; }

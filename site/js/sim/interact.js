@@ -7,7 +7,7 @@ export class Interact {
     Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring });
     this.selection = null;
     this.wiring = null;
-    this.leadColour = 'red';
+    this.wireColour = 'red';
     this.enabled = true;
     this.raycaster = new THREE.Raycaster();
     this.raycaster.params.Line.threshold = 0.004;
@@ -200,16 +200,23 @@ export class Interact {
     const w = this.world;
     if (!this.wiring) {
       this.wiring = { ...t };
-      const it = w.get(t.uid);
-      const kind = w.termDef(it, t.id)?.kind || 'elec';
-      this.band.material.color.setHex(kind === 'mech' ? 0xf6f3ea : kind === 'signal' ? 0xf2c230 : LEAD_COLOURS[this.leadColour]);
+      // negative sides get black leads and everything else red, unless the student picks a colour
+      this.setWireColour(/^([SMY]?-|Y2-|b)$/.test(t.id) ? 'black' : 'red');
       this.onWiring?.(this.wiring);
       return;
     }
     if (this.wiring.uid === t.uid && this.wiring.id === t.id) { this.cancelWiring(); return; }
-    const res = w.addLead(this.wiring, t, this.leadColour);
+    const res = w.addLead(this.wiring, t, this.wireColour);
     if (res?.error) this.toast(res.error);
     this.cancelWiring();
+  }
+
+  setWireColour(name) {
+    this.wireColour = name;
+    const it = this.wiring && this.world.get(this.wiring.uid);
+    const kind = (it && this.world.termDef(it, this.wiring.id)?.kind) || 'elec';
+    this.band.material.color.setHex(kind === 'mech' ? 0xf6f3ea : kind === 'signal' ? 0xf2c230 : LEAD_COLOURS[name]);
+    this.lab.invalidate();
   }
 
   cancelWiring() {

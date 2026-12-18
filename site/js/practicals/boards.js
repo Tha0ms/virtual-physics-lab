@@ -33,7 +33,7 @@ export const eViscosity = {
     { phase: 'do', title: 'Measure the ball bearings', text: '<p>Measure the diameter of each ball bearing with a micrometer (2, 3, 4 and 5 mm bearings are provided).</p>' },
     {
       phase: 'do', title: 'Drop each ball and time it between the bands',
-      text: '<p>Drop a ball bearing into the centre of the tube. Start the stopwatch as it passes the upper band and stop it at the lower band. Repeat three times for each size. (Use ×10 time for the small ones.)</p>',
+      text: '<p>Drop a ball bearing into the centre of the tube. Start the stopwatch as it passes the upper band and stop it at the lower band. Repeat three times for each size. (Use 10× time for the small ones.)</p>',
       results: true,
       demo: async (c) => {
         const t = c.item('tube');
@@ -308,7 +308,7 @@ export const eLatent = {
     },
     {
       phase: 'do', title: 'Bring it to the boil',
-      text: '<p>Set the supply to 12 V and switch on. Wait until the water is boiling steadily (use ×60 time).</p>',
+      text: '<p>Set the supply to 12 V and switch on. Wait until the water is boiling steadily (use 60× time).</p>',
       check: (c) => (c.find('beaker')?.state.T >= 99.9 ? true : 'Wait for the water to boil.'),
       demo: async (c) => { c.set('psu', 'V', 12); c.set('psu', 'on', true); const old = c.w.timeScale; c.w.timeScale = 60; await until(() => c.item('beaker').state.T >= 99.9, 20000); c.w.timeScale = old; },
     },
@@ -334,7 +334,7 @@ export const eLatent = {
       return `Gradient = ${fit.gradient.toFixed(4)} g/s${Number.isFinite(P) ? ` · P = VI ≈ ${P.toFixed(1)} W · <b>L = P / |gradient| ≈ ${((P / Math.abs(fit.gradient / 1000)) / 1e6).toFixed(2)} × 10⁶ J/kg</b>` : ''}`;
     },
   },
-  analysis: '<p><b>L = P ÷ (mass lost per second)</b>. The accepted value is 2.26 × 10⁶ J/kg. Some of the heater\'s energy is lost to the surroundings, so your value will be a little high.</p>',
+  analysis: '<p><b>L = P ÷ (mass lost per second)</b>. The accepted value is 2.26 × 10⁶ J/kg. Some of the heater\'s energy is lost to the surroundings instead of boiling water, so your value will be too high, perhaps by a quarter.</p>',
   evaluation: '<ul><li>Energy losses make L too large; a second run at a different power lets you eliminate them (the loss is the same at 100 °C).</li><li>Start timing only once the water is boiling steadily.</li></ul>',
 };
 
@@ -352,7 +352,7 @@ export const eAbsorption = {
   task: ['Measure the background count rate.', 'Fix the source about 10 cm from the GM tube with the absorber holder between them.', 'Count for 60 s with 0, 5, 10 … 25 mm of lead.', 'Plot ln(corrected count rate) against thickness.'],
   steps: [
     { title: 'Connect the GM tube to the counter', text: '<p>Set up the <b>GM tube</b> and connect it to the <b>counter</b>.</p>', check: (c) => (c.joined(c.find('gmTube'), 'sig', c.find('counter'), 'sig') ? true : 'Connect the GM tube to the counter.'), demo: async (c) => { c.role('gm', 'gmTube', { x: 0.35, z: 0 }); c.role('ct', 'counter', { x: 0.6, z: 0.35 }); c.wire('gm', 'sig', 'ct', 'sig', 'yellow'); } },
-    { phase: 'do', title: 'Measure the background count', text: '<p>With the source in its lead pot, count for 60 s. Record this in the background column of the first row.</p>', demo: async (c) => { c.role('pot', 'leadPot', { x: -1.4, z: 0.4 }); const ct = c.item('ct'); Object.assign(ct.state, { counts: 0, t: 0, running: true }); const old = c.w.timeScale; c.w.timeScale = 60; await until(() => ct.state.t >= 60, 15000); ct.state.running = false; c.w.timeScale = old; c.memo.bg = ct.state.counts; } },
+    { phase: 'do', title: 'Measure the background count', text: '<p>With the source in its lead pot, count for 60 s. Record this in the background column of the first row.</p>', demo: async (c) => { c.role('pot', 'leadPot', { x: -1.4, z: 0.4 }); const ct = c.item('ct'); Object.assign(ct.state, { counts: 0, t: 0, running: true }); const old = c.w.timeScale; c.w.timeScale = 60; await until(() => ct.state.t >= 60, 15000); ct.state.running = false; c.w.timeScale = old; c.memo.bg = Math.round((ct.state.counts * 60) / ct.state.t); } },
     {
       title: 'Place the source and the absorber holder',
       text: '<p>Using tongs, put the <b>gamma source</b> about 10 cm from the GM tube, facing it. Put the <b>absorber holder</b> in line between them.</p>',
@@ -361,7 +361,7 @@ export const eAbsorption = {
     },
     {
       phase: 'do', title: 'Count with different thicknesses of lead',
-      text: '<p>Count for 60 s with no lead, then 5, 10, 15, 20 and 25 mm of lead. (Use ×60 time.)</p>',
+      text: '<p>Count for 60 s with no lead, then 5, 10, 15, 20 and 25 mm of lead. (Use 60× time.)</p>',
       results: true,
       demo: async (c) => {
         const ct = c.item('ct'), ab = c.item('abs');
@@ -370,7 +370,7 @@ export const eAbsorption = {
           c.set(ab, 'mm', mm);
           Object.assign(ct.state, { counts: 0, t: 0, running: true });
           await until(() => ct.state.t >= 60, 15000); ct.state.running = false;
-          c.record({ x: mm, n: ct.state.counts, bg: mm === 0 ? c.memo.bg ?? 27 : '' });
+          c.record({ x: mm, n: Math.round((ct.state.counts * 60) / ct.state.t), bg: mm === 0 ? c.memo.bg ?? 27 : '' });
         }
         c.w.timeScale = old;
       },
@@ -668,7 +668,7 @@ export const gWaterIce = {
     },
     {
       phase: 'do', title: 'Heat it and record the temperature every minute',
-      text: '<p>Set the supply to 12 V, switch on and start the stopwatch. Record the temperature, V and I every minute until the water reaches about 60 °C. (Use ×60 time.)</p>',
+      text: '<p>Set the supply to 12 V, switch on and start the stopwatch. Record the temperature, V and I every minute until the water reaches about 60 °C. (Use 60× time.)</p>',
       results: true,
       demo: async (c) => {
         c.set('psu', 'V', 12); c.set('psu', 'on', true);
