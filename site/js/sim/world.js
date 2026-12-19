@@ -5,6 +5,7 @@ import { createApparatus, byId } from '../apparatus/catalogue.js';
 import { BEHAVIOURS } from './behaviours.js';
 import './behaviours2.js';
 import './behaviours3.js';
+import './behaviours4.js';
 import { solveCircuit, elementCurrent } from './circuit.js';
 import { MAIN_BENCH, patchTexture, roundTexture } from '../room.js';
 import { render } from './render.js';
@@ -169,8 +170,10 @@ export class World {
     this.changed('items');
   }
 
-  all(type) { return [...this.items.values()].filter((i) => !type || i.type === type); }
-  find(type) { return this.all(type)[0] || null; }
+  /** Everything of one type, and anything being used as one: all('ammeter') includes a multimeter that is set to amps. */
+  all(type) { return [...this.items.values()].filter((i) => !type || i.type === type || this.B(i).as?.(i) === type); }
+  /** The first of a type. If there are several meters, the one that has been wired in. */
+  find(type) { const l = this.all(type); return (l.length > 1 && l[0].terms.length && l.find((i) => i.terms.filter((t) => this.leadsAt(i, t.id).length).length > 1)) || l[0] || null; }
   get(uid) { return this.items.get(uid); }
   children(item) { return this.all().filter((c) => c.parent?.uid === item.uid); }
 
@@ -453,11 +456,12 @@ export class World {
     if (!lead.mesh) {
       const geo = new THREE.BufferGeometry();
       const N = 120;
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 2 * 3), 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((N + 1) * 6 * 3), 3)); // a clear line along each edge of the blur, and a faint fill between them
+      const tint = new Float32Array((N + 1) * 6 * 4); for (let i = 0; i < (N + 1) * 6; i++) tint.set([1, 1, 1, i % 6 === 2 || i % 6 === 3 ? 0.26 : 1], i * 4); geo.setAttribute('color', new THREE.BufferAttribute(tint, 4));
       const idx = [];
-      for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      for (let i = 0; i < N; i++) { for (const k of [0, 2, 4]) { const a = i * 6 + k; idx.push(a, a + 1, a + 6, a + 1, a + 7, a + 6); } }
       geo.setIndex(idx);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2b3a4d, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2b3a4d, vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
       m.userData.leadId = lead.id;
       m.frustumCulled = false;
       lead.mesh = m;
@@ -474,9 +478,8 @@ export class World {
     for (let i = 0; i <= N; i++) {
       const f = i / N;
       const p = pa.clone().lerp(pb, f);
-      const half = Math.max(0.0006, env(f));
-      pos.setXYZ(i * 2, p.x, p.y + half, p.z);
-      pos.setXYZ(i * 2 + 1, p.x, p.y - half, p.z);
+      const half = Math.max(0.0006, env(f)), edge = Math.max(0, half - 0.0009);
+      [half, edge, edge, -edge, -edge, -half].forEach((y, k) => pos.setXYZ(i * 6 + k, p.x, p.y + y, p.z));
     }
     pos.needsUpdate = true;
     lead.mesh.geometry.computeBoundingSphere();
@@ -581,9 +584,9 @@ export class World {
   _shade(it) {
     const hide = it.parent || it.lifted || this.B(it).edge; if (hide) { if (it.shade) it.shade.visible = false; return; }
     if (!it.shade || it.shade.userData.yaw !== (it.yaw || 0)) {
-      this._unshade(it); const p = this.solid.parts(it), feet = this.solid.at(p, 0, 0, 0).filter((f) => f.y0 < 0.006 && 4 * f.hx * f.hz > 4e-5).sort((a, b) => b.hx * b.hz - a.hx * a.hz).slice(0, 4);
-      const g = new THREE.Group(), paint = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); this.shadeMats ||= [paint(patchTexture()), paint(roundTexture())];
-      for (const f of feet) { const grow = 0.008 + Math.min(f.hx, f.hz) * 0.1, m = new THREE.Mesh((this.shadeGeo ||= new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2)), this.shadeMats[Math.abs(f.hx / f.hz - 1) < 0.08 ? 1 : 0]); m.scale.set(2 * f.hx + grow, 1, 2 * f.hz + grow); m.position.set(f.x, 0, f.z); m.rotation.y = f.yaw; m.renderOrder = 1; g.add(m); }
+      this._unshade(it); const p = this.solid.parts(it), tall = Math.max(0, ...p.list.map((f) => f.y1)), feet = (tall < 0.0045 ? [] : this.solid.at(p, 0, 0, 0)).filter((f) => f.y0 < 0.006 && 4 * f.hx * f.hz > 4e-5).sort((a, b) => b.hx * b.hz - a.hx * a.hz).filter((f, i, l) => !l.slice(0, i).some((b) => Math.abs(b.x - f.x) < b.hx && Math.abs(b.z - f.z) < b.hz)).slice(0, 4), seeThrough = it.obj.userData.glass ? 2 : 0;
+      const g = new THREE.Group(), paint = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); this.shadeMats ||= [patchTexture(), roundTexture(), patchTexture(), roundTexture()].map((t, i) => { const m = paint(t); if (i > 1) m.opacity = 0.1; return m; }); // hardly any under glass
+      for (const f of feet) { const grow = 0.008 + Math.min(f.hx, f.hz) * 0.1, m = new THREE.Mesh((this.shadeGeo ||= new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2)), this.shadeMats[seeThrough + (Math.abs(f.hx / f.hz - 1) < 0.08 ? 1 : 0)]); m.scale.set(2 * f.hx + grow, 1, 2 * f.hz + grow); m.position.set(f.x, 0, f.z); m.rotation.y = f.yaw; m.renderOrder = 1; g.add(m); }
       g.userData.yaw = it.yaw || 0; g.userData.base = p.base; g.userData.uid = it.uid; it.shade = g; (this.shades ||= new Set()).add(g); this.lab.scene.add(g); render.dirty = true;
     }
     it.shade.visible = true; it.shade.position.set(it.obj.position.x, it.obj.position.y + it.shade.userData.base - 0.0006, it.obj.position.z);

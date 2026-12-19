@@ -76,8 +76,8 @@ export class Solids {
       if (!n.visible || n.userData.soft) return;
       if (n !== o && n.userData.uid !== undefined) { mine = false; const c = this.w.get(n.userData.uid); if (c && this.w.B(c).edge || c?.type === 'gClamp') return; } // a G-clamp reaches under the bench
       if (n.isMesh && !n.userData.picker && !n.userData.hull && !n.isInstancedMesh) {
-        const m = new THREE.Matrix4().multiplyMatrices(INV, n.matrixWorld);
-        for (const b of pieces(n.geometry).flatMap((q) => sliced(q, m))) { const t = new THREE.Box3(); for (const c of cornersOf(b)) t.expandByPoint(c.applyMatrix4(m)); out.push(t); if (mine) own = Math.min(own, t.min.y); }
+        const here = new THREE.Matrix4().multiplyMatrices(INV, n.matrixWorld), m = new THREE.Matrix4();
+        for (const part of n.geometry.userData.parts || [{ geo: n.geometry }]) for (const b of pieces(part.geo).flatMap((q) => sliced(q, part.m ? m.multiplyMatrices(here, part.m) : m.copy(here)))) { const t = new THREE.Box3(); for (const c of cornersOf(b)) t.expandByPoint(c.applyMatrix4(m)); out.push(t); if (mine) own = Math.min(own, t.min.y); }
       }
       n.children.forEach((c) => walk(c, mine));
     };

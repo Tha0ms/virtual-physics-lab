@@ -25,14 +25,14 @@ function scaleRound(c, x, y, r, marks, colour, { minor = 0, size = 3.4 } = {}) {
 
 // ----------------------------------------------------------------- parts
 const ridged = new Map();
-function ridgeGeo(r, h, n) {
+export function ridgeGeo(r, h, n) {
   const k = `${r},${h},${n}`; if (ridged.has(k)) return ridged.get(k).clone();
   const s = new THREE.Shape(), N = n * 4; for (let i = 0; i <= N; i++) { const a = (i / N) * 2 * PI, d = r * (i % 4 < 2 ? 1 : 0.945); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d); }
   const g = new THREE.ExtrudeGeometry(s, { depth: h - r * 0.1, bevelEnabled: true, bevelThickness: r * 0.05, bevelSize: r * 0.05, bevelSegments: 2, steps: 1 }); g.translate(0, 0, r * 0.05); ridged.set(k, g); return g.clone();
 }
 /** A ridged knob on a skirt, with a spun metal cap and a white line. r in metres. */
-export function dial(ctl, r = 0.014, { colour = 0x1c1f24, cap = 0xc9ced4 } = {}) {
-  const top = r * 0.95, turn = group(mesh(ridgeGeo(r, top, Math.round(18 + r * 900)), plastic(colour, { roughness: 0.5 })), at(rodZ(r * 0.8, 0.0006, metal(cap, { roughness: 0.28 }), 48), 0, 0, top + 0.0002), at(box(r * 0.11, r * 0.62, 0.0005, std(0xffffff)), 0, r * 0.55, top + 0.0007), at(box(r * 0.11, 0.0008, top * 0.8, std(0xffffff)), 0, r * 1.0, top * 0.5));
+export function dial(ctl, r = 0.014, { colour = 0x1c1f24, cap = 0xc9ced4, capMat = metal(cap, { roughness: 0.28 }) } = {}) {
+  const top = r * 0.95, turn = group(mesh(ridgeGeo(r, top, Math.round(18 + r * 900)), plastic(colour, { roughness: 0.5 })), at(rodZ(r * 0.8, 0.0006, capMat, 48), 0, 0, top + 0.0002), at(box(r * 0.11, r * 0.62, 0.0005, std(0xffffff)), 0, r * 0.55, top + 0.0007), at(box(r * 0.11, 0.0008, top * 0.8, std(0xffffff)), 0, r * 1.0, top * 0.5));
   const g = group(at(rodZ(r * 1.16, 0.0022, plastic(0x2a2e35), 48), 0, 0, 0.0011), turn); turn.position.z = 0.0022;
   g.userData.ctl = { kind: 'knob', ...ctl }; g.userData.turn = (a) => { turn.rotation.z = a; }; return g;
 }
@@ -48,7 +48,7 @@ export function button(ctl, r = 0.0055, colour = 0xd2322a) {
   const g = group(at(rodZ(r * 1.28, 0.0024, metal(0xb4bac2), 48), 0, 0, 0.0012), cap); cap.position.z = 0.0012;
   g.userData.ctl = { kind: 'button', ...ctl }; g.userData.dip = (k) => { cap.position.z = 0.0012 - 0.0026 * k; }; return g;
 }
-export function lamp(colour, r = 0.0022) { const m = std(colour, { emissive: colour, emissiveIntensity: 0, roughness: 0.2 }), g = group(at(rodZ(r * 1.4, 0.0014, plastic(0x14161a), 28), 0, 0, 0.0007), at(sphere(r, m, 24), 0, 0, 0.0012)); g.userData.set = (on) => { m.emissiveIntensity = on ? 2.2 : 0; m.color.setHex(colour).multiplyScalar(on ? 1 : 0.28); }; g.userData.set(false); return g; }
+export function lamp(colour, r = 0.0022) { const m = std(colour, { emissive: colour, emissiveIntensity: 0, roughness: 0.2 }), g = group(at(rodZ(r * 1.4, 0.0014, plastic(0x14161a), 28), 0, 0, 0.0007), at(sphere(r, m, 24), 0, 0, 0.0012)); g.userData.live = true; g.userData.set = (on) => { m.emissiveIntensity = on ? 2.2 : 0; m.color.setHex(colour).multiplyScalar(on ? 1 : 0.28); }; g.userData.set(false); return g; }
 /** A 4 mm safety socket pointing out of the panel: a collar, a metal sleeve and a dark hole. 16 mm long, so leads meet it as before. */
 export function jack(colour) {
   const prof = [[0, 0], [0.0082, 0], [0.0082, 0.0016], [0.0071, 0.0026], [0.0071, 0.0128], [0.0062, 0.0146], [0.0036, 0.0146], [0.0034, 0.003]].map((p) => new THREE.Vector2(...p));

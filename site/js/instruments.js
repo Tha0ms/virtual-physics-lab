@@ -4,6 +4,8 @@ import { $, $$, esc } from './ui.js';
 import { readScale } from './stats.js';
 import * as THREE from 'three';
 import { hangingMass, BEHAVIOURS } from './sim/behaviours.js';
+import { coilValue } from './sim/behaviours4.js';
+import { COILS } from './apparatus/meters.js';
 
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -58,7 +60,9 @@ const SCALES = {
   metalCube: () => [['a', 'Length', 20], ['b', 'Width', 70], ['c', 'Height', 40]].map(([id, name, from]) => ({ id, name, unit: 'mm', value: () => 30, from, min: 0, max: 300, minor: 1, mid: 5, major: 10, kind: 'block', flat: true, span: 56, needs: 'ruler30', needsName: 'a 30 cm ruler' })),
   pendulum: (it, w) => distances(w).filter((d) => d.of === it),
   metreRule: (it, w) => distances(w),
+  stopClock: () => [{ id: 't', name: 'Seconds', unit: 's', value: (it) => Math.round(it.state.t * 5) / 5 % 60, min: 0, max: 60, minor: 0.2, mid: 1, major: 5, kind: 'dial', round: true, note: 'The long hand: seconds. Add 60 s for each whole minute on the small dial.' }],
 };
+for (const type of Object.keys(COILS)) SCALES[type] = (it) => { const K = COILS[type], r = it.state.r, span = K.centre ? 2 * r : r; return [{ id: K.unit, name: K.unit === 'V' ? 'Potential difference' : 'Current', unit: K.unit, value: coilValue, min: K.centre ? -r : 0, max: r, minor: span / K.n, mid: (span / K.n) * (K.every / 2), major: (span / K.n) * K.every, kind: 'arc', parallax: 1.6, coil: K, r }]; };
 
 /**
  * Lengths on the bench that can be measured with a rule or tape, in mm from a zero that is lined up for you.
@@ -87,7 +91,7 @@ export function distances(w) {
   return out;
 }
 
-const ACTION = { micrometer: 'Use the micrometer', metreRule: 'Measure a length', resistanceWire: 'Read the rule', youngModulusRig: 'Read the marker', pendulum: 'Measure the length', metalCube: 'Measure its sides', viscosityTube: 'Read the bands', thermometer: 'Read the thermometer', measuringCylinder: 'Read the volume', newtonMeter: 'Read the newton meter' };
+const ACTION = { micrometer: 'Use the micrometer', metreRule: 'Measure a length', resistanceWire: 'Read the rule', youngModulusRig: 'Read the marker', pendulum: 'Measure the length', metalCube: 'Measure its sides', viscosityTube: 'Read the bands', thermometer: 'Read the thermometer', measuringCylinder: 'Read the volume', newtonMeter: 'Read the newton meter', analogueAmmeter: 'Read the meter', analogueVoltmeter: 'Read the meter', galvanometer: 'Read the meter', stopClock: 'Read the clock' };
 
 export const instrumentAction = (it, w) => (it.type === 'micrometer' || SCALES[it.type] ? ((it.type === 'metreRule' || it.type === 'pendulum') && !SCALES[it.type](it, w).length ? null : ACTION[it.type] || 'Read the scales') : null);
 
@@ -328,8 +332,8 @@ export class Instruments {
       title: it.def.name, unit: sc.unit,
       pick: list.length > 1 ? `<div class="seg" role="group" aria-label="Scale">${list.map((x, i) => `<button type="button" data-part="${i}" aria-pressed="${i === this.part}">${esc(x.name)}</button>`).join('')}</div>` : `<span class="muted">${esc(sc.note || sc.name)}</span>`,
       controls: sc.parallax ? `<label class="ins-eye">Move your eye <input type="range" min="-1" max="1" step="0.02" value="${this.eye}" aria-label="Move your eye"></label>` : '',
-      help: `<ol>${sc.parallax ? `<li>${sc.kind === 'meniscus' ? 'Get your eye level with the surface. When it looks like a line rather than an oval, you are level. Read the <b>bottom</b> of the curve.' : 'Look straight at it. When the pointer hides its own shadow, you are lined up and there is no parallax error.'}</li>` : ''}
-        ${sc.from ? '<li>Read the scale at <b>both</b> ends, then subtract. Starting from a whole number avoids using the worn end of the ruler.</li>' : ''}<li>Find the numbers either side${sc.kind === 'dial' ? ' of the needle' : ''}.</li><li>Work out what one small division is worth: share the gap between two numbers by the number of divisions.</li>
+      help: `<ol>${sc.parallax ? `<li>${sc.kind === 'arc' ? 'Look straight at it. When the needle hides its reflection in the mirror strip, there is no parallax error.' : sc.kind === 'meniscus' ? 'Get your eye level with the surface. When it looks like a line rather than an oval, you are level. Read the <b>bottom</b> of the curve.' : 'Look straight at it. When the pointer hides its own shadow, you are lined up and there is no parallax error.'}</li>` : ''}
+        ${sc.from ? '<li>Read the scale at <b>both</b> ends, then subtract. Starting from a whole number avoids using the worn end of the ruler.</li>' : ''}<li>Find the numbers either side${sc.kind === 'dial' || sc.kind === 'arc' ? ' of the needle' : ''}.</li><li>Work out what one small division is worth: share the gap between two numbers by the number of divisions.</li>
         <li>Count on from the lower number. If it’s between two marks, give the nearer one or the half.</li></ol>`,
     });
     $$('[data-part]', this.el).forEach((b) => { b.onclick = () => { this.part = +b.dataset.part; this.tries = 0; this.startScale(); $('.close', this.el).onclick = () => this.close(); }; });
@@ -461,7 +465,7 @@ export class Instruments {
     if (this.mode() === 'independent') { this.say(`Written down: ${esc(text.trim())} ${s.unit}.${this.offer(text, s.unit, s.id)}`); return; }
     const level = Math.abs(this.eye) < 0.12;
     if (Math.abs(v - real) <= tol && (level || !s.parallax)) { this.tries = 0; this.say(`Right, <b>${esc(text.trim())} ${s.unit}</b>.${this.offer(text, s.unit, s.id)}`, 'good'); return; }
-    if (!level && s.parallax) { this.say(s.kind === 'meniscus' ? 'You’re looking at the surface from an angle, so the reading is off. Move your eye until the surface looks like a line.' : 'You’re looking from one side, which gives a parallax error. Move your eye until the pointer covers its shadow.', 'bad'); return; }
+    if (!level && s.parallax) { this.say(s.kind === 'arc' ? 'You’re looking from one side, which gives a parallax error. Move your eye until the needle hides its reflection in the mirror.' : s.kind === 'meniscus' ? 'You’re looking at the surface from an angle, so the reading is off. Move your eye until the surface looks like a line.' : 'You’re looking from one side, which gives a parallax error. Move your eye until the pointer covers its shadow.', 'bad'); return; }
     this.tries += 1;
     const step = (s.major / s.minor), small = tidy(s.minor);
     let why = `Not quite. Between two numbers there are ${step} small divisions, so each one is worth ${small} ${s.unit}.`;
@@ -473,16 +477,25 @@ export class Instruments {
     this.say(why, 'bad');
   }
 
-  draw() { if (this.scale && this.item) this.svg.innerHTML = this.scale.kind === 'tape' ? this.tape() : this.scale.kind === 'dial' ? this.dial() : this.linear(); }
+  draw() { if (this.scale && this.item) this.svg.innerHTML = this.scale.kind === 'tape' ? this.tape() : this.scale.kind === 'arc' ? this.arc() : this.scale.kind === 'dial' ? this.dial() : this.linear(); }
+
+  /** The face of a moving-coil meter. The mirror behind the needle shows whether your eye is straight in front of it. */
+  arc() {
+    const s = this.scale, K = s.coil, cx = 260, cy = 330, R = 262, SW = 1.5, at = (f, r) => { const a = -Math.PI / 2 + (f - 0.5) * SW; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; }, frac = (v) => (v - s.min) / (s.max - s.min), sweep = (r, w, c) => { const [x0, y0] = at(0, r), [x1, y1] = at(1, r); return `<path d="M${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}" fill="none" stroke="${c}" stroke-width="${w}"/>`; };
+    let g = `<rect width="520" height="300" fill="#fbfaf4"/>${sweep(R - 26, 15, '#b9c6d2')}${sweep(R - 23, 5, '#e6edf3')}${sweep(R, 1.5, '#1b2733')}`;
+    for (let i = 0; i <= K.n; i++) { const f = i / K.n, big = i % K.every === 0, mid = i % (K.every / 2) === 0; g += line(...at(f, R), ...at(f, R + (big ? 21 : mid ? 16 : 11)), big ? 2.6 : 1.3); if (big) { const show = (top) => tidy(K.centre ? (f * 2 - 1) * top : f * top).replace('-', '−'), [x, y] = at(f, R + 33), [u, v] = at(f, R - 50), dim = (r) => (K.ranges[1] && r !== s.r ? 0.35 : 1); g += `<g opacity="${dim(K.ranges.at(-1))}">${label(x, y, show(K.ranges.at(-1)), 18)}</g>`; if (K.ranges[1]) g += `<g opacity="${dim(K.ranges[0])}">${label(u, v, show(K.ranges[0]), 16, 'middle', K.colour)}</g>`; } }
+    const v = s.value(this.item, this.world), n = at(frac(this.seen()), R - 4), b = at(frac(this.seen()), 60), back = v - (this.seen() - v) * 0.9, m0 = at(frac(back), R - 34), m1 = at(frac(back), R - 19);
+    return `${g}${line(...m0, ...m1, 3, '#6b7885')}${line(...b, ...n, 3, '#15171a')}${label(cx, 208, s.unit, 34, 'middle', K.colour)}${label(16, 258, K.ranges[1] ? `on the ${s.r} ${K.unit} range` : 'centre zero', 15, 'start', '#5a6a7b')}<rect y="276" width="520" height="24" fill="#1b1d21"/>`;
+  }
 
   dial() {
-    const s = this.scale, cx = 260, cy = 152, R = 136, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
+    const s = this.scale, cx = 260, cy = 152, R = 136, a0 = s.round ? -Math.PI / 2 : Math.PI * 0.75, sweep = s.round ? Math.PI * 2 : Math.PI * 1.5;
     const at = (v, r) => { const a = a0 + ((v - s.min) / (s.max - s.min)) * sweep; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
     let g = `<rect width="520" height="300" fill="#eef2f6"/><circle cx="${cx}" cy="${cy}" r="${R + 8}" fill="#fff" stroke="#a6b0bb" stroke-width="7"/>`;
     for (let i = 0; i <= Math.round((s.max - s.min) / s.minor); i++) {
       const v = s.min + i * s.minor, big = Math.abs(v / s.major - Math.round(v / s.major)) < 1e-6, mid = Math.abs(v / s.mid - Math.round(v / s.mid)) < 1e-6;
       g += line(...at(v, R), ...at(v, R - (big ? 24 : mid ? 17 : 11)), big ? 2.6 : 1.4);
-      if (big) g += label(...at(v, R - 42), tidy(v), 17);
+      if (big && !(s.round && v === 0)) g += label(...at(v, R - 42), tidy(v), 17);
     }
     const [x, y] = at(clamp(s.value(this.item, this.world), s.min, s.max), R - 14);
     return `${g}${label(cx, cy + 62, s.unit, 16)}${line(cx, cy, x, y, 3, '#c0392b')}<circle cx="${cx}" cy="${cy}" r="8" fill="#26323f"/>`;

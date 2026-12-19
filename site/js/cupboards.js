@@ -6,8 +6,10 @@ import { APPARATUS, CATEGORIES, createApparatus } from './apparatus/catalogue.js
 import { BEHAVIOURS } from './sim/behaviours.js';
 import { CUPBOARDS, woodTexture, lit } from './room.js';
 
-const W = 0.86, D = CUPBOARDS.d, H = 2.04, FOOT = 0.1, HEAD = 0.2, ROWS = 5, COLS = 4, T = 0.018;
-const SHELF = (H - FOOT - HEAD) / ROWS, CELL = (W - 2 * T) / COLS;
+const W = 0.86, D = CUPBOARDS.d, H = 2.04, FOOT = 0.1, HEAD = 0.2, ROWS = 5, T = 0.018;
+const SHELF = (H - FOOT - HEAD) / ROWS;
+/** How many things stand side by side on a shelf: four, or more in a cupboard that needs it. */
+const across = (unit) => Math.max(4, Math.ceil(unit.items.length / ROWS));
 const COLOURS = ['#2f6fde', '#c8352b', '#b7791f', '#1e8a5a', '#c2571a', '#6b46a8'];
 // thin or very long things are hard to make out on a shelf, so they get a photo card as well
 const CARD = new Set(['pendulum', 'youngModulusRig', 'benchPulley', 'resistanceWire', 'metreRule', 'ruler30', 'metalRod', 'planeMirror', 'fiducialMarker']);
@@ -87,6 +89,7 @@ export class Cupboards {
     const s = (unit.shelves = new THREE.Group());
     unit.cells = [];
     const names = Array.from({ length: ROWS }, () => []);
+    const COLS = across(unit), CELL = (W - 2 * T) / COLS;
     unit.items.forEach((a, i) => {
       const row = ROWS - 1 - Math.floor(i / COLS), col = i % COLS; // fill from the top, where it is easiest to see
       const cx = -W / 2 + T + (col + 0.5) * CELL, y = FOOT + row * SHELF + T;
@@ -120,8 +123,8 @@ export class Cupboards {
         row.forEach((n, i) => {
           const words = n.replace(/ \(.*\)/, '').split(' '), lines = [''];
           ctx.font = '600 25px "Atkinson Next", system-ui, sans-serif';
-          for (const w of words) { const t = `${lines[lines.length - 1]} ${w}`.trim(); if (ctx.measureText(t).width > 240 && lines.length < 2) lines.push(w); else lines[lines.length - 1] = t; }
-          lines.forEach((t, j) => ctx.fillText(t, (i + 0.5) * 256, lines.length === 1 ? 33 : 19 + j * 28, 246));
+          for (const w of words) { const t = `${lines[lines.length - 1]} ${w}`.trim(); if (ctx.measureText(t).width > 960 / COLS && lines.length < 2) lines.push(w); else lines[lines.length - 1] = t; }
+          lines.forEach((t, j) => ctx.fillText(t, (i + 0.5) * (1024 / COLS), lines.length === 1 ? 33 : 19 + j * 28, 984 / COLS));
         });
       });
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(W - 2 * T, 0.049), new THREE.MeshBasicMaterial({ map: tex }));
@@ -144,7 +147,7 @@ export class Cupboards {
     if (this.ring) { this.ring.removeFromParent(); this.ring = null; }
     const unit = id && this.unitOf(id), cell = unit?.cells?.find((c) => c.userData.stock.id === id);
     if (cell) {
-      const w = CELL - 0.01, h = SHELF - T - 0.012, t = 0.006, mat = new THREE.MeshBasicMaterial({ color: 0xf2c230 });
+      const w = (W - 2 * T) / across(unit) - 0.01, h = SHELF - T - 0.012, t = 0.006, mat = new THREE.MeshBasicMaterial({ color: 0xf2c230 });
       this.ring = new THREE.Group();
       for (const [bw, bh, x, y] of [[w, t, 0, h / 2], [w, t, 0, -h / 2], [t, h, w / 2, 0], [t, h, -w / 2, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.004), mat); m.position.set(x, y, 0); this.ring.add(m); }
       this.ring.position.copy(cell.position).setZ(D - 0.004);

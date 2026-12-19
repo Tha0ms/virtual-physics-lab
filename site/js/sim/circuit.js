@@ -35,7 +35,7 @@ export function solveCircuit(nodeCount, elements, dt) {
           break;
         }
         case 'D': {
-          const Is = 1e-12, nVt = 1.8 * VT, sh = e.shift || 0;
+          const Is = e.Is || 1e-12, nVt = 1.8 * VT, sh = e.shift || 0;
           const vd = Math.min(e._vd, 0.9 + sh);
           const id = Is * (Math.exp((vd - sh) / nVt) - 1);
           const gd = Math.max(Is / nVt * Math.exp((vd - sh) / nVt), 1e-12);

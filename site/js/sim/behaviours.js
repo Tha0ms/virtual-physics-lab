@@ -201,7 +201,7 @@ export const BEHAVIOURS = {
     plug: { types: ['mass'], offset: [0, 0, 0] },
     init: () => ({ count: 9 }),
     mass: (it) => 100 * it.state.count,
-    apply(it) { it.obj.children.forEach((d, i) => { if (d.isMesh && !d.userData.picker) d.visible = i < it.state.count; }); },
+    apply(it) { it.obj.children.filter((d) => d.userData.live).forEach((d, i) => { d.visible = i < it.state.count; }); },
     readout: (it) => `${it.state.count} × 100 g masses. Drag onto a mass hanger to add one.`,
   },
 
@@ -391,7 +391,7 @@ export const BEHAVIOURS = {
 
   diode: {
     terminals: BOARD,
-    circuit: () => [{ type: 'D', a: 'a', b: 'b' }, { type: 'R', a: 'a', b: 'b', R: 1e9, key: 'leak' }],
+    circuit: () => [{ type: 'D', a: 'a', b: 'b', Is: 4e-9 }, { type: 'R', a: 'a', b: 'b', R: 1e9, key: 'leak' }],
   },
 
   thermistor: {

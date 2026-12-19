@@ -281,7 +281,7 @@ export class Session {
       },
       lcd: (it) => (typeof it === 'string' ? c.item(it) : it)?.rt.lastText,
       // ------- checks
-      joined: (a, ta, b, tb) => !!a && !!b && w.joined(a, ta, b, tb),
+      joined: (a, ta, b, tb) => !!a && !!b && (w.joined(a, ta, b, tb) || (a.type === 'multimeter' && ta === '+' && w.joined(a, '10A', b, tb)) || (b.type === 'multimeter' && tb === '+' && w.joined(a, ta, b, '10A'))),
       attachedTo: (child, parentType, socket) => { if (!child?.parent) return null; const p = w.get(child.parent.uid); return p && (!parentType || p.type === parentType) && (!socket || child.parent.socket === socket) ? p : null; },
       /** Meter terminals connected across (in parallel with) a component's two terminals. */
       across(meter, comp, mt = ['+', '-'], ct) {
@@ -296,7 +296,7 @@ export class Session {
         for (const ta of a.terms) for (const tb of b.terms) {
           const n = w.net(a, ta.id);
           if (n < 0 || n !== w.net(b, tb.id)) continue;
-          const members = w.netMembers(n).filter((m) => !['voltmeter', 'oscilloscope'].includes(m.item.type));
+          const members = w.netMembers(n).filter((m) => !['voltmeter', 'oscilloscope'].includes(m.item.type) && w.B(m.item).as?.(m.item) !== 'voltmeter');
           if (members.length === 2) return true;
         }
         return false;

@@ -29,7 +29,7 @@ export function mesh(geo, material, { shadow = true } = {}) {
 }
 
 export function box(w, h, d, material, radius = 0) {
-  const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, 5, Math.min(radius, w / 2, h / 2, d / 2))
+  const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, radius > 0.004 ? 4 : 2, Math.min(radius, w / 2, h / 2, d / 2))
                        : new THREE.BoxGeometry(w, h, d);
   return mesh(g, material);
 }
@@ -174,10 +174,8 @@ export function lead(points, color = 0xd23b3b, { r = 0.0025, plugs = true } = {}
   if (plugs) {
     for (const [p, t] of [[pts[0], 0], [pts[pts.length - 1], 1]]) {
       const dir = curve.getTangent(t).multiplyScalar(t === 0 ? -1 : 1);
-      const plug = group(
-        at(cyl(r * 1.9, r * 1.9, 0.022, plastic(color)), 0, 0.011, 0),
-        at(cyl(0.0012, 0.0012, 0.012, metal(0xc8a24a)), 0, 0.028, 0),
-      );
+      const prof = [[r, -0.005], [r * 1.35, -0.001], [r * 1.9, 0.002], [r * 1.9, 0.005], [r * 1.65, 0.0056], [r * 1.65, 0.0068], [r * 1.9, 0.0074], [r * 1.9, 0.0086], [r * 1.65, 0.0092], [r * 1.65, 0.0104], [r * 1.9, 0.011], [r * 1.9, 0.0205], [r * 1.6, 0.022], [0, 0.022]].map((q) => new THREE.Vector2(...q));
+      const plug = group(mesh(new THREE.LatheGeometry(prof, 28), plastic(color, { roughness: 0.38 })), at(cyl(0.0016, 0.0018, 0.013, metal(0xd9b45a), 16), 0, 0.028, 0));
       plug.position.copy(p);
       plug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
       g.add(plug);
@@ -186,13 +184,12 @@ export function lead(points, color = 0xd23b3b, { r = 0.0025, plugs = true } = {}
   return g;
 }
 
-/** 4 mm terminal socket (sticks up from a surface along +y). */
+/** 4 mm terminal socket (sticks up from a surface along +y): a collar, a ribbed body and a brass sleeve. */
 export function terminal(color = 0xd23b3b) {
-  return group(
-    at(cyl(0.0065, 0.0075, 0.012, plastic(color)), 0, 0.006, 0),
-    at(cyl(0.005, 0.005, 0.004, plastic(color, { roughness: 0.3 })), 0, 0.014, 0),
-    at(cyl(0.0022, 0.0022, 0.0012, std(0x111111)), 0, 0.0162, 0),
-  );
+  const prof = [[0, 0], [0.0078, 0], [0.0078, 0.0016], [0.0069, 0.0024], [0.0069, 0.0052], [0.0063, 0.0058], [0.0069, 0.0064], [0.0069, 0.0092], [0.0063, 0.0098], [0.0066, 0.0104], [0.0062, 0.0146], [0.0054, 0.0162], [0.0029, 0.0162], [0.0027, 0.006]].map((p) => new THREE.Vector2(...p));
+  const body = mesh(new THREE.LatheGeometry(prof, 40), plastic(color, { roughness: 0.34, side: THREE.DoubleSide }));
+  const sleeve = mesh(new THREE.CylinderGeometry(0.0029, 0.0029, 0.011, 24, 1, true), metal(0xd9b45a, { side: THREE.DoubleSide })); sleeve.position.y = 0.0108;
+  return group(body, sleeve, at(cyl(0.0027, 0.0027, 0.0004, std(0x050505), 20), 0, 0.0062, 0));
 }
 
 /** Knob (axis along +z). */

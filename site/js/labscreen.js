@@ -16,6 +16,9 @@ import { $, $$, esc, parse, store, toast, picture } from './ui.js';
 const SANDBOX_KEY = 'vpl-bench-sandbox';
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
+/** Other things from the cupboards that do the same job. */
+const OR = { ammeter: ', or a multimeter or analogue ammeter', voltmeter: ', or a multimeter or analogue voltmeter', ohmmeter: ', or a multimeter', stopwatch: ', or a stop clock', thermometer: ', or a digital thermometer' };
+
 export class LabScreen {
   constructor() {
     this.mode = null; // 'sandbox' | 'practical'
@@ -381,7 +384,7 @@ export class LabScreen {
     const kind = p ? p.id : 'sandbox';
     if (this.trayFor !== kind) {
       this.trayFor = kind;
-      const items = p ? p.kit.map((k) => `<button type="button" class="tray-item" data-add="${k.id}" title="${esc(byId[k.id].name)}">
+      const items = p ? p.kit.map((k) => `<button type="button" class="tray-item" data-add="${k.id}" title="${esc(byId[k.id].name + (OR[k.id] || ''))}">
           <span class="pic">${picture(k.id, 'a')}</span><span class="name">${esc(byId[k.id].name)}</span><span class="tally"></span></button>`).join('') : '';
       el.innerHTML = `${items ? `<div class="tray-items" aria-label="Kit for this practical">${items}</div>` : ''}
         ${p ? '' : '<button type="button" class="stock-btn solo">Go to the cupboards</button>'}<button type="button" class="stock-btn">Find apparatus</button>`;
