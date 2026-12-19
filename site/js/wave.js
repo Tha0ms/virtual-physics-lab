@@ -1,6 +1,6 @@
 // The pendulum wave on the home page. It is a real one: each string is a little shorter than the last, with lengths
 // chosen from T = 2π√(L/g) so that they drift apart into patterns and all line up again every 48 seconds.
-const ROUND = 48, FIRST = 22, COLOURS = ['#ff5a4d', '#ff7a3d', '#ffa02e', '#f2c230', '#c9d13f', '#7fcf5c', '#3fc58a', '#35bdbd', '#3fa4ea', '#5b86f2', '#7d70ee', '#9b63df', '#b85acb', '#d6559f', '#e8566f'];
+const ROUND = 48, FIRST = 22, COLOURS = ['#e0301e', '#d92a45', '#cc2a6d', '#b02a8c', '#8f34a6', '#7040b8', '#5350c8', '#3563d4', '#1f74cf', '#0f82b8', '#0a8a98', '#0b8a72', '#128548', '#3f7d22', '#23262b'];
 
 /** span: where the first and last strings hang, as fractions of the width. */
 export function pendulumWave(canvas, span) {
@@ -34,7 +34,7 @@ export function pendulumWave(canvas, span) {
     for (let i = bobs.length - 1; i >= 0; i--) { // furthest first
       const b = bobs[i], [x, y] = at(b, b.a);
       b.trail.forEach(([u, v], k) => { g.globalAlpha = 0.02 + 0.016 * k; g.drawImage(b.pic.s, u - b.pic.d / 2, v - b.pic.d / 2, b.pic.d, b.pic.d); });
-      g.globalAlpha = 0.5 - (i / bobs.length) * 0.25; g.strokeStyle = '#cfdcec'; g.lineWidth = 1;
+      g.globalAlpha = 0.5 - (i / bobs.length) * 0.25; g.strokeStyle = '#17150f'; g.lineWidth = 1;
       g.beginPath(); g.moveTo(b.x, 0); g.lineTo(x, y); g.stroke();
       g.globalAlpha = 1; g.drawImage(b.pic.s, x - b.pic.d / 2, y - b.pic.d / 2, b.pic.d, b.pic.d);
     }

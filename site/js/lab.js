@@ -26,7 +26,7 @@ export class Lab {
 
     // smooth edges matter most here: leads and wires are only a pixel or two wide
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' }));
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.NeutralToneMapping; // keeps colours as bright as they were painted
@@ -40,18 +40,18 @@ export class Lab {
     scene.background = new THREE.Color(0xdfe6ee);
     const pmrem = new THREE.PMREMGenerator(r);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.45;
+    scene.environmentIntensity = 0.72;
 
-    scene.add(new THREE.HemisphereLight(0xeaf4ff, 0xc9a67c, 1.15)); // daylight above, light off the wooden floor below
-    const sun = new THREE.DirectionalLight(0xffedd0, 2.1);
+    scene.add(new THREE.HemisphereLight(0xeaf4ff, 0xc9a67c, 0.85)); // daylight above, light off the wooden floor below
+    const sun = new THREE.DirectionalLight(0xffedd0, 2.5);
     sun.position.set(-3.4, 5, 2.6); // through the windows
     sun.target.position.set(0, BENCH_Y, 0);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     const sc = sun.shadow.camera;
     sc.left = -2.6; sc.right = 2.6; sc.top = 2.6; sc.bottom = -2.6; sc.near = 1; sc.far = 12;
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.02;
+    sun.shadow.normalBias = 0.005;
     scene.add(sun, sun.target);
 
     this.room = buildRoom(scene);
@@ -397,10 +397,11 @@ export class Lab {
   setQuality(level) {
     this.quality = Math.max(0, Math.min(3, level));
     const r = this.renderer;
-    r.setPixelRatio(this.quality >= 1 ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    r.setPixelRatio(this.quality >= 1 ? 1 : Math.min(window.devicePixelRatio, 2));
     const sun = this.scene.children.find((o) => o.isDirectionalLight);
     if (sun) {
-      const size = [2048, 1024, 512, 512][this.quality];
+      const size = [4096, 1024, 512, 512][this.quality];
+      sun.shadow.normalBias = [0.005, 0.014, 0.02, 0.02][this.quality];
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     }
     r.shadowMap.type = [THREE.PCFSoftShadowMap, THREE.PCFShadowMap, THREE.BasicShadowMap, THREE.BasicShadowMap][this.quality];

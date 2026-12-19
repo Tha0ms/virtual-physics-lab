@@ -6,7 +6,7 @@ register(`data:text/javascript,${encodeURIComponent(`export async function resol
 // the practicals only need enough of a browser to be read
 Object.assign(globalThis, { addEventListener() {}, location: { hostname: '', search: '', hash: '' }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => null, style: {} }), body: { dataset: {} }, documentElement: { dataset: {} } } });
 globalThis.window = globalThis;
-const { byPracticalId } = await import(at('js/practicals/index.js')), { byId } = await import(at('js/apparatus/catalogue.js')), { ALL_IDS, BOARDS, LEVELS, TOPIC_OF } = await import(at('js/practicals/specs.js')), { QUESTIONS } = await import(at('js/questions.js')), { hazardsFor, HAZARDS } = await import(at('js/practicals/safety.js')).catch(() => ({}));
+const { byPracticalId } = await import(at('js/practicals/index.js')), { byId } = await import(at('js/apparatus/catalogue.js')), { TOPIC_LOOK, topicStyle, ALL_IDS, BOARDS, LEVELS, TOPIC_OF } = await import(at('js/practicals/specs.js')), { QUESTIONS } = await import(at('js/questions.js')), { hazardsFor, HAZARDS } = await import(at('js/practicals/safety.js')).catch(() => ({}));
 const { sci } = await import(at('js/ui.js'));
 const results = JSON.parse(fs.readFileSync(path.join(root, 'tools/results.json'), 'utf8'));
 
@@ -34,14 +34,14 @@ function page(file, { title, about, crumbs, body, img = '/img/site/share.png', d
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(cut(about, 158))}">
   <link rel="canonical" href="${here}">
-  <meta name="theme-color" content="#10243c">
+  <meta name="theme-color" content="#ffc629">
   <link rel="icon" href="/img/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/img/icon-180.png">
   <meta property="og:type" content="article"><meta property="og:site_name" content="Ohmwork Lab"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(cut(about, 158))}"><meta property="og:url" content="${here}"><meta property="og:image" content="${HOME}${img}"><meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/vendor/font/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/style.css">
   ${[trail, ...data].map((d) => `<script type="application/ld+json">${JSON.stringify(d).replace(/</g, '\\u003c')}</script>`).join('\n  ')}
 </head>
-<body data-screen="start" class="plain-page"${id ? ` data-practical="${id}"` : ''}>
+<body data-screen="start" class="plain-page" data-tone="${id ? TOPIC_LOOK[TOPIC_OF[id]][1] : 'green'}"${id ? ` data-practical="${id}"` : ''}>
   <a class="skip" href="#page">Skip to content</a>
   <header class="bar"><a class="brand" href="/" aria-label="Ohmwork Lab home"><img class="logo" src="/img/icon.svg" alt="" width="32" height="32"><span class="brand-name">Ohmwork Lab</span></a>
     <nav class="site-nav" aria-label="Main"><a href="/practicals/">Practicals</a><a href="/#/revise">Revise</a><a href="/#/progress">My progress</a></nav></header>
@@ -95,7 +95,7 @@ for (const id of ALL_IDS) {
       <section><h2>Evaluation and sources of error</h2>${p.evaluation}</section>
       <section><h2>Risk assessment</h2><ul class="plain">${p.safety.map((s) => `<li>${s}</li>`).join('')}</ul></section>
       <section><h2>Exam-style questions</h2>${QUESTIONS[id].map((q, i) => `<div class="ask"><h3>${i + 1}. ${esc(q.q)} <span>(${q.points.length} mark${q.points.length === 1 ? '' : 's'})</span></h3><details><summary>Show the mark points</summary><ul class="plain">${q.points.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details></div>`).join('')}<p><a class="btn primary" href="/#/revise?p=${id}">Practise these and keep track</a></p></section>
-      <section><h2>More ${esc(TOPIC_OF[id].toLowerCase())} practicals</h2><ul class="rv-list">${near.map((x) => `<li><a href="${url(x)}"><b>${esc(byPracticalId[x].title)}</b><span>${byPracticalId[x].levels.join(' and ')}</span></a></li>`).join('')}</ul></section>
+      <section><h2>More ${esc(TOPIC_OF[id].toLowerCase())} practicals</h2><ul class="rv-list">${near.map((x) => `<li style="${topicStyle(TOPIC_OF[x])}"><a href="${url(x)}"><b>${esc(byPracticalId[x].title)}</b><span>${byPracticalId[x].levels.join(' and ')}</span></a></li>`).join('')}</ul></section>
     </div></article>` });
 }
 const rowsOf = (list) => `<ul class="course-list">${list.map(({ id, tag }) => `<li><a href="${url(id)}"><img src="/img/p/${id}.webp" alt="" loading="lazy" width="200" height="150"><span>${tag ? `<em>${esc(tag)}</em>` : ''}<b>${esc(byPracticalId[id].title)}</b>${esc(byPracticalId[id].summary)}</span></a></li>`).join('')}</ul>`;

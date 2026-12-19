@@ -5,6 +5,7 @@ import * as M2 from './models2.js';
 import * as M3 from './models3.js';
 import * as M4 from './models4.js';
 import * as M5 from './models5.js';
+import * as P from './panels.js';
 
 export const CATEGORIES = [
   'Measuring instruments',
@@ -69,7 +70,7 @@ export const APPARATUS = [
   },
   {
     id: 'stopwatch', name: 'Stopwatch', category: 'Measuring instruments', levels: G,
-    build: M.stopwatch,
+    build: P.stopwatch,
     summary: 'Measures time intervals, such as the period of a pendulum or the time for a heater to warm a block.',
     resolution: '0.01 s (but your reaction time is about 0.2 s)',
     howTo: ['Reset to zero before starting.', 'Time several oscillations (e.g. 10) and divide, to reduce the effect of reaction time.', 'Start and stop at a clear marker, such as when a pendulum passes the centre.'],
@@ -92,7 +93,7 @@ export const APPARATUS = [
   },
   {
     id: 'balance', name: 'Top-pan balance', category: 'Measuring instruments', levels: G,
-    build: M.balance,
+    build: P.balance,
     summary: 'An electronic balance that measures mass in grams.',
     resolution: '0.01 g',
     howTo: ['Place it on a level surface away from draughts.', 'Press TARE to zero it, including with an empty container on the pan.', 'Add the object and wait for the reading to settle.'],
@@ -150,21 +151,21 @@ export const APPARATUS = [
   // ---------------------------------------------------------------- electricity
   {
     id: 'powerSupply', name: 'DC power supply', category: 'Electricity', levels: G,
-    build: M.powerSupply,
+    build: P.powerSupply,
     summary: 'Provides a steady, adjustable direct potential difference (voltage) to a circuit.',
     howTo: ['Turn it on only after checking the circuit.', 'Start at a low voltage and increase it.', 'Switch off between readings so components do not heat up.'],
     tips: ['Never connect the two terminals directly together — that is a short circuit.'],
   },
   {
     id: 'ammeter', name: 'Ammeter', category: 'Electricity', levels: G,
-    build: M.ammeter,
+    build: () => P.meter('A', 'AMMETER', 'DC 10 A'),
     summary: 'Measures current in amps (A). It must be connected in series, so the same current flows through it as through the component.',
     resolution: '0.01 A',
     howTo: ['Break the circuit and connect the ammeter into the gap (in series).', 'Current flows in at the red (+) terminal and out of the black (COM) terminal.', 'Check it reads zero before switching on.'],
   },
   {
     id: 'voltmeter', name: 'Voltmeter', category: 'Electricity', levels: G,
-    build: M.voltmeter,
+    build: () => P.meter('V', 'VOLTMETER', 'DC 200 V'),
     summary: 'Measures potential difference in volts (V). It is connected in parallel, across the component.',
     resolution: '0.01 V',
     howTo: ['Build the main circuit first, then add the voltmeter across the component.', 'Connect red (+) to the side nearer the positive terminal of the supply.'],
@@ -186,14 +187,14 @@ export const APPARATUS = [
 
   {
     id: 'signalGenerator', name: 'Signal generator', category: 'Electricity', levels: ['A-level', 'GCSE'],
-    build: M.signalGenerator,
+    build: P.signalGenerator,
     summary: 'Produces an alternating signal of chosen frequency, used to drive a vibration generator, loudspeaker or stretched string.',
     resolution: '0.1 Hz',
     howTo: ['Start with the amplitude low.', 'Adjust the frequency slowly to find resonance (e.g. standing waves on a string).'],
   },
   {
     id: 'oscilloscope', name: 'Oscilloscope', category: 'Electricity', levels: ['A-level'],
-    build: M.oscilloscope,
+    build: P.oscilloscope,
     summary: 'Displays how a voltage changes with time. Used to measure the period, frequency and amplitude of signals.',
     howTo: ['Use the time-base setting (s/div) and count squares to find the period T, then f = 1/T.', 'Use the Y-gain (V/div) to find the peak voltage.', 'Measure across several cycles to reduce uncertainty.'],
   },
@@ -370,7 +371,7 @@ export const APPARATUS = [
   },
   {
     id: 'digitalTimer', name: 'Digital timer', category: 'Measuring instruments', levels: ['A-level'],
-    build: M2.digitalTimer,
+    build: P.digitalTimer,
     summary: 'Powers the electromagnet, starts timing when the magnet is switched off and stops when the STOP circuit breaks.',
     resolution: '0.001 s',
     howTo: ['Wire the electromagnet to MAGNET and the trapdoor to STOP.', 'Close the trapdoor before releasing the ball.'],
@@ -426,7 +427,7 @@ export const APPARATUS = [
   },
   {
     id: 'counter', name: 'Counter (scaler)', category: 'Fields & nuclear', levels: G,
-    build: M2.counter,
+    build: P.counter,
     summary: 'Counts pulses from the GM tube over a time you choose. Count rate = counts ÷ time.',
     howTo: ['Count for a long time (e.g. 60 s or more) when the rate is low — radioactive decay is random.'],
   },
@@ -451,7 +452,7 @@ export const APPARATUS = [
   },
   {
     id: 'dataLogger', name: 'Data logger', category: 'Measuring instruments', levels: G,
-    build: M3.dataLogger,
+    build: P.dataLogger,
     summary: 'Times how long the card blocks each light gate, and calculates speeds and acceleration.',
     resolution: '0.001 s',
     howTo: ['Connect light gates to inputs A and B.', 'Enter the length of the card in its controls.', 'Gate A must be the first gate the trolley passes.'],
@@ -568,7 +569,7 @@ export const APPARATUS = [
   },
   {
     id: 'ohmmeter', name: 'Ohmmeter', category: 'Electricity', levels: G,
-    build: M.ohmmeter,
+    build: () => P.meter('Ω', 'OHMMETER', 'auto range'),
     summary: 'Measures the resistance of a component directly, using its own small battery.',
     resolution: '3 significant figures',
     howTo: ['Disconnect the component from any other circuit first.', 'Connect one lead to each end of the component.'],

@@ -126,11 +126,11 @@ export function lightGate() {
   }
   g.add(at(rodZ(0.004, 0.23, metal()), 0, 0.3, 0));
   const head = (z, col) => group(at(box(0.024, 0.024, 0.02, plastic(0x1e2227), 0.003), 0, 0, z), at(sphere(0.003, std(col, { emissive: col, emissiveIntensity: 1.2 }), 8), 0, 0, z * 0.88));
-  const heads = new THREE.Group();
+  const heads = new THREE.Group(); heads.userData.ctl = { key: 'h', kind: 'slide', axis: 'y', label: 'Beam height' };
   heads.add(head(-0.1, 0xff2010), head(0.1, 0x222222));
   const beam = mesh(new THREE.CylinderGeometry(0.0008, 0.0008, 0.18, 6), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }), { shadow: false });
   beam.rotation.x = PI / 2;
-  beam.userData.picker = true;
+  beam.userData.picker = beam.userData.soft = true;
   heads.add(beam);
   g.add(heads, at(terminal(0xf2c230), 0, 0.304, 0.05));
   g.userData.setHeight = (h) => { heads.position.y = h; };

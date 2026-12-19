@@ -1,6 +1,6 @@
 // Revise: short exam questions you mark yourself. Ones you get right come back later and later, and ones you miss come back soon.
 import { $, $$, esc, store, parse } from './ui.js';
-import { SPECS, TOPIC_OF, ALL_IDS, BOARDS, LEVELS } from './practicals/specs.js';
+import { topicStyle, SPECS, TOPIC_OF, ALL_IDS, BOARDS, LEVELS } from './practicals/specs.js';
 import { QUESTIONS } from './questions.js';
 import { mine } from './progress.js';
 import { tally } from './online.js';
@@ -35,7 +35,7 @@ export async function revisePage(page, q, live) {
       <form class="row">${radios('board', [['all', 'All boards'], ...BOARDS.map((b) => [b, b])], board)}${radios('level', [['all', 'Both levels'], ...LEVELS.map((l) => [l, l])], level)}</form>
       <dl class="cells rv-cells"><div><dt>to go over today</dt><dd>${back}</dd></div><div><dt>not tried yet</dt><dd>${list.length - seen.length}</dd></div><div><dt>remembered well</dt><dd>${firm} of ${list.length}</dd></div></dl>
       <button type="button" class="btn cta big" ${pick(list).length ? '' : 'disabled'}>${back ? `Go over ${Math.min(back, ROUND)} now` : pick(list).length ? 'Start 10 questions' : 'All done for today'}</button></div></header>
-      <div class="wrap progress"><section><h2>Pick a practical</h2><ul class="rv-list">${[...new Set(list.map((x) => x.id))].map((id) => { const n = QUESTIONS[id].filter((_, i) => (c[`${id}.${i}`]?.[0] || 0) >= 1).length; return `<li><a href="#/revise?p=${id}"><b>${esc(title(id))}</b><span>${n ? `${n} of 3 right` : esc(TOPIC_OF[id])}</span></a></li>`; }).join('')}</ul></section></div></div>`;
+      <div class="wrap progress"><section><h2>Pick a practical</h2><ul class="rv-list">${[...new Set(list.map((x) => x.id))].map((id) => { const n = QUESTIONS[id].filter((_, i) => (c[`${id}.${i}`]?.[0] || 0) >= 1).length; return `<li style="${topicStyle(TOPIC_OF[id])}"><a href="#/revise?p=${id}"><b>${esc(title(id))}</b><span>${n ? `${n} of 3 right` : esc(TOPIC_OF[id])}</span></a></li>`; }).join('')}</ul></section></div></div>`;
     $('form', page).onchange = (e) => { if (e.target.name === 'board') board = e.target.value; else level = e.target.value; store.set('vpl-board', board); store.set('vpl-level', level); const { name, value } = e.target; menu(); $(`input[name="${name}"][value="${value}"]`, page).focus(); };
     $('.cta', page).onclick = () => run(pick(all.filter((x) => fits(x.id, board, level))), menu);
   };

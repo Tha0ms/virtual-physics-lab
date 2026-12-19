@@ -31,6 +31,8 @@ export function woodTexture(base = BIRCH, { w = 512, h = 512, planks = 1, seed =
         for (let x = 0; x <= w; x += 16) ctx.lineTo(x, y + Math.sin((x / w) * Math.PI * 2 * f + o) * a);
         ctx.stroke();
       }
+      // fine fibres and pores, which you notice close up
+      for (let k = 0; k < (900 * ph) / 512; k++) { const len = 14 + r() * 70; ctx.fillStyle = r() > 0.35 ? `rgba(90,48,12,${(0.03 + r() * 0.1) * contrast})` : `rgba(255,240,212,${(0.04 + r() * 0.12) * contrast})`; ctx.fillRect(r() * w, i * ph + r() * ph, len, 0.5 + r() * 0.5); }
       ctx.restore();
       if (planks > 1) {
         ctx.fillStyle = 'rgba(50,26,8,.5)'; ctx.fillRect(0, i * ph, w, 1.6);
@@ -44,12 +46,14 @@ export function woodTexture(base = BIRCH, { w = 512, h = 512, planks = 1, seed =
 
 /** Laminate: a plain colour with fine flecks. */
 function laminateTexture() {
-  const t = canvasTexture(512, 512, (ctx) => {
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 512, 512);
+  const n = 1024, t = canvasTexture(n, n, (ctx) => {
+    ctx.fillStyle = '#f4f6f6'; ctx.fillRect(0, 0, n, n);
     const r = rnd(11);
-    for (let i = 0; i < 5200; i++) { ctx.fillStyle = r() > 0.5 ? `rgba(20,40,45,${r() * 0.2})` : `rgba(255,255,255,${r() * 0.5})`; const d = 0.6 + r() * 1.3; ctx.fillRect(r() * 512, r() * 512, d, d); }
+    for (let i = 0; i < 46000; i++) { // tiny flecks, drawn again across the edge so the pattern joins up
+      ctx.fillStyle = r() > 0.55 ? `rgba(16,34,40,${0.05 + r() * 0.17})` : `rgba(255,255,255,${0.1 + r() * 0.5})`; const d = 0.5 + r() * r() * 1.7, x = r() * n, y = r() * n; ctx.fillRect(x, y, d, d * (0.6 + r())); if (x + d > n) ctx.fillRect(x - n, y, d, d);
+    }
   });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 1.6);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 2);
   return t;
 }
 
@@ -61,6 +65,7 @@ function wallTexture() {
     ctx.fillStyle = SAGE; ctx.fillRect(0, rail, w, h - rail);
     ctx.fillStyle = '#fbf7ee'; ctx.fillRect(0, rail - 7, w, 10);
     ctx.fillStyle = 'rgba(40,50,45,.28)'; ctx.fillRect(0, rail + 3, w, 2);
+    const r = rnd(23); for (let i = 0; i < 16000; i++) { ctx.fillStyle = r() > 0.5 ? `rgba(70,60,45,${r() * 0.05})` : `rgba(255,255,255,${r() * 0.1})`; ctx.fillRect(r() * w, r() * h, 1 + r(), 1 + r()); } // the slight texture of rolled paint
     const shade = (x0, y0, x1, y1, a) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, `rgba(60,45,30,${a})`); g.addColorStop(1, 'rgba(60,45,30,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); };
     shade(0, h, 0, h * 0.72, 0.34); shade(0, 0, 0, h * 0.2, 0.18); shade(0, 0, w * 0.09, 0, 0.2); shade(w, 0, w * 0.91, 0, 0.2);
     ctx.fillStyle = '#fbf7ee'; ctx.fillRect(0, h - 17, w, 17); ctx.fillStyle = 'rgba(40,40,40,.25)'; ctx.fillRect(0, h - 18, w, 1.5); // skirting board
@@ -122,7 +127,7 @@ function posterTexture(title, color, items) {
 
 function bench({ w, d }, wood, top) {
   const g = new THREE.Group();
-  const slab = box(w, 0.04, d, std(BENCH_TOP, { roughness: 0.5, map: top }), 0.008);
+  const slab = box(w, 0.04, d, std(BENCH_TOP, { roughness: 0.38, map: top }), 0.008);
   slab.position.y = BENCH_Y - 0.02;
   slab.userData.benchTop = true;
   const lip = box(w - 0.012, 0.018, d - 0.012, std(0xb98a4f));
@@ -147,9 +152,11 @@ function bench({ w, d }, wood, top) {
 
 /** A soft dark patch on the floor, where furniture blocks the light. */
 let softPatch;
+let roundPatch;
+export const roundTexture = () => (roundPatch ||= canvasTexture(128, 128, (ctx) => { const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 60); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.58, 'rgba(0,0,0,.95)'); g.addColorStop(0.75, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128); }));
+export const patchTexture = () => (softPatch ||= canvasTexture(128, 128, (ctx) => { ctx.filter = 'blur(13px)'; ctx.fillStyle = '#000'; ctx.fillRect(24, 24, 80, 80); }));
 function contact(w, d, x, z) {
-  softPatch ||= canvasTexture(128, 128, (ctx) => { ctx.filter = 'blur(13px)'; ctx.fillStyle = '#000'; ctx.fillRect(24, 24, 80, 80); });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, d * 1.6), new THREE.MeshBasicMaterial({ map: softPatch, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.6, d * 1.6), new THREE.MeshBasicMaterial({ map: patchTexture(), transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.004, z);
   return m;
 }

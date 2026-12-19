@@ -69,10 +69,10 @@ export class Inspector {
 
   renderItem(it) {
     const w = this.world, B = w.B(it), def = it.def;
-    const controls = B.controls ? B.controls(it, w) : [];
+    const controls = B.controls ? B.controls(it, w) : [], real = this.real(it);
     const attachedTo = it.parent ? w.get(it.parent.uid) : null;
     const use = instrumentAction(it, w), write = this.writable?.(it) || [];
-    const html = controls.map((c, i) => this.controlHTML(c, i, it)).join('');
+    const html = controls.map((c, i) => this.controlHTML(real.has(c.key) && (c.type === 'range' || c.type === 'number') ? { ...c, type: 'real' } : c, i, it)).join('') + (real.size ? `<p class="insp-tip">${real.tip}</p>` : '');
     const markup = `
       <button class="close" aria-label="Close">&times;</button>
       <h3 class="insp-title">${esc(def.name)}</h3>
@@ -111,6 +111,9 @@ export class Inspector {
     q('[data-act="remove"]').onclick = () => { w.remove(it); this.interact.select(null); };
 
     controls.forEach((c, i) => {
+      this.el.querySelectorAll(`[data-step="${i}"]`).forEach((b) => { b.onclick = () => { w.set(it, c.key, it.state[c.key] + parseFloat(b.dataset.d)); this.render(); }; });
+      const typed = this.el.querySelector(`[data-type="${i}"]`); if (typed) typed.onchange = () => { const v = parseFloat(typed.value); if (Number.isFinite(v)) w.set(it, c.key, v); typed.value = it.state[c.key]; this.render(); };
+      if (real.has(c.key) && (c.type === 'range' || c.type === 'number')) return;
       const set = (v) => {
         it.state[c.key] = v;
         c.onChange?.(it, w);
@@ -142,9 +145,21 @@ export class Inspector {
     });
   }
 
+  /** The settings this item has a real knob, switch or slider for. */
+  real(it) {
+    if (it.real) return it.real;
+    const keys = new Set(), kinds = new Set(); it.obj.traverse((n) => { const c = n.userData.ctl; if (c?.key) { keys.add(c.key); kinds.add(c.kind); } });
+    const touch = matchMedia('(pointer: coarse)').matches; keys.tip = kinds.has('knob') ? (touch ? 'Drag a knob to turn it.' : 'Drag a knob to turn it, or point at it and scroll. Hold Shift to go slowly.') : kinds.has('slide') ? 'Drag the part itself to slide it.' : 'Click the switch itself, or use this one.';
+    return (it.real = keys);
+  }
+
   controlHTML(c, i, it) {
     const v = it.state[c.key];
     switch (c.type) {
+      case 'real': { // a knob on the instrument does this, so the card shows the value with small steps for fine work and for the keyboard
+        const big = c.type === 'real' && (c.max - c.min) / c.step > 60 ? c.step * 10 : 0, b = (d) => `<button class="btn xs" data-step="${i}" data-d="${d}" aria-label="${esc(c.label)} ${d > 0 ? 'up' : 'down'} ${Math.abs(d)}">${d > 0 ? '+' : '−'}${+Math.abs(d).toFixed(3)}</button>`;
+        return `<div class="insp-ctl"><span>${esc(c.label)}${c.unit ? '' : ` <output data-o="${i}">${esc(c.fmt ? c.fmt(v) : v)}</output>`}</span>${c.unit ? `<div class="num-row"><input type="number" data-type="${i}" aria-label="${esc(c.label)}" min="${c.min}" max="${c.max}" step="any" value="${v}"><span class="unit">${esc(c.unit)}</span></div>` : ''}<div class="fine">${big ? b(-big) : ''}${b(-c.step)}${b(c.step)}${big ? b(big) : ''}</div></div>`;
+      }
       case 'range':
         return `<label class="insp-ctl"><span>${esc(c.label)} <output data-o="${i}">${esc(c.fmt ? c.fmt(v) : v)}</output></span>
           <input type="range" data-c="${i}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}"></label>`;

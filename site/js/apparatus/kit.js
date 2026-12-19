@@ -8,8 +8,11 @@ export { THREE };
 
 export const std = (color, o = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, ...o });
-export const metal = (color = 0xb9bec5, o = {}) => std(color, { metalness: 0.85, roughness: 0.32, ...o });
-export const plastic = (color, o = {}) => std(color, { roughness: 0.42, ...o });
+/** Fine surface detail: moulded plastic is never perfectly smooth, and turned metal has faint lines. */
+let grain, brushed;
+const surface = (lines) => { const n = 256, t = canvasTexture(n, n, (c) => { const d = c.createImageData(n, n); for (let y = 0; y < n; y++) { const l = Math.random(); for (let x = 0; x < n; x++) { const v = 255 * (lines ? 0.72 + 0.28 * (0.75 * l + 0.25 * Math.random()) : 0.78 + 0.22 * Math.random()), i = (y * n + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } } c.putImageData(d, 0, 0); }, { k: 1 }); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); t.userData.shared = true; return t; };
+export const metal = (color = 0xb9bec5, o = {}) => std(color, { metalness: 0.9, roughness: 0.36, roughnessMap: (brushed ||= surface(true)), ...o });
+export const plastic = (color, o = {}) => std(color, { roughness: 0.48, roughnessMap: (grain ||= surface(false)), ...o });
 export const rubber = (color = 0x222222) => std(color, { roughness: 0.9 });
 export const glass = (color = 0xd8ecff, o = {}) =>
   new THREE.MeshStandardMaterial({
@@ -26,16 +29,18 @@ export function mesh(geo, material, { shadow = true } = {}) {
 }
 
 export function box(w, h, d, material, radius = 0) {
-  const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, 3, Math.min(radius, w / 2, h / 2, d / 2))
+  const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, 5, Math.min(radius, w / 2, h / 2, d / 2))
                        : new THREE.BoxGeometry(w, h, d);
   return mesh(g, material);
 }
 
 export function cyl(rTop, rBottom, h, material, seg = 32) {
+  if (seg >= 10) seg = Math.max(seg, Math.min(72, Math.round(28 + Math.max(rTop, rBottom) * 900))); // rounder the bigger it is
   return mesh(new THREE.CylinderGeometry(rTop, rBottom, h, seg), material);
 }
 
 export function sphere(r, material, seg = 24) {
+  seg = Math.max(seg, Math.min(64, Math.round(20 + r * 1400)));
   return mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), material);
 }
 
@@ -63,14 +68,17 @@ export function group(...children) {
   return g;
 }
 
-export function canvasTexture(w, h, draw) {
+/** Phones and tablets have small screens and little memory, so they get smaller pictures. */
+export const SHARP = globalThis.matchMedia?.('(pointer: coarse)').matches ? 1 : 2;
+/** A picture to paint on something. It is drawn at k times the size asked for, so it stays sharp close up. */
+export function canvasTexture(w, h, draw, { k = Math.max(1, Math.min(SHARP, 8192 / w, 8192 / h)) } = {}) {
   const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const ctx = c.getContext('2d'); if (k !== 1) ctx.scale(k, k);
   draw?.(ctx, w, h);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   t.userData.ctx = ctx;
   return t;
 }

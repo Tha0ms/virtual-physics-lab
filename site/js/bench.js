@@ -16,9 +16,10 @@ export function cleanBench(b) {
       if (!KEY.test(k) || BANNED.has(k)) continue;
       if (typeof v === 'boolean' || v === null) state[k] = v; else if (typeof v === 'number') state[k] = num(v, 1e5); else if (typeof v === 'string' && WORD.test(v)) state[k] = v;
     }
-    items.push({ uid: i.uid, type: i.type, x: num(i.x, 5), z: num(i.z, 5), yaw: num(i.yaw, 7), state, parent: i.parent ? { uid: uid(i.parent.uid), socket: String(i.parent.socket) } : null });
+    items.push({ uid: i.uid, type: i.type, x: num(i.x, 5), z: num(i.z, 5), yaw: num(i.yaw, 7), state, parent: i.parent ? { uid: uid(i.parent.uid), socket: String(i.parent.socket) } : null, ...(uid(i.on) ? { on: i.on } : {}) });
   }
   for (const i of items) if (i.parent && (!ids.has(i.parent.uid) || i.parent.uid === i.uid || !WORD.test(i.parent.socket))) i.parent = null;
+  for (const i of items) if (i.on && (!ids.has(i.on) || i.on === i.uid)) delete i.on;
   const leads = (Array.isArray(b.leads) ? b.leads : []).slice(0, 80).map((l) => ({ a: end(l?.a, ids), b: end(l?.b, ids), color: WORD.test(l?.color) ? l.color : 'red' })).filter((l) => l.a && l.b);
   return { v: 1, specs: b.specs === true, items, leads };
 }

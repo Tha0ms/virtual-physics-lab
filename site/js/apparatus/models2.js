@@ -4,6 +4,7 @@ import {
   THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, sphere, rodX, rodZ, at, group,
   canvasTexture, panel, lcd, labelTexture, scaleTexture, faceBox, lead, terminal, knob,
 } from './kit.js';
+import { button } from './panels.js';
 import { rule } from './models.js';
 
 const PI = Math.PI;
@@ -116,7 +117,7 @@ export function switchSPST() {
   const pivot = new THREE.Group(); pivot.position.set(-0.022, 0.022, 0);
   const lever = box(0.05, 0.004, 0.008, metal(0xc8a24a)); lever.position.x = 0.025;
   const handle = box(0.012, 0.012, 0.012, plastic(0xd23b3b), 0.003); handle.position.set(0.05, 0.004, 0);
-  pivot.add(lever, handle);
+  pivot.add(lever, handle); pivot.userData.ctl = { key: 'closed', kind: 'toggle', label: 'Switch' };
   g.add(contact, pivot, at(box(0.008, 0.012, 0.01, metal(0x888888)), -0.022, 0.019, 0));
   g.userData.setClosed = (c) => { pivot.rotation.z = c ? -0.04 : 0.6; };
   g.userData.setClosed(false);
@@ -135,7 +136,7 @@ export function switchSPDT() {
   const pivot = new THREE.Group(); pivot.position.set(0, 0.024, -0.008);
   const lever = box(0.004, 0.004, 0.034, metal(0xc8a24a)); lever.position.z = 0.017;
   const handle = box(0.012, 0.012, 0.012, plastic(0xf2c230), 0.003); handle.position.z = 0.036;
-  pivot.add(lever, handle);
+  pivot.add(lever, handle); pivot.userData.ctl = { key: 'pos', kind: 'toggle', label: 'Switch', values: ['A', 'B'] };
   const lbl = plate(0.05, 0.01, 'A   ·   B', { bg: '#24272c', fg: '#f2f2f2' }); lbl.position.set(0, 0.008, 0.0302);
   g.add(pA, pB, pivot, lbl);
   g.userData.setPosition = (p) => { pivot.rotation.y = p === 'A' ? 0.75 : p === 'B' ? -0.75 : 0; };
@@ -230,7 +231,9 @@ export function laser() {
   const warn = plate(0.03, 0.012, '⚠ LASER', { bg: '#f2c230', fg: '#111' });
   warn.position.set(-0.01, 0.07, 0.0092);
   const dot = sphere(0.0025, new THREE.MeshBasicMaterial({ color: 0x330000 }), 10); dot.position.set(0.0452, 0.07, 0);
-  const g = group(base, post, body, tip, warn, dot);
+  const sw = button({ key: 'on', kind: 'toggle', label: 'Laser' }, 0.0042, 0xd2322a); sw.rotation.y = -PI / 2; sw.position.set(-0.055, 0.07, 0);
+  const g = group(base, post, body, tip, warn, dot, sw);
+  g.userData.sync = (s) => sw.userData.dip(s.on ? 1 : 0);
   g.userData.dot = dot;
   g.userData.beamHeight = 0.07;
   g.userData.exitX = 0.046;
@@ -277,7 +280,7 @@ export function screen() {
   const post = cyl(0.005, 0.005, 0.02, metal(), 12); post.position.y = 0.017;
   const board = box(0.008, 0.16, 0.5, std(0xe6e9ec)); board.position.set(0.004, 0.1, 0);
   const W = 2048, H = 655, TOP = 0.18, HT = 0.16;
-  const tex = canvasTexture(W, H);
+  const tex = canvasTexture(W, H, null, { k: 1 });
   const face = panel(0.5, HT, tex, { basic: true });
   face.rotation.y = -PI / 2; face.position.set(-0.0005, 0.1, 0);
   const g = group(base, post, board, face);
@@ -324,7 +327,7 @@ export function rippleTank() {
   const g = new THREE.Group();
   const paper = mesh(new THREE.PlaneGeometry(0.5, 0.36), std(0xffffff));
   const W = 640, H = 460;
-  const tex = canvasTexture(W, H);
+  const tex = canvasTexture(W, H, null, { k: 1 });
   paper.material.map = tex;
   paper.rotation.x = -PI / 2; paper.position.y = 0.001;
   g.add(paper);

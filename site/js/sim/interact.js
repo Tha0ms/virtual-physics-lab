@@ -4,6 +4,8 @@ import { LEAD_COLOURS } from './world.js';
 import { Hand } from '../hand.js';
 import { DOOR } from '../room.js';
 
+const findControls = (o) => { const l = []; o.traverse((n) => { if (n.userData.ctl && n.userData.ctl.kind !== 'slide') l.push(n); }); return l; };
+
 export class Interact {
   constructor(lab, world, { onSelect, onHover, toast, onWiring, onHold, onDoor, stock }) {
     Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring, onHold, onDoor, stock });
@@ -27,6 +29,7 @@ export class Interact {
     // a yellow outline on the bench round the selected item, so its own colours stay true
     this.outline = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xf2c230, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
     this.outline.visible = false;
+    this.okColour = 0xf2c230;
     // something to click on over the door
     this.door = new THREE.Mesh(new THREE.BoxGeometry(0.16, DOOR.h, DOOR.w), new THREE.MeshBasicMaterial({ visible: false }));
     this.door.position.set(DOOR.x - 0.06, DOOR.h / 2, DOOR.z); this.door.userData.door = true;
@@ -39,6 +42,7 @@ export class Interact {
     const el = lab.renderer.domElement;
     const host = el.parentElement;
     host.addEventListener('pointerdown', (e) => this.down(e), true);
+    host.addEventListener('wheel', (e) => this.wheel(e), { capture: true, passive: false });
     window.addEventListener('pointermove', (e) => { this.pending = e; }); // handled once per frame, in flush()
     lab.beforeTick = () => this.flush();
     window.addEventListener('pointerup', (e) => this.up(e));
@@ -75,7 +79,17 @@ export class Interact {
       const termHit = hits.find((x) => x.object.userData.terminal && x.distance < h.distance + 0.015);
       if (termHit) return { terminal: termHit.object.userData.terminal, point: termHit.point };
       if (first && first.dist < h.distance) return first;
-      return { item, point: h.point };
+      let ctl = h.object; while (ctl && !ctl.userData.ctl && ctl.userData.uid === undefined) ctl = ctl.parent;
+      if (!ctl?.userData.ctl) for (const x of hits) { // a control just behind a thin rod still counts
+        if (x.distance > h.distance + 0.03) break; let c = x.object; if (c.userData.hull || x.distance < h.distance) continue;
+        while (c && !c.userData.ctl && c.userData.uid === undefined) c = c.parent; if (!c?.userData.ctl) continue;
+        let top = c; while (top && top.userData.uid === undefined) top = top.parent; if (top === o) { ctl = c; break; }
+      }
+      if (!ctl?.userData.ctl) { // and so does landing just beside a small knob or button
+        const at = new THREE.Vector3(), r = this.lab.renderer.domElement.getBoundingClientRect(); let near = e.pointerType === 'touch' ? 26 : 17;
+        for (const c of (item.ctls ||= findControls(item.obj))) { if (c.getWorldPosition(at).distanceTo(h.point) > 0.02) continue; const q = this.lab.toScreen(at), d = Math.hypot(q.x + r.left - e.clientX, q.y + r.top - e.clientY); if (d < near) { near = d; ctl = c; } }
+      }
+      return ctl?.userData.ctl ? { item, ctl: ctl.userData.ctl, part: ctl, point: h.point } : { item, point: h.point };
     }
     if (first) return first;
     // nothing solid under the pointer: try the invisible grab boxes (thin springs, wires…)
@@ -89,6 +103,23 @@ export class Interact {
     return null;
   }
 
+  /** Where the pointer is aiming: the top of something it could stand on, or else the bench. */
+  aim(e, moving) {
+    this.setNdc(e);
+    for (const h of this.raycaster.intersectObjects([this.lab.workspace], true)) {
+      const o = h.object; if (o.userData.picker || o.userData.hull || !o.visible || !h.face || moving.some((m) => isInside(o, m.obj))) continue;
+      const up = h.face.normal.clone().transformDirection(o.matrixWorld).y; if (up > 0.7) return h.point.clone();
+      break;
+    }
+    return this.benchPoint(e);
+  }
+
+  /** Show where it would come to rest: an outline, red if it can't go there. */
+  preview(item, x, z, moving) {
+    const w = this.world, d = this.drag; d.others ||= w.solid.others(item, new Set(moving)); const p = w.solid.parts(item), r = w.solid.rest(item, x, z, { p, others: d.others });
+    if (!d) return r.y; d.rest = r; return r.ok || r.y > w.Y ? r.y : w.Y;
+  }
+
   benchPoint(e, y = this.world.Y) {
     this.setNdc(e);
     this.plane.constant = -y;
@@ -99,7 +130,7 @@ export class Interact {
   // -------------------------------------------------------------- events
   down(e) {
     if (!this.enabled || e.button !== 0 || this.watching) return; // watching: a drag just looks around
-    const held = this.drag?.held ? this.drag : null;
+    const held = this.drag?.held ? this.drag : null; if (!held) this.pending = null; // an old movement is not part of this press
     const hit = this.pick(e, { skip: held?.item.obj });
     this.downAt = { x: e.clientX, y: e.clientY, hit };
     if (held) { held.fresh = false; return; } // a click puts it down; a drag looks around
@@ -108,11 +139,51 @@ export class Interact {
       this.lab.controls.enabled = false;
       this.lab.tween = null;
     }
+    if (hit?.ctl) { this.turn = { ...hit, x: e.clientX, y: e.clientY, at: this.level(hit), moved: 0 }; if (hit.ctl.kind === 'button') { hit.part.userData.dip?.(1); this.lab.invalidate(); } return; }
     if (hit?.item) {
       const p = this.benchPoint(e) || hit.item.obj.position.clone();
       const wp = new THREE.Vector3(); hit.item.obj.getWorldPosition(wp);
       this.drag = { item: hit.item, started: false, grab: hit.item.obj.worldToLocal(hit.point.clone()), offset: new THREE.Vector3(wp.x - p.x, 0, wp.z - p.z), from: wp.clone(), pointerId: e.pointerId };
     }
+  }
+
+  // ------------------------------------------------------ knobs and switches
+  /** How far round a knob or along a slider is, from 0 to 1. */
+  level({ item, ctl }) {
+    const v = item.state[ctl.key], c = this.world.setting(item, ctl.key); if (!c || typeof v !== 'number') return 0;
+    if (ctl.fine) return v; if (ctl.detents) { let b = 0; ctl.detents.forEach((d, i) => { if (Math.abs(d - v) < Math.abs(ctl.detents[b] - v)) b = i; }); return b / (ctl.detents.length - 1); }
+    return ctl.log ? Math.log(v / c.min) / Math.log(c.max / c.min) : (v - c.min) / (c.max - c.min);
+  }
+  turnTo({ item, ctl }, f) {
+    const c = this.world.setting(item, ctl.key); if (!c) return;
+    if (ctl.fine) { this.world.set(item, ctl.key, f); return; } f = Math.min(1, Math.max(0, f));
+    this.world.set(item, ctl.key, ctl.detents ? ctl.detents[Math.round(f * (ctl.detents.length - 1))] : ctl.log ? +(c.min * (c.max / c.min) ** f).toPrecision(3) : c.min + f * (c.max - c.min));
+  }
+  /** One click of a knob, or one notch of the scroll wheel. */
+  nudge(hit, way) {
+    const { item, ctl } = hit, c = this.world.setting(item, ctl.key); if (!c) return;
+    if (ctl.detents) this.turnTo(hit, this.level(hit) + way / (ctl.detents.length - 1)); else if (ctl.log) this.turnTo(hit, this.level(hit) + way * 0.02); else this.world.set(item, ctl.key, item.state[ctl.key] + way * c.step * (ctl.fine || c.max - c.min < 60 * c.step ? 1 : 5));
+  }
+  turning(e) {
+    const t = this.turn, dx = e.clientX - t.x, dy = t.y - e.clientY; t.moved = Math.max(t.moved, Math.hypot(dx, dy)); if (t.moved < 4) return;
+    const { ctl, item } = t, c = this.world.setting(item, ctl.key), slow = e.shiftKey ? 0.2 : 1;
+    if (ctl.kind === 'knob') this.turnTo(t, ctl.fine ? t.at + Math.round(((dx + dy) * slow) / 7) * c.step : t.at + ((dx + dy) * slow) / 260);
+    else if (ctl.kind === 'slide') { // follow the pointer along the rail, as it looks on the screen
+      const V = THREE.Vector3, a = t.part.getWorldPosition(new V()), q = item.obj.getWorldQuaternion(new THREE.Quaternion()), b = a.clone().add(new V(ctl.axis === 'x' ? 0.1 : 0, ctl.axis === 'y' ? 0.1 : 0, 0).applyQuaternion(q)), p = this.lab.toScreen(a), r = this.lab.toScreen(b), ux = r.x - p.x, uy = r.y - p.y, n = ux * ux + uy * uy, m = ((dx * ux - dy * uy) / Math.max(n, 400)) * 0.1 * slow;
+      this.turnTo(t, t.at + m / (ctl.axis === 'x' ? 0.2 : c.max - c.min));
+    }
+    this.lab.invalidate(); this.onHover?.({ item, ctl, point: t.point }, e);
+  }
+  turned(e) {
+    const t = this.turn; this.turn = null; this.downAt = null; this.lab.controls.enabled = true; const { ctl, item, part } = t;
+    if (ctl.kind === 'button') { part.userData.dip?.(0); if (t.moved < 12 && !this.world.press(item, ctl.press)) this.toast('That button does nothing just now.'); }
+    else if (t.moved < 5 && ctl.kind === 'toggle') this.world.set(item, ctl.key, ctl.values ? ctl.values[(ctl.values.indexOf(item.state[ctl.key]) + 1) % ctl.values.length] : !item.state[ctl.key]);
+    else if (t.moved < 5 && ctl.kind === 'knob') this.nudge(t, part.worldToLocal(t.point.clone()).x >= 0 ? 1 : -1); // click its right side to turn it up, left to turn it down
+    this.lab.invalidate();
+  }
+  wheel(e) {
+    if (!this.enabled || this.watching || !this.over?.ctl || !['knob', 'slide'].includes(this.over.ctl.kind) || !this.world.items.has(this.over.item.uid)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); this.roll = (this.roll || 0) - e.deltaY; if (Math.abs(this.roll) < 24) return; this.nudge(this.over, Math.sign(this.roll)); this.roll = 0; this.onHover?.(this.over, e);
   }
 
   /** Handle the latest pointer position. Runs once per drawn frame, however fast the mouse reports. */
@@ -128,6 +199,7 @@ export class Interact {
 
   move(e) {
     if (!this.enabled) return;
+    if (this.turn) { this.turning(e); return; }
     if (this.drag || this.wiring) { this.lab.invalidate(); this.lab.movingUntil = performance.now() + 250; }
     const d = this.drag;
     if (d?.held) { this.carry(e); return; }
@@ -138,19 +210,22 @@ export class Interact {
         d.lift = 0;
         if (d.item.parent) this.world.detach(d.item, { drop: false });
         this.world.applyRestPose(d.item);
+        d.top = this.world.riders(d.item).map((o) => [o, o.obj.position.clone().sub(d.item.obj.position)]); // anything standing on it comes too
+        d.moving = [d.item, ...d.top.map((t) => t[0])];
         this.select({ item: d.item });
         this.hover(null);
       }
       d.last = e;
       d.lift = Math.min(1, d.lift + 0.18); // pick it up smoothly
-      const p = this.benchPoint(e);
+      const p = this.aim(e, d.moving);
       if (!p) return;
       const x = p.x + d.offset.x, z = p.z + d.offset.z;
       const w = this.world;
       d.item.obj.position.x = THREE.MathUtils.clamp(x, w.edges.x0 - 0.1, w.edges.x1 + 0.1);
       d.item.obj.position.z = THREE.MathUtils.clamp(z, w.edges.z0 - 0.1, w.edges.z1 + 0.1);
-      const box = w.ownBox(d.item);
-      d.item.obj.position.y += w.Y + 0.03 * d.lift - box.min.y;
+      const o = d.item.obj.position, to = w.B(d.item).edge ? w.Y : this.preview(d.item, o.x, o.z, d.moving), low = w.solid.parts(d.item).base, want = to - low + 0.03 * d.lift;
+      o.y = d.y === undefined ? want : d.y + (want - d.y) * 0.45; d.y = o.y; if (Math.abs(want - o.y) > 0.001) this.lab.invalidate();
+      for (const [t, off] of d.top) t.obj.position.copy(o).add(off);
       // snap if the item is below a socket, or the pointer is over it on screen
       this.findSnap(d, e);
       return;
@@ -219,7 +294,8 @@ export class Interact {
       want.copy(d.snap.wp);
     } else if (d.over) {
       d.item.yaw = 0; w.applyRestPose(d.item);
-      want.set(p.x - d.mid.x, w.Y + d.low + 0.03, p.z - d.mid.z);
+      const a = this.aim(e, [d.item]) || p, x = a.x - d.mid.x, z = a.z - d.mid.z;
+      want.set(x, (w.B(d.item).edge ? w.Y : this.preview(d.item, x, z, [])) + d.low + 0.03, z);
     } else {
       const yaw = this.lab.controls.yaw, big = Math.max(d.size.x, d.size.z);
       d.item.yaw = yaw; w.applyRestPose(d.item);
@@ -245,9 +321,9 @@ export class Interact {
     const d = this.drag, w = this.world, o = d.item.obj;
     this.carry(e);
     if (!d.over && !d.snap) return false;
-    const from = o.position.clone(), p = this.benchPoint(e), snap = d.snap;
+    const from = o.position.clone(), p = this.aim(e, [d.item]), snap = d.snap;
     this.letGo();
-    if (snap && w.attach(d.item, snap.parent, snap.socket.id)) { /* it fits there */ } else if (!p) w.place(d.item, from.x, from.z); else { w.place(d.item, p.x - d.mid.x, p.z - d.mid.z); this.lab.glide(o, from); }
+    if (snap && w.attach(d.item, snap.parent, snap.socket.id)) { /* it fits there */ } else { const u = p ? p.x - d.mid.x : from.x, v = p ? p.z - d.mid.z : from.z; w.place(d.item, u, v, { nudge: true }); this.lab.glide(o, from); }
     w.changed('items');
     if (innerWidth > 620) this.select({ item: d.item }); // on a phone the settings card would cover the bench
     return true;
@@ -255,6 +331,7 @@ export class Interact {
 
   up(e) {
     if (!this.enabled) return;
+    if (this.turn) { if (this.pending) this.flush(); this.turned(e); return; }
     if (this.drag?.held) {
       this.lab.controls.enabled = true;
       const a = this.downAt, d = this.drag; this.downAt = null;
@@ -279,11 +356,13 @@ export class Interact {
       const w = this.world;
       if (d.snap) {
         const ok = w.attach(d.item, d.snap.parent, d.snap.socket.id);
-        if (!ok && w.items.has(d.item.uid) && !d.item.parent) w.place(d.item, d.from.x, d.from.z);
+        if (!ok && w.items.has(d.item.uid) && !d.item.parent) w.place(d.item, d.from.x, d.from.z, { nudge: true });
       } else {
         const p = d.item.obj.position.clone();
-        w.place(d.item, p.x, p.z);
+        const tops = d.top.map(([o]) => [o, o.obj.position.clone()]);
+        w.place(d.item, p.x, p.z, { nudge: true });
         this.lab.glide(d.item.obj, p); // set it down rather than dropping it
+        for (const [o, was] of tops) this.lab.glide(o.obj, was);
       }
       w.changed('move');
       return;
@@ -358,10 +437,11 @@ export class Interact {
   }
 
   hover(hit, e) {
-    const item = hit?.item || null;
+    const item = hit?.item || null; this.over = hit;
     this.lab._setHover(item ? item.obj : null);
     this.hoverTerm = hit?.terminal || null;
     this.hoverAt = hit?.item || hit?.lead || hit?.stock || hit?.door ? (hit.point || null) : null;
+    this.lab.renderer.domElement.style.cursor = hit?.ctl ? (hit.ctl.kind === 'slide' ? (hit.ctl.axis === 'x' ? 'ew-resize' : 'ns-resize') : hit.ctl.kind === 'knob' ? 'grab' : 'pointer') : hit ? 'pointer' : '';
     this.onHover?.(hit, e);
   }
 
@@ -389,6 +469,8 @@ export class Interact {
     if (drag?.started) hand.set({ kind: 'grip', at: drag.item.obj.localToWorld(drag.grab.clone()) });
     else if (this.hoverTerm && world.get(this.hoverTerm.uid) && (this.wiring || !idle)) hand.set({ kind: this.wiring ? 'pinch' : 'point', at: world.termWorld(world.get(this.hoverTerm.uid), this.hoverTerm.id) });
     else if (this.wiring && this.band.visible) { const p = this.band.geometry.attributes.position; hand.set({ kind: 'pinch', at: new THREE.Vector3().fromBufferAttribute(p, 1) }); }
+    else if (this.turn) hand.set({ kind: this.turn.ctl.kind === 'button' || this.turn.ctl.kind === 'toggle' ? 'point' : 'pinch', at: this.turn.point });
+    else if (this.over?.ctl && !idle && !this.lab.tween) hand.set({ kind: 'point', at: this.over.point });
     else if (this.hoverAt && !idle && !this.lab.tween) hand.set({ kind: drag ? 'grip' : 'open', at: this.hoverAt });
     else hand.set({ kind: 'rest' });
     hand.update(Math.max(dt || 0.016, 0.004));
@@ -399,7 +481,7 @@ export class Interact {
     const show = !!it && !it.parent && !this.world.B(it).edge;
     if (show) {
       const b = this.world.ownBox(it);
-      const key = [b.min.x, b.max.x, b.min.z, b.max.z].map((v) => v.toFixed(3)).join();
+      const key = [b.min.x, b.max.x, b.min.z, b.max.z, this.drag?.rest?.y ?? b.min.y, this.drag?.rest?.ok === false ? 1 : 0].map((v) => v.toFixed(3)).join();
       if (key !== this.outlineKey) {
         this.outlineKey = key;
         const w = (b.max.x - b.min.x) / 2 + 0.014, d = (b.max.z - b.min.z) / 2 + 0.014, size = `${w.toFixed(3)},${d.toFixed(3)}`;
@@ -410,7 +492,8 @@ export class Interact {
           o.geometry.dispose();
           o.geometry = new THREE.ShapeGeometry(shape, 6).rotateX(-Math.PI / 2);
         }
-        o.position.set((b.min.x + b.max.x) / 2, this.world.Y + 0.0015, (b.min.z + b.max.z) / 2);
+        o.position.set((b.min.x + b.max.x) / 2, (this.drag?.rest ? this.drag.rest.y : b.min.y) + 0.0015, (b.min.z + b.max.z) / 2);
+        o.material.color.setHex(this.drag?.rest && !this.drag.rest.ok ? 0xe0483a : this.okColour);
         this.lab.invalidate();
       }
     }

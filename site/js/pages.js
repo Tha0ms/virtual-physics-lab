@@ -1,14 +1,12 @@
 // The screens outside the lab: home, practicals library and the start page for a practical.
 import { refresh } from './online.js';
 import { $, $$, esc, store, savedWork, started, picture, MODES } from './ui.js';
-import { BOARDS, LEVELS, TOPICS, TOPIC_OF, ALL_IDS, countFor } from './practicals/specs.js';
+import { BOARDS, LEVELS, TOPICS, TOPIC_OF, ALL_IDS, countFor, topicStyle } from './practicals/specs.js';
 import { pendulumWave } from './wave.js';
 
-/** The same colours as the labels on the apparatus cupboards. */
-const TOPIC_COLOUR = { 'Forces and motion': '#c8352b', Materials: '#2f6fde', Electricity: '#b7791f', Waves: '#1e8a5a', 'Thermal physics': '#c2571a', Fields: '#6b46a8', 'Quantum and nuclear': '#a8327d' };
 const TOUR = [
   ['watch', 'Watch it done', 'Each step is acted out in 3D, from setting up to the graph, with the key points labelled.', 'A circuit being built in the lab, with labels on two lamps and the method ticked off beside it'],
-  ['do', 'Do it yourself', 'Fetch the kit, wire it up, read the real scales. It tells you what went wrong, not just that it did.', 'Measuring the length of a pendulum by dragging a line along a ruler'],
+  ['do', 'Do it yourself', 'Fetch the kit, wire it up, read the real scales. It tells you what went wrong, not just that it did.', 'A gloved hand turning the voltage knob on a power supply, with an ammeter and voltmeter showing the readings'],
   ['mark', 'Get it marked', 'Write it up and see how AQA, Edexcel or OCR would mark it, with what to add for the next mark.', 'A finished graph, with a write-up marked six out of six'],
 ];
 
@@ -20,7 +18,7 @@ const tableFilled = (s) => (s.rows || []).filter((r) => Object.values(r).some((v
 
 // ------------------------------------------------------------------ home
 export async function homePage(page, _params, live) {
-  const tiles = LEVELS.map((l) => `<div class="course-row"><h3>${l}</h3>${BOARDS.map((b) => `<a href="${href({ board: b, level: l })}"><b>${countFor(b, l)}</b><span>${b}</span></a>`).join('')}</div>`).join('');
+  const tiles = LEVELS.map((l) => `<div class="course-row"><h3>${l}</h3>${BOARDS.map((b, i) => `<a style="--t:${['#c8352b', '#2a63cf', '#0c7852'][i]}" href="${href({ board: b, level: l })}"><b>${countFor(b, l)}</b><span>${b}</span></a>`).join('')}</div>`).join('');
   const first = [['g-waves', 'Waves in a ripple tank', 'GCSE'], ['a7-pendulum', 'Find g with a pendulum', 'A-level'], ['g-ramp', 'Race a trolley down a ramp', 'GCSE'], ['a2-interference', 'Split a laser beam', 'A-level']];
   page.innerHTML = `
     <section class="hero">
@@ -37,29 +35,20 @@ export async function homePage(page, _params, live) {
 
     <section class="wrap" id="continue" hidden></section>
 
-    <section class="tour wrap">
-      <h2>From “what’s a fiducial marker?” to full marks</h2>
-      <div class="tour-in">
+    <section class="wrap mosaic">
+      <div class="courses"><div><h2>Find your course</h2><p>How many practicals match each specification</p></div>${tiles}</div>
+      <div class="tour">
+        <h2>From “what’s a fiducial marker?” to full marks</h2>
         <div class="tour-tabs" role="tablist" aria-label="How it works">${TOUR.map(([k, t, x], n) => `<button type="button" role="tab" id="tour-${k}" aria-selected="${!n}" aria-controls="tour-pic"><b>${t}</b><span>${x}</span></button>`).join('')}</div>
         <div class="tour-pic" id="tour-pic" role="tabpanel" aria-labelledby="tour-watch">${TOUR.map(([k, , , alt], n) => `<img src="img/site/tour-${k}.webp" alt="${alt}" width="1280" height="744" ${n ? 'class="off" loading="lazy"' : ''} decoding="async">`).join('')}</div>
       </div>
-    </section>
-
-    <section class="courses"><div class="wrap">
-      <div class="courses-text"><h2>Find your course</h2><p>Each number is how many practicals match that specification. There’s extra practice for every topic too.</p><a class="btn ghost" href="#/practicals">Browse all ${ALL_IDS.length}</a></div>
-      <div class="course-rows">${tiles}</div>
-    </div></section>
-
-    <section class="wrap starters"><h2>Good ones to start with</h2>
-      <div class="starter-grid">${first.map(([id, t, l]) => `<a href="#/practical/${id}" style="--t:${TOPIC_COLOUR[TOPIC_OF[id]]}">${picture(id)}<span><b>${t}</b>${l}</span></a>`).join('')}</div>
-    </section>
-
-    <section class="free"><img src="img/site/sandbox.webp" alt="The lab, with a circuit and an oscilloscope on the bench" width="1600" height="800" loading="lazy" decoding="async">
-      <div class="wrap"><div><h2>No instructions. Just the kit.</h2><p>The sandbox gives you cupboards of apparatus and an empty bench. Build any circuit, bend any beam, break nothing. Leave the door alone.</p><a class="btn cta" href="#/sandbox">Open the sandbox</a> <a class="btn ghost" href="#/labs">My labs</a></div></div></section>
-
-    <section class="wrap duo">
-      <div><h2>Teaching a class?</h2><p>Set practicals with one link, then collect marks and write-ups. Nobody needs an account, and there’s nothing to install.</p><a class="btn" href="#/class">See how it works</a></div>
-      <div><h2>Found a bug? Got an idea?</h2><p>This lab is still growing. Tell us what’s broken, confusing or missing.</p><button type="button" class="btn" data-feedback>Give feedback</button></div>
+      <div class="free"><img src="img/site/sandbox.webp" alt="A signal generator wired to an oscilloscope on the bench, with a meter stacked on top" width="900" height="760" loading="lazy" decoding="async">
+        <div><h2>No instructions. Just the kit.</h2><p>Cupboards of apparatus and an empty bench. Build any circuit, bend any beam, break nothing. Leave the door alone.</p><div class="row"><a class="btn cta" href="#/sandbox">Open the sandbox</a><a class="btn ghost" href="#/labs">My labs</a></div></div></div>
+      ${first.map(([id, t, l]) => `<a class="starter" href="#/practical/${id}" style="${topicStyle(TOPIC_OF[id])}">${picture(id)}<span><b>${t}</b>${l}</span></a>`).join('')}
+      <a class="tile" data-tone="red" href="#/revise"><h2>Revise</h2><p>Quick exam-style questions on every practical. The ones you miss come back sooner.</p><span class="go">Start 10 questions</span></a>
+      <a class="tile" data-tone="violet" href="#/leaderboard"><h2>Leaderboard</h2><p>Race other students to read a scale, and climb the table.</p><span class="go">See who’s top</span></a>
+      <a class="tile" data-tone="green" href="#/class"><h2>Teaching a class?</h2><p>Set practicals with one link, then collect marks and write-ups. Nothing to install.</p><span class="go">See how it works</span></a>
+      <div class="tile" data-tone="orange"><h2>Found a bug? Got an idea?</h2><p>This lab is still growing. Tell us what’s broken, confusing or missing.</p><button type="button" class="btn cta" data-feedback>Give feedback</button></div>
     </section>`;
 
   pendulumWave($('#wave')); refresh();
@@ -90,8 +79,8 @@ function progressText(p, s) {
 }
 
 function card(p, { code = '', note = '', to = `#/practical/${p.id}` } = {}) {
-  return `<a class="card" href="${to}">
-    <span class="card-pic">${picture(p.id)}<span class="topic" style="--t:${TOPIC_COLOUR[p.topic]}">${esc(p.topic)}</span></span>
+  return `<a class="card" href="${to}" style="${topicStyle(p.topic)}">
+    <span class="card-pic">${picture(p.id)}</span>
     <span class="card-body"><span class="card-title">${esc(p.title)}</span>
     ${note ? `<span class="card-note">${esc(note)}</span>` : `<span class="card-sum">${esc(p.summary)}</span>`}
     ${code ? `<span class="code">${esc(code)}</span>` : ''}</span></a>`;
@@ -115,14 +104,13 @@ export async function libraryPage(page, params, live) {
         ${seg('board', 'Exam board', [['all', 'All boards'], ...BOARDS.map((b) => [b, b])])}
         ${seg('level', 'Level', [['all', 'Both levels'], ...LEVELS.map((l) => [l, l])])}
         <input type="search" name="q" placeholder="Search" aria-label="Search practicals" value="${esc(f.q)}">
-        <fieldset class="chips"><legend class="sr">Topic</legend>${[['all', 'All topics'], ...TOPICS.map((t) => [t, t])].map(([v, t]) => `<label ${TOPIC_COLOUR[v] ? `style="--t:${TOPIC_COLOUR[v]}"` : 'class="any"'}><input type="radio" name="topic" value="${esc(v)}" ${f.topic === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>
+        <fieldset class="chips"><legend class="sr">Topic</legend>${[['all', 'All topics'], ...TOPICS.map((t) => [t, t])].map(([v, t]) => `<label ${v === 'all' ? 'class="any"' : `style="${topicStyle(v)}"`}><input type="radio" name="topic" value="${esc(v)}" ${f.topic === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>
       </form></div></div>
     <div class="wrap lib"><div id="results" aria-live="polite"></div></div>`;
   const form = $('.filters', page);
   form.onsubmit = (e) => e.preventDefault();
   const draw = () => {
     const sections = library(f);
-    $('#results', page).classList.toggle('by-topic', f.board === 'all'); // the headings already say the topic
     $('#results', page).innerHTML = sections.map((s) => `
       <section><h2>${esc(s.title)}</h2>${s.note ? `<p class="muted">${esc(s.note)}</p>` : ''}
         <div class="grid">${s.items.map(({ p, code }) => { const w = savedWork(p.id); return card(p, { code, note: started(w) ? progressText(p, w) : '' }); }).join('')}</div>
@@ -154,7 +142,7 @@ export async function startPage(page, id, live) {
     : `<ul class="codes"><li>Extra practice · ${p.levels.join(' and ')}</li></ul>`;
   page.innerHTML = `
     <article class="start"><div class="band"><div class="wrap">
-      <nav class="trail" aria-label="Breadcrumb"><a href="#/practicals">Practicals</a><span class="topic" style="--t:${TOPIC_COLOUR[p.topic]}">${esc(p.topic)}</span></nav>
+      <nav class="trail" aria-label="Breadcrumb"><a href="#/practicals">Practicals</a><span class="topic">${esc(p.topic)}</span></nav>
       <div class="start-top">
         <div>
           <h1>${esc(p.title)}</h1>
@@ -166,19 +154,16 @@ export async function startPage(page, id, live) {
           </div>
         </div>
         <div class="start-pic">${picture(p.id, 'p', `The finished set-up for ${p.title}`)}</div>
-      </div></div></div><div class="wrap">
-
-      <section><h2>What you’ll use</h2>
+      </div></div></div><div class="wrap start-sheets">
+      <section class="sheet full"><h2>What you’ll use</h2>
         <ul class="kit">${p.kit.map((k) => `<li>${picture(k.id, 'a')}<span>${k.qty > 1 ? `${k.qty} × ` : ''}${esc(byId[k.id]?.name || k.id)}</span></li>`).join('')}</ul>
       </section>
-      <div class="cols">
-        <section><h2>Variables</h2>
-          <dl class="vars"><dt>You change</dt><dd>${p.variables.independent}</dd><dt>You measure</dt><dd>${p.variables.dependent}</dd><dt>You keep the same</dt><dd>${p.variables.control.join('; ')}</dd></dl>
-        </section>
-        <section><h2>Staying safe in a real lab</h2><ul class="plain">${p.safety.map((s) => `<li>${s}</li>`).join('')}</ul></section>
-      </div>
-      <section class="physics"><h2>The physics</h2>${p.theory}</section>
-      <section class="try-q"><div><h2>Test yourself</h2><p>Three exam-style questions on this practical, with the mark points.</p></div><a class="btn primary" href="#/revise?p=${id}">Answer 3 questions</a></section>
+      <section class="sheet"><h2>Variables</h2>
+        <dl class="vars"><dt>You change</dt><dd>${p.variables.independent}</dd><dt>You measure</dt><dd>${p.variables.dependent}</dd><dt>You keep the same</dt><dd>${p.variables.control.join('; ')}</dd></dl>
+      </section>
+      <section class="sheet"><h2>Staying safe in a real lab</h2><ul class="plain">${p.safety.map((s) => `<li>${s}</li>`).join('')}</ul></section>
+      <section class="sheet"><h2>The physics</h2>${p.theory}</section>
+      <section class="sheet"><h2>Test yourself</h2><p>Three exam-style questions on this practical, with the mark points.</p><a class="btn primary" href="#/revise?p=${id}">Answer 3 questions</a></section>
     </div></article>`;
   $('#restart', page)?.addEventListener('click', () => { store.remove(`vpl-prac-${id}`); location.hash = `#/practical/${id}/${mode}`; });
   // fetch the 3D engine while they read this page, so the lab opens straight away

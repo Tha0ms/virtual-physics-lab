@@ -43,7 +43,7 @@ export const gHooke = {
       demo: async (c) => {
         const sp = c.item('spring');
         const p = sp.obj.localToWorld(V(0.075, 0, 0));
-        const st2 = c.role('stand2', 'clampStand', { x: p.x + 0.19, z: p.z - 0.006, state: { h: 0.6, angle: 180 } });
+        const st2 = c.role('stand2', 'clampStand', { x: p.x, z: p.z - 0.196, state: { h: 0.68, angle: -90 } });
         const r = c.role('rule', 'metreRule', { x: 0.5, z: 0.45 });
         c.attach(r, st2, 'clamp');
       },
@@ -58,7 +58,7 @@ export const gHooke = {
       title: 'Hang the mass hanger on the spring',
       text: '<p>Drag the <b>mass hanger</b> onto the bottom of the spring, and put a set of slotted masses on the bench.</p>',
       check: (c) => (c.attachedTo(c.find('massHanger'), 'spring') ? true : 'Hang the mass hanger on the spring.'),
-      demo: async (c) => { c.role('masses', 'slottedMasses', { x: 0.45, z: 0.45 }); const h = c.role('hanger', 'massHanger', { x: 0.6, z: 0.45 }); c.attach(h, 'spring', 'hook'); c.item('spring').rt.steady = true; },
+      demo: async (c) => { c.role('masses', 'slottedMasses', { x: 0.64, z: 0.3 }); const h = c.role('hanger', 'massHanger', { x: 0.64, z: 0.47 }); c.attach(h, 'spring', 'hook'); c.item('spring').rt.steady = true; },
     },
     {
       phase: 'do',

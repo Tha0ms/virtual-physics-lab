@@ -493,7 +493,10 @@ export class LabScreen {
       text = `${it.def.name}: ${t?.label || hit.terminal.id}`;
     } else if (hit.stock) text = hit.stock.id ? byId[hit.stock.id].name : `${hit.stock.unit.cat} cupboard`;
     else if (hit.door) text = 'Door';
-    else if (hit.item) text = hit.item.def.name;
+    else if (hit.ctl) { // say what a knob does and what it's set to
+      const c = this.world.setting(hit.item, hit.ctl.key), v = hit.item.state[hit.ctl.key], o = c?.options?.find((x) => x[0] === v);
+      text = hit.ctl.label + (hit.ctl.kind === 'button' ? '' : hit.ctl.kind === 'toggle' ? `: ${typeof v === 'string' ? v : hit.ctl.key === 'closed' ? (v ? 'closed' : 'open') : v ? 'on' : 'off'}` : c ? `: ${o ? o[1] : c.fmt ? c.fmt(v) : `${v} ${c.unit || ''}`}` : '');
+    } else if (hit.item) text = hit.item.def.name;
     else if (hit.lead) text = hit.lead.kind === 'mech' ? 'String' : 'Lead';
     if (!text) { tip.hidden = true; return; }
     const r = $('#stage').getBoundingClientRect();

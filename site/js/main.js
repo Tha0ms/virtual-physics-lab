@@ -13,6 +13,7 @@
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
 import { $, $$, store, toast, MODES } from './ui.js';
 import { returning, start, refresh, me, joinFirst, tally } from './online.js';
+import { TOPIC_LOOK, TOPIC_OF } from './practicals/specs.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
 const PAGES = { admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, labs: async (...a) => (await import('./labs.js')).labsPage(...a), community: async (...a) => (await import('./labs.js')).communityPage(...a), revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
@@ -77,6 +78,13 @@ const places = new Map();
 let here = null;
 
 let token = 0;
+/** Every page has its own colour; a practical has its topic's. */
+const TONES = { practicals: 'green', revise: 'red', leaderboard: 'violet', progress: 'blue', class: 'green', labs: 'magenta', community: 'magenta', privacy: 'blue', safety: 'orange', terms: 'blue', admin: 'blue' };
+function paint(section, id) {
+  const tone = (section === 'practical' && TOPIC_LOOK[TOPIC_OF[id]]?.[1]) || (Object.hasOwn(TONES, section) && TONES[section]) || 'yellow';
+  document.body.dataset.tone = tone; $('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--band').trim();
+}
+
 async function route() {
   const mine = ++token;
   if (here && !page.hidden) places.set(here, scrollY);
@@ -91,7 +99,7 @@ async function route() {
   $('#toast').hidden = true; // its Undo belongs to the screen being left
 
   if (section === 'sandbox') {
-    title = 'Sandbox';
+    title = 'Sandbox'; paint('home');
     const l = await openLab(() => mine === token);
     if (!l || mine !== token) return;
     l.sandbox(); tally({ see: 'sandbox' });
@@ -102,14 +110,14 @@ async function route() {
     }
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: false });
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {
-    const l = await openLab(() => mine === token, mode === 'demo');
+    paint(section, id); const l = await openLab(() => mine === token, mode === 'demo');
     if (!l || mine !== token) return;
     const p = await l.practical(id, mode);
     if (!p) { location.replace('#/practicals'); return; }
     title = p.title; tally({ open: id, watch: mode === 'demo' });
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: true });
   } else {
-    leaveLab(['practicals', 'leaderboard', 'revise', 'labs', 'community'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
+    paint(section, id); leaveLab(['practicals', 'leaderboard', 'revise', 'labs', 'community'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
     const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;

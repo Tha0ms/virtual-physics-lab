@@ -6,8 +6,9 @@ import { BEHAVIOURS } from './behaviours.js';
 import './behaviours2.js';
 import './behaviours3.js';
 import { solveCircuit, elementCurrent } from './circuit.js';
-import { MAIN_BENCH } from '../room.js';
+import { MAIN_BENCH, patchTexture, roundTexture } from '../room.js';
 import { render } from './render.js';
+import { Solids, GAP } from './solid.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpBox = new THREE.Box3();
@@ -30,12 +31,28 @@ export class World {
     this.netsDirty = true;
     this.edges = { x0: MAIN_BENCH.x - MAIN_BENCH.w / 2, x1: MAIN_BENCH.x + MAIN_BENCH.w / 2, z0: MAIN_BENCH.z - MAIN_BENCH.d / 2, z1: MAIN_BENCH.z + MAIN_BENCH.d / 2 };
     this.bounds = { x0: this.edges.x0 + 0.06, x1: this.edges.x1 - 0.06, z0: this.edges.z0 + 0.06, z1: this.edges.z1 - 0.06 };
+    this.solid = new Solids(this);
     this.fx = new THREE.Group();
     this.fx.name = 'fx';
     lab.scene.add(this.fx);
     this.leadGroup = new THREE.Group();
     lab.scene.add(this.leadGroup);
     lab.tick((dt) => this.step(dt), { workspace: false });
+  }
+
+  /** What a setting allows: its range, step and choices. */
+  setting(item, key) { return (this.B(item).controls?.(item, this) || []).find((c) => c.key === key); }
+  /** Change a setting, from a knob, a switch or the card. */
+  set(item, key, v) {
+    const c = this.setting(item, key), B = this.B(item); if (!c) return false;
+    if (c.type === 'range' || c.type === 'number') { v = Math.round((Math.min(c.max, Math.max(c.min, v)) - c.min) / c.step) * c.step + c.min; v = +v.toFixed(6); if (c.type === 'number' && c.min === 1 && v > 1) v = Math.round(v / c.step) * c.step; }
+    if (item.state[key] === v) return false;
+    item.state[key] = v; c.onChange?.(item, this); B.apply?.(item, this); this.changed('state'); return true;
+  }
+  /** Press one of an instrument's buttons. */
+  press(item, n) {
+    const b = (this.B(item).controls?.(item, this) || []).filter((c) => c.type === 'buttons').flatMap((c) => c.items)[n]; if (!b || b.disabled) return false;
+    b.run(this); if (this.items.has(item.uid)) { this.B(item).apply?.(item, this); this.changed('state'); } return true;
   }
 
   B(item) { return BEHAVIOURS[item.type] || {}; }
@@ -130,12 +147,14 @@ export class World {
   remove(item) {
     if (!item || !this.items.has(item.uid)) return;
     for (const c of this.children(item)) this.detach(c);
+    const above = this.riders(item, false);
     if (item.parent) this.detach(item, { drop: false });
     this.leads.filter((l) => l.a.uid === item.uid || l.b.uid === item.uid).forEach((l) => this.removeLead(l, false));
     this.B(item).unmount?.(item, this);
     item.obj.parent?.remove(item.obj);
-    disposeTree(item.obj);
+    disposeTree(item.obj); this._unshade(item);
     this.items.delete(item.uid);
+    this.drop(above);
     this.netsDirty = true;
     this.changed('items');
   }
@@ -173,16 +192,38 @@ export class World {
     item.obj.rotation.set(r.x || 0, item.yaw || 0, r.z || 0, 'YXZ');
   }
 
-  /** Put an unattached item on the bench at (x, z). */
-  place(item, x, z) {
+  /** Everything standing on an item. all: and everything standing on that. */
+  riders(item, all = true) {
+    const out = this.all().filter((o) => o.on === item.uid && !o.parent);
+    return all ? out.flatMap((o) => [o, ...this.riders(o)]) : out;
+  }
+  /** What something is standing on was taken away, so let it fall to whatever is underneath. */
+  drop(list) {
+    for (const it of list) {
+      if (!this.items.has(it.uid) || it.parent) continue;
+      const was = it.obj.position.clone(); this.place(it, was.x, was.z, { nudge: true }); this.lab.glide?.(it.obj, was, 260);
+    }
+  }
+
+  /**
+   * Put an unattached item down at (x, z): on the bench, or on top of whatever is there. Anything standing on it comes too.
+   * nudge: if it won't fit there, move it to the nearest place where it does.
+   */
+  place(item, x, z, { nudge = false } = {}) {
     const B = this.B(item);
     if (B.edge) return this.placeOnEdge(item, x, z);
+    const top = this.riders(item), from = item.obj.position.clone(), turned = item.obj.rotation.y, rel = top.map((o) => [o, o.obj.position.clone().sub(from), (o.yaw || 0) - turned]);
     this.applyRestPose(item);
     x = THREE.MathUtils.clamp(x, this.bounds.x0, this.bounds.x1);
     z = THREE.MathUtils.clamp(z, this.bounds.z0, this.bounds.z1);
     item.obj.position.set(x, this.Y + 1, z);
-    const box = this.ownBox(item);
-    item.obj.position.y += this.Y - box.min.y + 0.0012; // a hair above the bench so flat things don't flicker
+    const p = this.solid.parts(item), others = this.solid.others(item, new Set(top));
+    let r = nudge ? this.solid.settle(item, x, z, { p, others }) : { x, z, ...this.solid.rest(item, x, z, { p, others }) };
+    if (!r.ok && !nudge) r = { x, z, y: this.Y, on: null }; // told exactly where to go
+    item.on = r.on?.uid ?? null;
+    item.obj.position.set(r.x, r.y - p.base + GAP, r.z); // a hair above, so flat things don't flicker
+    const turn = (item.yaw || 0) - turned;
+    for (const [o, d, yaw] of rel) { d.applyAxisAngle(UP, turn); o.yaw = (item.yaw || 0) + yaw; this.applyRestPose(o); o.obj.position.copy(item.obj.position).add(d); }
     this.changed('move');
   }
 
@@ -298,11 +339,13 @@ export class World {
       if (res === 'consumed' || res === false) { this.changed('attach'); return res === 'consumed'; }
     }
     if (child.parent) this.detach(child, { drop: false });
-    child.parent = { uid: parent.uid, socket: socketId };
+    const above = this.riders(child, false);
+    child.parent = { uid: parent.uid, socket: socketId }; child.on = null;
     parent.obj.add(child.obj);
     this.updateAttached(child);
     this.B(child).onAttach?.(child, parent, this);
     PB.onChildAttach?.(parent, child, this);
+    this.drop(above);
     this.netsDirty = true;
     this.changed('attach');
     return true;
@@ -328,7 +371,7 @@ export class World {
     this.B(child).onDetach?.(child, parent, this);
     if (parent) this.B(parent).onChildDetach?.(parent, child, this);
     child.yaw = parent ? parent.obj.rotation.y : child.yaw;
-    if (drop) { const p = child.obj.position; this.place(child, p.x, p.z); }
+    if (drop) { const p = child.obj.position; this.place(child, p.x, p.z, { nudge: true }); }
     this.netsDirty = true;
     this.changed('attach');
   }
@@ -534,7 +577,21 @@ export class World {
   }
 
   // -------------------------------------------------------------------- step
+  /** The soft dark patch where something touches what it stands on. Without it, things look as if they float. */
+  _shade(it) {
+    const hide = it.parent || it.lifted || this.B(it).edge; if (hide) { if (it.shade) it.shade.visible = false; return; }
+    if (!it.shade || it.shade.userData.yaw !== (it.yaw || 0)) {
+      this._unshade(it); const p = this.solid.parts(it), feet = this.solid.at(p, 0, 0, 0).filter((f) => f.y0 < 0.006 && 4 * f.hx * f.hz > 4e-5).sort((a, b) => b.hx * b.hz - a.hx * a.hz).slice(0, 4);
+      const g = new THREE.Group(), paint = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); this.shadeMats ||= [paint(patchTexture()), paint(roundTexture())];
+      for (const f of feet) { const grow = 0.008 + Math.min(f.hx, f.hz) * 0.1, m = new THREE.Mesh((this.shadeGeo ||= new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2)), this.shadeMats[Math.abs(f.hx / f.hz - 1) < 0.08 ? 1 : 0]); m.scale.set(2 * f.hx + grow, 1, 2 * f.hz + grow); m.position.set(f.x, 0, f.z); m.rotation.y = f.yaw; m.renderOrder = 1; g.add(m); }
+      g.userData.yaw = it.yaw || 0; g.userData.base = p.base; g.userData.uid = it.uid; it.shade = g; (this.shades ||= new Set()).add(g); this.lab.scene.add(g); render.dirty = true;
+    }
+    it.shade.visible = true; it.shade.position.set(it.obj.position.x, it.obj.position.y + it.shade.userData.base - 0.0006, it.obj.position.z);
+  }
+  _unshade(it) { it.shade?.parent?.remove(it.shade); it.shade = null; }
+
   step(dtReal) {
+    if (this.shades) for (const g of this.shades) if (!this.items.has(g.userData.uid) || this.items.get(g.userData.uid).shade !== g) { g.parent?.remove(g); this.shades.delete(g); render.dirty = true; this.lab.invalidate(); } // its apparatus has been put away
     if (!this.items.size && !this.leads.length) return;
     const dtTotal = this.paused ? 0 : dtReal * this.timeScale;
     const nSub = Math.max(1, Math.ceil(dtTotal / 0.02));
@@ -553,7 +610,9 @@ export class World {
     }
     for (const it of this.items.values()) {
       this.B(it).frame?.(it, this, dtReal);
+      if (it.obj.userData.sync?.(it.state, it)) render.dirty = true; // knobs and lamps follow the settings
       if (it.terms.length) this.syncPickers(it);
+      this._shade(it);
     }
     for (const l of this.leads) this._updateLeadMesh(l);
     // redraw only if something visible changed
@@ -571,7 +630,7 @@ export class World {
       specs: !!this.specs,
       items: this.all().map((it) => ({
         uid: it.uid, type: it.type, x: +it.obj.position.x.toFixed(4), z: +it.obj.position.z.toFixed(4), yaw: +(it.yaw || 0).toFixed(4),
-        state: it.state, parent: it.parent,
+        state: it.state, parent: it.parent, ...(it.on ? { on: it.on } : {}),
       })),
       leads: this.leads.map((l) => ({ a: l.a, b: l.b, color: l.color })),
     };
@@ -582,7 +641,9 @@ export class World {
     this.specs = !!data?.specs; // are the safety specs on?
     this.changed('specs');
     if (!data?.items) return;
-    for (const d of data.items) {
+    // whatever is underneath goes down first
+    const under = new Map(data.items.map((d) => [d.uid, d])), level = (d) => { let n = 0, o = d.on; while (o && n < 12) { n += 1; o = under.get(o)?.on; } return n; };
+    for (const d of [...data.items].sort((a, b) => level(a) - level(b))) {
       if (!byId[d.type]) continue;
       this.spawn(d.type, { x: d.x, z: d.z, yaw: d.yaw, state: d.state, uid: d.uid });
     }

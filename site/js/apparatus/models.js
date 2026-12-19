@@ -5,6 +5,7 @@ import {
   THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, sphere, rodX, rodZ, at, group,
   canvasTexture, panel, lcd, labelTexture, scaleTexture, faceBox, lead, terminal, knob,
 } from './kit.js';
+import { rocker } from './panels.js';
 
 const PI = Math.PI;
 
@@ -220,7 +221,8 @@ export function clampStand({ rodHeight = 0.8, height = 0.5, angle = 0, reach = 0
     jawRod,
   );
   jaws.position.x = reach + 0.02;
-  pivot.add(boss, screw, screwHead, arm, jaws);
+  const grab = group(boss, screw, screwHead); grab.userData.ctl = { key: 'h', kind: 'slide', axis: 'y', label: 'Clamp height' }; // loosen the boss and slide it
+  pivot.add(grab, arm, jaws);
   /** Turn the jaws to grip something flat and vertical (like a metre rule) instead of hanging things. */
   g.add(pivot);
   const r = reach + 0.02;
@@ -492,6 +494,7 @@ export function rheostat({ slider = 0.5 } = {}) {
     at(box(0.026, 0.016, 0.024, plastic(0x24272c), 0.003), 0, 0.074, 0),
     at(box(0.004, 0.018, 0.004, metal(0xc8a24a)), 0, 0.063, 0),
   );
+  slide.userData.ctl = { key: 'f', kind: 'slide', axis: 'x', label: 'Slider' };
   const g = group(end(-L / 2), end(L / 2), tube, bar, slide,
     at(terminal(0xd23b3b), -L / 2, 0.07, 0.012),
     at(terminal(0x1b1b1b), L / 2, 0.07, 0.012),
@@ -574,15 +577,17 @@ export function rayBox({ beam = false, beamLength = 0.25 } = {}) {
   const slit = panel(0.002, 0.03, null, { basic: true });
   slit.material = new THREE.MeshBasicMaterial({ color: beam ? 0xfff3b0 : 0x333333 });
   slit.rotation.y = PI / 2; slit.position.set(0.0645, 0.02, 0);
-  const g = group(body, front, slit);
-  for (let i = 0; i < 5; i++) g.add(at(box(0.07, 0.003, 0.004, plastic(0x2b2f36)), -0.01, 0.071, -0.024 + i * 0.012));
+  const sw = rocker({ key: 'on', label: 'Lamp' }, { w: 0.011, h: 0.018 }); sw.position.set(-0.032, 0.04, 0.0415);
+  const g = group(body, front, slit, sw); g.userData.sync = (s) => sw.userData.set(s.on);
+  for (let i = 0; i < 5; i++) g.add(at(box(0.07, 0.0006, 0.004, std(0x08090b)), -0.01, 0.0701, -0.024 + i * 0.012));
   g.add(lead([[-0.06, 0.02, 0], [-0.1, 0.01, 0.02], [-0.16, 0.003, 0.05]], 0x1b1b1b, { r: 0.0025, plugs: false }));
+  g.children.at(-1).userData.soft = true; // its cable gets out of the way
   const beamMesh = mesh(new THREE.PlaneGeometry(1, 0.004), new THREE.MeshBasicMaterial({
     color: 0xfff1a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
   }), { shadow: false });
   beamMesh.rotation.x = -PI / 2;
   beamMesh.position.y = 0.0012;
-  beamMesh.userData.noPick = true;
+  beamMesh.userData.noPick = beamMesh.userData.soft = true;
   g.add(beamMesh);
   g.userData.setBeam = (on, len = beamLength) => {
     beamMesh.visible = on;

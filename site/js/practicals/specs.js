@@ -65,6 +65,9 @@ const BY_TOPIC = {
   'Fields': 'a10-force-on-wire a-force-length a11-search-coil a-emf-frequency',
   'Quantum and nuclear': 'a12-inverse-square e-gamma-absorption a-half-life o-planck',
 };
+/** Each topic's colour and what you write on it. tone: the matching page colour in style.css. */
+export const TOPIC_LOOK = { 'Forces and motion': ['#c8352b', 'red'], Materials: ['#2a63cf', 'blue'], Electricity: ['#ffc629', 'yellow'], Waves: ['#0c7852', 'green'], 'Thermal physics': ['#bd4a10', 'orange'], Fields: ['#6b46a8', 'violet'], 'Quantum and nuclear': ['#a82a78', 'magenta'] };
+export const topicStyle = (t) => { const [c, tone] = TOPIC_LOOK[t] || []; return c ? `--t:${c};--to:${tone === 'yellow' ? '#17150f' : '#fff'}` : ''; };
 export const TOPICS = Object.keys(BY_TOPIC);
 export const TOPIC_OF = Object.fromEntries(Object.entries(BY_TOPIC).flatMap(([t, ids]) => ids.split(' ').map((id) => [id, t])));
 export const ALL_IDS = Object.keys(TOPIC_OF);

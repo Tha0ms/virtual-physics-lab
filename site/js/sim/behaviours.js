@@ -30,9 +30,12 @@ export function hangingMass(w, item, socketId) {
 }
 
 /** Mass in grams of an item and anything resting on it. */
+/** Grams, for things whose mass isn't part of a practical. */
+const HEAVY = { powerSupply: 2400, oscilloscope: 4200, signalGenerator: 1900, ammeter: 320, voltmeter: 320, ohmmeter: 320, dataLogger: 410, digitalTimer: 620, counter: 540, rheostat: 900, clampStand: 1800, beaker: 110, ramp: 2100, stopwatch: 60, laser: 240, rayBox: 380, micrometer: 180, metreRule: 120, ruler30: 22, glassBlock: 190, lightGate: 260, loudspeaker: 350, microphone: 90, cellHolder: 60, fixedResistor: 40, filamentLamp: 45, capacitor: 50, diode: 40, led: 40, thermistor: 40, ldr: 40, switchSPST: 55, switchSPDT: 60, gClamp: 420, hammer: 300, goggles: 70, tracingSheet: 5, setSquare: 14, protractor: 9, thermometer: 18, newtonMeter: 85, screen: 310, leadPot: 1600, leslieCube: 640, planeMirror: 60 };
 export function massOf(w, item) {
   const B = w.B(item);
-  let m = typeof B.mass === 'function' ? B.mass(item) : B.mass || 0;
+  let m = typeof B.mass === 'function' ? B.mass(item) : B.mass ?? HEAVY[item.type] ?? 0;
+  for (const r of w.riders(item, false)) m += massOf(w, r);
   for (const c of w.children(item)) if (c.parent.socket !== 'clamp') m += massOf(w, c);
   return m;
 }
@@ -90,6 +93,7 @@ export const BEHAVIOURS = {
     frame(it, w) {
       const onPan = w.occupant(it, 'pan');
       let m = onPan ? massOf(w, onPan) : 0;
+      for (const r of w.riders(it, false)) m += massOf(w, r); // anything else standing on it
       // force on a current-carrying wire pushes back on the magnets
       if (onPan?.type === 'magnetYoke') m += forceOnYoke(w, onPan) / G * 1000;
       it.rt.raw = m;
@@ -275,6 +279,7 @@ export const BEHAVIOURS = {
   },
 
   trapdoor: {
+    fits: ['clampStand', 'electromagnet'],
     terminals: [{ id: '+', pos: [0.045, 0.036, -0.035] }, { id: '-', pos: [0.045, 0.036, 0.035] }],
     init: () => ({ open: false }),
     apply(it) { it.obj.userData.setOpen(it.state.open); },
@@ -686,6 +691,7 @@ export const BEHAVIOURS = {
     },
   },
   searchCoil: {
+    fits: ['fieldCoil'],
     terminals: [{ id: 'a', pos: [-0.018, 0.028, 0.03] }, { id: 'b', pos: [0.018, 0.028, 0.03] }],
     init: () => ({ angle: 0 }),
     apply(it) { it.obj.userData.setAngle((it.state.angle * PI) / 180); },
