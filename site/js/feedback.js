@@ -1,9 +1,9 @@
-// The feedback box. With an INBOX address (see inbox/worker.js) it sends notes there privately. Until then they can be copied,
-// or posted on the project's GitHub page. An INBOX address also has to be added to connect-src in index.html.
+// The feedback box. On ohmworklab.pages.dev it sends notes to a private inbox (functions/feedback.js).
+// Anywhere else, such as a copy on your own computer, notes can be copied or posted on the project's GitHub page.
 // Notes are also kept in this browser, so a list can be built up and worked through later.
 import { $, esc, store, parse, toast } from './ui.js';
 
-const REPO = 'https://github.com/Tha0ms/virtual-physics-lab', KEY = 'vpl-notes', INBOX = '';
+const REPO = 'https://github.com/Tha0ms/virtual-physics-lab', KEY = 'vpl-notes', INBOX = /(^|\.)ohmworklab\.pages\.dev$/.test(location.hostname) ? '/feedback' : '';
 const KINDS = [['bug', 'Something’s broken'], ['idea', 'I have an idea'], ['confusing', 'Something’s confusing'], ['physics', 'The physics looks wrong']];
 const notes = () => { const n = parse(store.get(KEY)); return Array.isArray(n) ? n : []; };
 const errors = [];
@@ -44,7 +44,7 @@ export function openFeedback() {
       <label class="tick"><input type="checkbox" name="about" checked><span>Add details that help us find the problem</span></label><pre>${esc(about)}</pre>
       <p class="fb-say" role="alert"></p>
       <div class="row">${INBOX ? '<button class="btn primary" value="send">Send it</button><button class="btn" value="copy">Copy it</button>' : '<button class="btn primary" value="copy">Copy it</button><button class="btn" value="post">Post it on GitHub</button>'}<button class="btn quiet" value="keep">Save for later</button></div>
-      <p class="muted">${INBOX ? 'Only the people who make Ohmwork can read it. We can’t reply, so leave out names, schools and contact details.' : 'Copy it and send it to whoever shared this site with you. Posting on GitHub is optional: posts are public and need an account, so leave out names, schools and contact details.'}</p></form>
+      <p class="muted">${INBOX ? 'Only the people who make Ohmwork Lab can read it. We can’t reply, so leave out names, schools and contact details.' : 'Copy it and send it to whoever shared this site with you. Posting on GitHub is optional: posts are public and need an account, so leave out names, schools and contact details.'}</p></form>
     <div class="fb-saved"></div></div>`;
   draw();
   const form = $('form', box), say = $('.fb-say', box);
@@ -59,7 +59,7 @@ export function openFeedback() {
     const list = notes().filter((x) => x.text !== text); list.unshift(n); store.set(KEY, JSON.stringify(list.slice(0, 60)));
     if (how === 'send') {
       const b = e.submitter || $('[value=send]', form); b.disabled = true; say.textContent = '';
-      const sent = await fetch(INBOX, { method: 'POST', body: JSON.stringify({ kind: n.kind, where: n.where, text: n.text, about: n.about }), credentials: 'omit' }).then((r) => r.ok, () => false); // plain text, so no preflight
+      const sent = await fetch(INBOX, { method: 'POST', body: JSON.stringify({ kind: n.kind, where: n.where, text: n.text, about: n.about }), credentials: 'omit', referrerPolicy: 'same-origin' }).then((r) => r.ok, () => false); // plain text, so no preflight
       b.disabled = false;
       if (sent) { store.set(KEY, JSON.stringify(notes().filter((x) => x.at !== n.at))); toast('Sent. Thank you.'); closeFeedback(); return; }
       say.textContent = 'That didn’t send. It’s saved on this device, so you can try again later or copy it.';

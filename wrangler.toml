@@ -1,0 +1,9 @@
+# Cloudflare Pages: site/ is the website, functions/ is the feedback inbox.
+name = "ohmworklab"
+pages_build_output_dir = "site"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ohmwork-notes"
+database_id = "6a2388fd-1b91-4211-b960-f825e6107aea"

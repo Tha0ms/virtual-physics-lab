@@ -103,7 +103,7 @@ async function route() {
     window.scrollTo(0, places.get(here) || 0);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
   }
-  document.title = title ? `${title} · Ohmwork` : 'Ohmwork: physics practicals in 3D';
+  document.title = title ? `${title} · Ohmwork Lab` : 'Ohmwork Lab: physics practicals in 3D';
   $$('[data-nav]').forEach((a) => {
     const on = a.dataset.nav === (section === 'practical' ? 'practicals' : section);
     a.toggleAttribute('aria-current', on);

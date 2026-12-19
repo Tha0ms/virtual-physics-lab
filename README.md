@@ -1,4 +1,4 @@
-# Ohmwork
+# Ohmwork Lab
 
 *Do your Ohmwork.* Formerly Virtual Physics Lab.
 
@@ -26,12 +26,12 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
 - Work is saved in the browser. Works with a mouse or touch on Chromebooks, laptops, tablets and phones.
 - The 3D engine only loads when someone opens the lab, only draws when something changes, and simplifies itself on slow
   devices. Add `?quality=low`, `medium` or `high` before the `#` in the address to force a setting, or `?fps` for a meter.
-- No build step and no server: plain HTML, CSS and JavaScript modules. [Three.js](https://threejs.org) (MIT) and the
+- No build step: plain HTML, CSS and JavaScript modules. [Three.js](https://threejs.org) (MIT) and the
   Atkinson Hyperlegible Next font (OFL) are bundled in `site/vendor/`.
 
 The board codes were compiled from published summaries of the specifications. Check them against the official documents.
 
-Live site: https://tha0ms.github.io/virtual-physics-lab/
+Live site: https://ohmworklab.pages.dev/
 
 ## Screens and links
 
@@ -70,7 +70,8 @@ site/
     stage.js              acting out a demo: things flying in, leads being drawn, pinned labels
     board.js              the whiteboard where Watch plots the graph
     ui.js                 shared helpers
-    feedback.js           the feedback box: makes a GitHub issue, or text to copy
+    feedback.js           the feedback box: sends a private note, or text to copy
+    moved.js              sends visitors on from the old address
     wave.js               the pendulum wave on the home page
     lab.js, room.js       renderer, camera and the room
     graph.js              scatter graph with best-fit line
@@ -136,7 +137,7 @@ The check/demo context `c` has helpers such as `c.find(type)`, `c.role(name, typ
 ## Security
 
 A Content-Security-Policy in `index.html` lets only this site's own files load or run. If you change the import map, update
-its `sha256` in the policy. There is no server, no account and no third-party script, and progress codes are checked and
+its `sha256` in the policy. The only server code is the feedback inbox, and there is no account and no third-party script, and progress codes are checked and
 escaped before they are shown.
 
 ## Leaderboard and stats
@@ -146,12 +147,22 @@ Rivals swap codes or challenge links, which hold a nickname from a fixed list an
 
 ## Feedback inbox
 
-`inbox/` is a small Cloudflare Worker that takes feedback notes into a private database. It is not deployed yet. Once it is, put
-its address in `INBOX` in `js/feedback.js` and in `connect-src` in `index.html`, and update the privacy page.
+`functions/feedback.js` takes notes from the feedback box into a private database. They can't be read from the web. To read them:
+
+```bash
+npx wrangler@4 d1 execute ohmwork-notes --remote --command "SELECT * FROM notes ORDER BY at DESC"
+```
 
 ## Hosting
 
-Hosted free on GitHub Pages. `.github/workflows/pages.yml` publishes `site/` on every push to `main`.
+Hosted free on Cloudflare Pages as the project `ohmworklab`. To publish, sign in once with `npx wrangler@4 login`, then:
+
+```bash
+npx wrangler@4 pages deploy --branch main
+```
+
+The old address, https://tha0ms.github.io/virtual-physics-lab/, still gets a copy from `.github/workflows/pages.yml` on every
+push. It sends visitors to the new address, unless they have work saved in that browser.
 
 To publish changes from a new session or computer:
 
@@ -159,4 +170,4 @@ To publish changes from a new session or computer:
 git clone https://github.com/Tha0ms/virtual-physics-lab.git
 ```
 
-then edit, commit and `git push` — the site updates about a minute later.
+then edit, commit, `git push` and deploy as above.
