@@ -24,14 +24,29 @@ async function openLab(current, watching = false) {
       lab ||= new LabScreen();
     } catch (e) {
       console.error(e);
-      if (current()) loadFailed();
+      if (current() && !(await retry()) && current()) loadFailed();
       return null;
     }
+    try { sessionStorage.removeItem('vpl-retry'); } catch { /* blocked */ }
     window.__labscreen = lab; // handy for debugging in the console
   }
   lab.enter();
   if (!watching && store.get('vpl-seen-help') !== '3') openHelp(); // nothing to learn before just watching
   return lab;
+}
+
+/**
+ * One file failing to arrive (a busy server, a train tunnel, an update going out mid-visit) stops the whole lab.
+ * Fetch fresh copies of everything and start again, twice at most, before troubling the student.
+ */
+async function retry() {
+  let n = 0;
+  try { n = +sessionStorage.getItem('vpl-retry') || 0; if (n >= 2) { sessionStorage.removeItem('vpl-retry'); return false; } sessionStorage.setItem('vpl-retry', n + 1); } catch { return false; }
+  await new Promise((r) => setTimeout(r, 700 + n * 1500));
+  const files = new Set(performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin) && /\.js(\?|$)/.test(u)));
+  await Promise.allSettled([...files].map((u) => fetch(u, { cache: 'reload' })));
+  location.reload();
+  return true;
 }
 
 function loadFailed() {

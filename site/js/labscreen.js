@@ -38,6 +38,7 @@ export class LabScreen {
       onWiring: (w) => this.wireBar(w),
       onDoor: () => this.tryDoor(),
     });
+    this.clock();
     this.instruments = new Instruments({ world, el: $('#instrument'), mode: () => (this.mode === 'practical' ? this.session.mode : 'guided'), onChange: () => this.session.liveChecks() });
     this.inspector.onUse = (it) => { this.closeStock(); this.interact.select(null); this.instruments.show(it); };
     lab.controls.busy = () => !$('#help').hidden || this.instruments.open;
@@ -68,6 +69,17 @@ export class LabScreen {
 
   // ------------------------------------------------------------- lifecycle
   enter() { this.interact.enabled = true; this.lab.setActive(true); }
+
+  /** The wall clock tells the real time. Speed up or pause an experiment and it does the same, then finds its way back. */
+  clock() {
+    let ahead = 0;
+    this.lab.tick((dt) => {
+      const w = this.world, speed = w.paused ? 0 : w.timeScale;
+      if (speed !== 1) { ahead += (speed - 1) * dt; this.lab.invalidate(); } else if (ahead) { ahead *= Math.exp(-dt * 2.5); if (Math.abs(ahead) < 1) ahead = 0; this.lab.invalidate(); }
+      const n = new Date();
+      this.lab.room.userData.setClock(n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds() + n.getMilliseconds() / 1000 + ahead);
+    }, { workspace: false });
+  }
 
   // -------------------------------------------------------------- the door
   /** Nobody leaves before writing a conclusion. */

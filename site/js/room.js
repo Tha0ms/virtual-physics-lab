@@ -218,6 +218,19 @@ function clutter() {
   return g;
 }
 
+/** Someone very small, for anyone who looks closely. */
+function visitor() {
+  const g = new THREE.Group(), orange = std(0xd97757), black = std(0x1a1210);
+  const part = (w, h, d, x, y, z, m = orange) => g.add(at(box(w, h, d, m), x, y, z));
+  part(0.11, 0.066, 0.06, 0, 0.062, 0);
+  for (const s of [-1, 1]) { part(0.02, 0.02, 0.03, s * 0.065, 0.058, 0); part(0.0095, 0.02, 0.003, s * 0.0275, 0.069, 0.0305, black); }
+  for (const x of [-0.044, -0.021, 0.021, 0.044]) part(0.012, 0.03, 0.03, x, 0.015, 0);
+  g.scale.setScalar(0.9);
+  g.position.set(BACK_BENCH.x - BACK_BENCH.w / 2 + 0.11, BENCH_Y, BACK_BENCH.z + BACK_BENCH.d / 2 - 0.09);
+  g.rotation.y = 0.45;
+  return g;
+}
+
 function spectrumTexture() {
   return canvasTexture(2048, 340, (ctx, w, h) => {
     ctx.fillStyle = '#14202e'; ctx.fillRect(0, 0, w, h);
@@ -236,8 +249,6 @@ function clockTexture() {
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(128, 128, 128, 0, 7); ctx.fill();
     ctx.translate(128, 128); ctx.strokeStyle = '#1b2733'; ctx.lineCap = 'round';
     for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.lineWidth = i % 3 === 2 ? 9 : 4; ctx.beginPath(); ctx.moveTo(0, -108); ctx.lineTo(0, i % 3 === 2 ? -86 : -94); ctx.stroke(); }
-    const now = new Date(), m = now.getMinutes() / 60, hand = (a, l, t, c = '#1b2733') => { ctx.save(); ctx.rotate(a * Math.PI * 2); ctx.strokeStyle = c; ctx.lineWidth = t; ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(0, -l); ctx.stroke(); ctx.restore(); };
-    hand(((now.getHours() % 12) + m) / 12, 56, 11); hand(m, 84, 7); hand(0.62, 90, 2.5, '#c8352b');
   });
 }
 
@@ -300,6 +311,8 @@ export function buildRoom(scene) {
     room.add(p);
   }
   const clock = group(at(mesh(new THREE.CircleGeometry(0.16, 32), std(0xffffff, { map: clockTexture() }), { shadow: false }), 0, 0, 0.022), (() => { const r = cyl(0.175, 0.175, 0.04, std(0x2b333b), 32); r.rotation.x = Math.PI / 2; return r; })());
+  // hands that turn (see setClock)
+  const hands = [[0.011, 0.075, 0x1b2733, 0.026], [0.008, 0.115, 0x1b2733, 0.029], [0.0035, 0.125, 0xc8352b, 0.032]].map(([w, l, c, z]) => { const h = group(at(box(w, l + 0.02, 0.002, std(c)), 0, l / 2 - 0.01, z)); clock.add(h); return h; });
   clock.position.set(3.65, 2.3, -ROOM.d / 2 + 0.02);
   room.add(clock);
   const em = mesh(new THREE.PlaneGeometry(4.2, 0.7), std(0xffffff, { map: spectrumTexture() }), { shadow: false });
@@ -346,7 +359,7 @@ export function buildRoom(scene) {
   main.position.set(MAIN_BENCH.x, 0, MAIN_BENCH.z);
   const back = bench(BACK_BENCH, wood, top);
   back.position.set(BACK_BENCH.x, 0, BACK_BENCH.z);
-  room.add(main, back, clutter(), contact(MAIN_BENCH.w, MAIN_BENCH.d, 0, 0), contact(BACK_BENCH.w, BACK_BENCH.d, 0, BACK_BENCH.z), contact(CUPBOARDS.d, CUPBOARDS.length, CUPBOARDS.front + CUPBOARDS.d / 2, CUPBOARDS.z));
+  room.add(main, back, clutter(), visitor(), contact(MAIN_BENCH.w, MAIN_BENCH.d, 0, 0), contact(BACK_BENCH.w, BACK_BENCH.d, 0, BACK_BENCH.z), contact(CUPBOARDS.d, CUPBOARDS.length, CUPBOARDS.front + CUPBOARDS.d / 2, CUPBOARDS.z));
 
   for (const x of [-0.2, 3.3]) {
     const tower = socketTower();
@@ -377,7 +390,9 @@ export function buildRoom(scene) {
   });
   room.matrixAutoUpdate = false;
   room.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
-  hinge.matrixAutoUpdate = true; // the only part that moves
+  for (const o of [hinge, ...hands]) o.matrixAutoUpdate = true; // the only parts that move
+  /** Set the wall clock, in seconds since midnight. */
+  room.userData.setClock = (t) => { hands[0].rotation.z = (-t / 43200) * Math.PI * 2; hands[1].rotation.z = (-t / 3600) * Math.PI * 2; hands[2].rotation.z = (-Math.floor(t) / 60) * Math.PI * 2; };
   room.updateMatrixWorld(true);
   scene.add(room);
   room.userData.door = hinge;
