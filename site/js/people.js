@@ -1,6 +1,7 @@
 // My progress, the teacher's class view, set work, and the privacy, safety and terms pages.
 import { $, $$, esc, store, parse, toast, picture } from './ui.js';
 import { BOARDS, LEVELS, SPECS, ALL_IDS, countFor } from './practicals/specs.js';
+import { stats, rank, nickname, myName } from './stats.js';
 import { mine, pack, unpack, classes, keep, merge, setLink, readSet, everything, erase, download, cell } from './progress.js';
 
 const load = async () => (await import('./practicals/index.js')).byPracticalId;
@@ -13,7 +14,9 @@ export async function progressPage(page, _q, live) {
   const by = await load(); if (!live()) return '';
   const work = mine(), marked = work.filter((w) => w.best), set = parse(store.get('vpl-set'));
   const bars = BOARDS.flatMap((b) => LEVELS.map((l) => ({ b, l, n: countFor(b, l), k: marked.filter((w) => (SPECS[w.id] || []).some(([x, y]) => x === b && y === l)).length }))).filter((x) => x.k);
+  const st = stats();
   page.innerHTML = `<div class="wrap lib progress"><h1>My progress</h1>
+    <a class="score-strip" href="#/leaderboard"><span><b>${st.points.toLocaleString('en-GB')} points</b>${nickname(myName())}, ${rank(st.points).name}</span>${st.accuracy === null ? '' : `<span><b>${st.accuracy}%</b>right first time</span>`}${st.streak ? `<span><b>${st.streak} day${st.streak === 1 ? '' : 's'}</b>in a row</span>` : ''}<em>${st.best ? 'Open the leaderboard' : 'Try the scale race'} ›</em></a>
     ${set?.ids ? setHTML(set, by, work) : ''}
     ${work.length ? `${bars.length ? `<section><h2>Written up and marked</h2><div class="bars">${bars.map((x) => `<div><span><b>${x.b} ${x.l}</b>${x.k} of ${x.n}</span><i style="--k:${x.k / x.n}"></i></div>`).join('')}</div></section>` : ''}
     <section><h2>Practicals</h2><div class="table-wrap"><table class="data list"><thead><tr><th>Practical</th><th>Best mark</th><th>Skills secure</th><th>Last opened</th></tr></thead><tbody>
@@ -121,10 +124,11 @@ const doc = (title, body) => `<article class="wrap doc"><h1>${title}</h1>${body}
 
 export async function privacyPage(page) {
   page.innerHTML = doc('Privacy', `<p class="lead">The short version: you don’t need an account, we don’t track you, and your work stays on your own device.</p>
-    <h2>What gets saved, and where</h2><p>Your browser saves your work on the device you’re using, so it’s there when you come back. That includes your experiments, results, risk assessments, write-ups and marks, your exam board, the name and class you type if you send work to a teacher, and any feedback notes you write. This is called local storage. It isn’t sent to us, and we can’t see it.</p>
+    <h2>What gets saved, and where</h2><p>Your browser saves your work on the device you’re using, so it’s there when you come back. That includes your experiments, results, risk assessments, write-ups and marks, your exam board, the name and class you type if you send work to a teacher, your scores and made-up nickname, rivals you add, and any feedback notes you write. This is called local storage. It isn’t sent to us, and we can’t see it.</p>
     <h2>What we don’t do</h2><ul class="plain"><li>No accounts, passwords or email addresses.</li><li>No adverts, analytics, tracking or cookies.</li><li>No messages between users, and no public profiles.</li><li>We don’t sell or share information about you, because we don’t have any.</li></ul>
     <h2>Sending work to a teacher</h2><p>If you choose to, you can make a code or file with your marks in it, and your write-ups if you tick that box. It only goes where you send it. Use initials if that’s all your teacher needs. The code isn’t encrypted, so only give it to your teacher.</p>
-    <h2>Giving feedback</h2><p>The feedback box doesn’t send anything by itself. If you choose to post, it opens GitHub, where your post is public and shows your GitHub username. You can see everything it will include first.</p>
+    <h2>The leaderboard</h2><p>There is no online leaderboard. Your board is kept on your device, and shows you and any rivals whose codes you add. A score code or challenge link holds a nickname picked from our list and some scores, never your name, and only goes where you send it.</p>
+    <h2>Giving feedback</h2><p>The feedback box doesn’t send anything by itself. You can copy what you write and send it yourself. If you choose to post it, it opens GitHub, where your post is public and shows your GitHub username. You can see everything it will include first.</p>
     <h2>For teachers and schools</h2><p>Codes you add are saved only in your browser. We never receive them. Once you collect them, your school decides how they’re used and is responsible for them under UK data protection law. Use a device only you log in to, and delete classes you no longer need.</p>
     <h2>The company that hosts this site</h2><p>The site is hosted by GitHub. Like any web host, it receives your IP address when your browser loads a page, and it keeps logs for security. GitHub is based in the United States. Its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">privacy statement</a> explains how it uses them.</p>
     <h2>Your choices</h2><p>You can download a copy of everything saved here, or delete it, whenever you like. It also goes if you clear your browser’s data. On a shared computer, delete it when you’ve finished.</p>

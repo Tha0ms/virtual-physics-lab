@@ -1,8 +1,9 @@
-// The feedback box. There is no server to send it to, so it becomes a post on the project's GitHub page, or text to copy.
+// The feedback box. With an INBOX address (see inbox/worker.js) it sends notes there privately. Until then they can be copied,
+// or posted on the project's GitHub page. An INBOX address also has to be added to connect-src in index.html.
 // Notes are also kept in this browser, so a list can be built up and worked through later.
 import { $, esc, store, parse, toast } from './ui.js';
 
-const REPO = 'https://github.com/Tha0ms/virtual-physics-lab', KEY = 'vpl-notes';
+const REPO = 'https://github.com/Tha0ms/virtual-physics-lab', KEY = 'vpl-notes', INBOX = '';
 const KINDS = [['bug', 'Something’s broken'], ['idea', 'I have an idea'], ['confusing', 'Something’s confusing'], ['physics', 'The physics looks wrong']];
 const notes = () => { const n = parse(store.get(KEY)); return Array.isArray(n) ? n : []; };
 const errors = [];
@@ -20,7 +21,7 @@ function context() {
     errors.length && `Errors: ${errors.join(' | ')}`,
   ].filter(Boolean).join('\n');
 }
-const where = () => context().split('\n').find((l) => l.startsWith('Practical:'))?.slice(11).split(',')[0] || ({ '': 'Home', practicals: 'Practicals', progress: 'My progress', class: 'Teachers', sandbox: 'Sandbox' }[location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]] || 'Website');
+const where = () => context().split('\n').find((l) => l.startsWith('Practical:'))?.slice(11).split(',')[0] || ({ '': 'Home', practicals: 'Practicals', progress: 'My progress', leaderboard: 'Leaderboard', class: 'Teachers', sandbox: 'Sandbox' }[location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]] || 'Website');
 const asText = (n) => `[${KINDS.find(([k]) => k === n.kind)?.[1] || 'Feedback'}] ${n.where}\n${n.text}${n.about ? `\n${n.about}` : ''}`;
 /** Posts are public, and many of the people here are under 18. */
 const personal = (t) => (/[\w.+-]+@[\w-]+\.\w/.test(t) ? 'an email address' : /(?:\+?\d[\s-]?){10,}/.test(t) ? 'a phone number' : '');
@@ -42,21 +43,27 @@ export function openFeedback() {
       <label for="fb-text">What happened, or what would you like?</label><textarea id="fb-text" name="text" rows="5" maxlength="3000" required placeholder="For example: the red line on the ruler jumps when I drag it."></textarea>
       <label class="tick"><input type="checkbox" name="about" checked><span>Add details that help us find the problem</span></label><pre>${esc(about)}</pre>
       <p class="fb-say" role="alert"></p>
-      <div class="row"><button class="btn primary" value="post">Post it on GitHub</button><button class="btn" value="copy">Copy it</button><button class="btn quiet" value="keep">Save for later</button></div>
-      <p class="muted">GitHub posts are public and need a GitHub account, so leave out names, schools and contact details. No account? Copy it and send it to whoever shared this site with you.</p></form>
+      <div class="row">${INBOX ? '<button class="btn primary" value="send">Send it</button><button class="btn" value="copy">Copy it</button>' : '<button class="btn primary" value="copy">Copy it</button><button class="btn" value="post">Post it on GitHub</button>'}<button class="btn quiet" value="keep">Save for later</button></div>
+      <p class="muted">${INBOX ? 'Only the people who make Ohmwork can read it. We can’t reply, so leave out names, schools and contact details.' : 'Copy it and send it to whoever shared this site with you. Posting on GitHub is optional: posts are public and need an account, so leave out names, schools and contact details.'}</p></form>
     <div class="fb-saved"></div></div>`;
   draw();
   const form = $('form', box), say = $('.fb-say', box);
   form.about.onchange = () => { $('pre', box).hidden = !form.about.checked; };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const how = e.submitter?.value || 'post', text = form.text.value.trim();
+    const how = e.submitter?.value || (INBOX ? 'send' : 'copy'), text = form.text.value.trim();
     if (!text) { form.text.focus(); return; }
     const found = personal(text);
-    if (found && how === 'post') { say.textContent = `That has ${found} in it, and GitHub posts are public. Take it out first.`; form.text.focus(); return; }
+    if (found && (how === 'post' || how === 'send')) { say.textContent = `That has ${found} in it${how === 'post' ? ', and GitHub posts are public' : ''}. Take it out first.`; form.text.focus(); return; }
     const n = { kind: form.kind.value, where: place, text, about: form.about.checked ? about : '', at: Date.now() };
     const list = notes().filter((x) => x.text !== text); list.unshift(n); store.set(KEY, JSON.stringify(list.slice(0, 60)));
-    if (how === 'post') {
+    if (how === 'send') {
+      const b = e.submitter || $('[value=send]', form); b.disabled = true; say.textContent = '';
+      const sent = await fetch(INBOX, { method: 'POST', body: JSON.stringify({ kind: n.kind, where: n.where, text: n.text, about: n.about }), credentials: 'omit' }).then((r) => r.ok, () => false); // plain text, so no preflight
+      b.disabled = false;
+      if (sent) { store.set(KEY, JSON.stringify(notes().filter((x) => x.at !== n.at))); toast('Sent. Thank you.'); closeFeedback(); return; }
+      say.textContent = 'That didn’t send. It’s saved on this device, so you can try again later or copy it.';
+    } else if (how === 'post') {
       const title = `[${KINDS.find(([k]) => k === n.kind)[1]}] ${place}: ${text.replace(/\s+/g, ' ').slice(0, 70)}`;
       open(`${REPO}/issues/new?${new URLSearchParams({ title, body: `${text}${n.about ? `\n\n---\n${n.about}` : ''}` })}`, '_blank', 'noopener,noreferrer');
       toast('GitHub has opened in a new tab. Press its green button to post.'); closeFeedback();

@@ -139,6 +139,16 @@ A Content-Security-Policy in `index.html` lets only this site's own files load o
 its `sha256` in the policy. There is no server, no account and no third-party script, and progress codes are checked and
 escaped before they are shown.
 
+## Leaderboard and stats
+
+`js/stats.js` keeps points, accuracy and streaks in the browser. `js/compete.js` is the leaderboard page and the scale race.
+Rivals swap codes or challenge links, which hold a nickname from a fixed list and scores. They are easy to fake, so treat them as fun.
+
+## Feedback inbox
+
+`inbox/` is a small Cloudflare Worker that takes feedback notes into a private database. It is not deployed yet. Once it is, put
+its address in `INBOX` in `js/feedback.js` and in `connect-src` in `index.html`, and update the privacy page.
+
 ## Hosting
 
 Hosted free on GitHub Pages. `.github/workflows/pages.yml` publishes `site/` on every push to `main`.

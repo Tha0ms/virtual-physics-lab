@@ -52,8 +52,13 @@ export class Hand {
     this.touch = 0; // 0: the index fingertip is the contact point; 1: between finger and thumb
     this.want = { kind: 'rest' };
     this.settled = false;
+    this.side = 1;
     lab.scene.add(this.group);
   }
+
+  /** Swap to the left hand, or back to the right. */
+  set left(on) { this.side = on ? -1 : 1; this.body.scale.x = this.side; this.settled = false; this.lab.invalidate(); }
+  get left() { return this.side === -1; }
 
   /** what: {kind:'rest'} | {kind:'open'|'grip'|'point'|'pinch', at:Vector3} */
   set(what) { if (what.kind !== this.want.kind) this.settled = false; this.want = what; }
@@ -80,18 +85,19 @@ export class Hand {
     this.body.position.copy(tip.lerp(mid, this.touch)).negate();
 
     // where it should be, and which way it comes in: from the student's lower right
-    const shoulder = new THREE.Vector3(0.46, -0.46, 0.02).applyQuaternion(cam.quaternion).add(cam.position);
+    const { side } = this;
+    const shoulder = new THREE.Vector3(0.46 * side, -0.46, 0.02).applyQuaternion(cam.quaternion).add(cam.position);
     const pos = new THREE.Vector3(), rot = new THREE.Quaternion();
     if (want.at) {
       pos.copy(want.at);
       rot.setFromRotationMatrix(new THREE.Matrix4().lookAt(shoulder, pos, THREE.Object3D.DEFAULT_UP))
-        .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(want.kind === 'point' ? -0.1 : -0.4, 0.12, -0.15, 'YXZ')));
+        .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(want.kind === 'point' ? -0.1 : -0.4, 0.12 * side, -0.15 * side, 'YXZ')));
     } else {
       const { w, h } = lab.size, { vw, vh } = lab._visible(lab.inset);
       const fwd = cam.getWorldDirection(new THREE.Vector3());
-      v.set(((vw * 0.8) / w) * 2 - 1, 1 - ((vh * (vw < 620 ? 0.62 : 0.84)) / h) * 2, 0.5).unproject(cam).sub(cam.position).normalize();
+      v.set(((vw * (0.5 + 0.3 * side)) / w) * 2 - 1, 1 - ((vh * (vw < 620 ? 0.62 : 0.84)) / h) * 2, 0.5).unproject(cam).sub(cam.position).normalize();
       pos.copy(cam.position).addScaledVector(v, 0.62 / v.dot(fwd));
-      rot.copy(cam.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.45, 0.3, -0.25, 'YXZ')));
+      rot.copy(cam.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.45, 0.3 * side, -0.25 * side, 'YXZ')));
     }
     // leaning in close, the resting hand would be inside the bench: put it out of sight instead
     const sunk = !want.at && pos.y < BENCH_Y + 0.08 && Math.abs(pos.x) < MAIN_BENCH.w / 2 && Math.abs(pos.z) < MAIN_BENCH.d / 2;

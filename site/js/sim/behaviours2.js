@@ -48,7 +48,7 @@ Object.assign(BEHAVIOURS, {
   },
 
   trolley: {
-    plug: { types: ['ramp'], offset: [0, 0, 0] },
+    plug: { types: ['ramp', 'pan'], offset: [0, 0, 0] },
     hang: (it, w) => { const r = w.get(it.parent.uid); return { z: -((r?.state.angle || 0) * PI) / 180 }; },
     terminals: [{ id: 'hook', pos: [0.112, 0.034, 0], kind: 'mech', label: 'hook' }],
     init: () => ({ load: 0, s: 0.12, s0: 0.12, v: 0, moving: false }),
@@ -59,7 +59,8 @@ Object.assign(BEHAVIOURS, {
     update(it, w, dt) {
       const s = it.state;
       if (!s.moving) return;
-      const ramp = it.parent ? w.get(it.parent.uid) : null;
+      const on = it.parent ? w.get(it.parent.uid) : null, ramp = on?.type === 'ramp' ? on : null;
+      if (on && !ramp) { s.moving = false; s.v = 0; return; } // sitting on a balance
       const theta = ramp ? (ramp.state.angle * PI) / 180 : 0;
       const M = 0.5 + 0.1 * s.load;
       // a string over a pulley pulls the trolley along
@@ -88,7 +89,7 @@ Object.assign(BEHAVIOURS, {
       for (const gate of w.all('lightGate')) senseGate(gate, it, w, dt);
     },
     controls: (it, w) => [
-      { type: 'range', key: 'load', label: '100 g masses on the trolley', min: 0, max: 6, step: 1, fmt: (v) => `${v} (trolley total ${500 + 100 * v} g)` },
+      { type: 'range', key: 'load', label: '100 g masses on the trolley', min: 0, max: 6, step: 1, fmt: (v) => `${v}` },
       {
         type: 'buttons', items: [
           { label: 'Let go', primary: true, disabled: it.state.moving, run: () => { it.state.s0 = it.state.s; it.state.v = 0; it.state.moving = true; it.rt.home = it.obj.position.clone(); } },

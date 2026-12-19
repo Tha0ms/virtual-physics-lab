@@ -1,6 +1,7 @@
 // Close-up views of measuring instruments. The student works the instrument, reads the scale and types the reading.
 // The app never shows the number: it only says whether the reading is right and, if not, what might have gone wrong.
 import { $, $$, esc } from './ui.js';
+import { readScale } from './stats.js';
 import * as THREE from 'three';
 import { hangingMass, BEHAVIOURS } from './sim/behaviours.js';
 
@@ -109,7 +110,7 @@ export class Instruments {
     this.scale = null;
     this.item = it;
     this.back = document.activeElement;
-    this.tries = 0; this.part = 0; this.eye = 0;
+    this.tries = 0; this.part = 0; this.eye = 0; this.missed = false;
     if (it.type === 'micrometer') this.startMic(); else this.startScale();
     this.el.hidden = false;
     $('.close', this.el).onclick = () => this.close();
@@ -154,6 +155,9 @@ export class Instruments {
     const v = this.number(text);
     if (!Number.isFinite(v)) { this.say('Type a number, such as 12.5.'); return; }
     if (this.item.type === 'micrometer') this.checkMic(v); else this.checkScale(v, text);
+    // keep a tally of how often readings are right first time
+    const said = $('.ins-say', this.el)?.classList;
+    if (said?.contains('bad')) this.missed = true; else if (said?.contains('good')) { readScale(!this.missed); this.missed = false; }
   }
 
   // ------------------------------------------------------------ micrometer

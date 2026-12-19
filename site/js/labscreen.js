@@ -10,6 +10,7 @@ import { Instruments } from './instruments.js';
 import { Cupboards } from './cupboards.js';
 import { DOOR } from './room.js';
 import { needsSpecs } from './practicals/safety.js';
+import { showUp } from './stats.js';
 import { $, $$, esc, parse, store, toast, picture } from './ui.js';
 
 const SANDBOX_KEY = 'vpl-bench-sandbox';
@@ -66,6 +67,12 @@ export class LabScreen {
     this.quality();
     $('#purgatory button').onclick = () => this.comeBack();
     this.walking();
+    this.lefty(store.get('vpl-lefty') === '1', false);
+    let typed = '';
+    document.addEventListener('keydown', (e) => { // a secret: type it anywhere in the lab
+      if (!this.mode || e.key.length !== 1 || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+      typed = (typed + e.key.toLowerCase()).slice(-5); if (typed === 'lefty') { typed = ''; this.lefty(!this.interact.hand.left); }
+    });
     $('#btn-guide').onclick = () => this.guide(!$('#lab').classList.contains('with-guide'));
     $('#mode-select').onchange = (e) => { this.interact.putBack(); this.interact.select(null); this.instruments.close(); history.replaceState(history.state, '', `#/practical/${this.session.p.id}/${e.target.value}`); this.session.setMode(e.target.value); this.tray(); if (this.world.items.size && !this.lab.inView(this.world.all().map((i) => i.obj))) this.lab.focus(this.session.wholeView()); };
     $('#stage').addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu')) this.closeMenus(); });
@@ -181,6 +188,7 @@ export class LabScreen {
     this.interact.putBack(); this.cupboards.closeAll();
     this.setSpeed(1);
     this.mode = 'practical';
+    if (mode !== 'demo') showUp();
     $('#crumbs').innerHTML = `<a href="#/practical/${p.id}" class="up">Back</a><a href="#/practicals">Practicals</a><span aria-hidden="true">/</span><a href="#/practical/${p.id}" class="here">${esc(p.title)}</a>`;
     $('#help-level').hidden = false;
     $('#mode-select').value = mode;
@@ -283,6 +291,15 @@ export class LabScreen {
     if (!this.world.all('massHanger').some((h) => h.parent) && !this.world.find('boylesApparatus')) return;
     this.nagged = s.p.id;
     toast('Something here is under tension or pressure. You should be wearing safety specs.', { ms: 8000, action: { label: 'Put them on', run: () => { const g = this.world.find('goggles'); if (g) this.world.remove(g); this.world.specs = true; this.world.changed('specs'); } } });
+  }
+
+  /** Left-handed mode. Type “lefty” in the lab, or in the apparatus search on a phone, to switch it. */
+  lefty(on, say = true) {
+    this.interact.hand.left = on;
+    $('#lab').classList.toggle('lefty', on);
+    if (!say) return;
+    store.set('vpl-lefty', on ? '1' : '0');
+    toast(on ? 'Left-handed mode on.' : 'Back to the right hand.');
   }
 
   /** Look straight down on the bench, or go back to where the action is. */
@@ -422,7 +439,7 @@ export class LabScreen {
       }).join('') || '<p class="muted">Nothing in the cupboards matches that.</p>';
       $$('[data-add]', el).forEach((b) => { b.onclick = (e) => this.fetch(b.dataset.add, e); });
     };
-    input.oninput = () => { this.search = input.value; draw(); };
+    input.oninput = () => { if (/^lefty$/i.test(input.value.trim())) { input.value = ''; this.lefty(!this.interact.hand.left); } this.search = input.value; draw(); };
     draw();
     if (matchMedia('(hover: hover)').matches) input.focus();
   }

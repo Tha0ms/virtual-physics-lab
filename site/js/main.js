@@ -3,12 +3,13 @@
 //   #/practicals?board=&level=&topic=  library
 //   #/practical/<id>                   start page for one practical
 //   #/practical/<id>/<mode>            the lab, running that practical
+//   #/leaderboard?race=&by=            stats, rivals and the scale race
 //   #/sandbox                          the lab, free build
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
 import { $, $$, store, MODES } from './ui.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
-const PAGES = { practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
+const PAGES = { leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -95,7 +96,7 @@ async function route() {
     if (!p) { location.replace('#/practicals'); return; }
     title = p.title;
   } else {
-    leaveLab(section === 'practicals' ? 'library' : section === 'practical' ? 'start' : 'home');
+    leaveLab(section === 'practicals' || section === 'leaderboard' ? 'library' : section === 'practical' ? 'start' : 'home');
     const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;

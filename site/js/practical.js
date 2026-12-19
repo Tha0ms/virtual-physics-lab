@@ -442,7 +442,7 @@ export class Session {
   /** Columns of this practical's table that a reading in these units could go in. */
   columnsFor(unit, id) {
     if (!this.p || this.watching) return [];
-    const cols = this.p.table.columns.filter((c) => !c.calc && !c.text && sameKind(unit, unitOf(c.label))), same = cols.filter((c) => c.key === id);
+    const cols = this.p.table.columns.filter((c) => !c.calc && !c.text && !c.sum && sameKind(unit, unitOf(c.label))), same = cols.filter((c) => c.key === id);
     return (same.length ? same : cols).slice(0, 4).map((c) => ({ key: c.key, label: c.label.replace(/ \(.*/, '') }));
   }
 

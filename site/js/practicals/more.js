@@ -166,19 +166,33 @@ export const gAccelMass = {
   aim: 'To investigate how the acceleration of a trolley depends on its mass when the force stays the same.',
   theory: '<p>From F = ma, with the force constant, <b>a = F ÷ m</b>: acceleration is inversely proportional to mass. A graph of a against 1/m is a straight line whose gradient is the force.</p>',
   variables: { independent: 'The total mass being accelerated', dependent: 'The acceleration', control: ['the hanging mass (so the force is constant)', 'friction compensated', 'the start position'] },
-  task: ['Set up the trolley, runway, pulley and light gates.', 'Keep the hanging mass at 200 g.', 'Measure the acceleration with 0 to 5 masses on the trolley.', 'Plot a against 1/m.'],
+  kit: [...gAccel.kit, { id: 'balance' }],
+  task: ['Find the mass of the trolley with a balance.', 'Set up the trolley, runway, pulley and light gates.', 'Keep the hanging mass at 200 g.', 'Measure the acceleration with 0 to 5 masses on the trolley.', 'Plot a against 1/m.'],
   steps: [
-    ...gAccel.steps.slice(0, 7),
+    ...gAccel.steps.slice(0, 2),
+    {
+      title: 'Find the mass of the trolley',
+      text: '<p>Put the <b>top-pan balance</b> on the bench and check that it reads zero. Take any extra masses off the trolley, then put the <b>trolley</b> on the pan and note its mass. You need it to work out the total mass.</p>',
+      hint: 'Click the trolley to set the number of 100 g masses on it to 0.',
+      check: (c) => { const t = c.find('trolley'); return !c.find('balance') ? 'Add a balance.' : !t ? 'Add a trolley.' : t.state.weighed ? true : 'Put the empty trolley on the balance.'; },
+      demo: async (c) => {
+        c.role('bal', 'balance', { x: -0.5, z: 0.3 });
+        c.attach(c.role('trolley', 'trolley', { x: -0.1, z: 0.45, state: { load: 0 } }), 'bal', 'pan');
+        await c.wait(900);
+        c.memo.trolley = parseFloat(c.lcd('bal')) || 500;
+      },
+    },
+    ...gAccel.steps.slice(2, 7),
     {
       phase: 'do', title: 'Change the mass on the trolley', results: true,
-      text: '<p>Put <b>200 g</b> on the string and leave it there. Release the trolley with no extra masses on it and read the acceleration. Then add 100 g to the trolley at a time, up to 500 g.</p><p>The total mass is the trolley (500 g) + the masses on it + the hanging 200 g.</p>',
-      demo: async (c) => { spin(c, 'hanger', 1); for (let n = 0; n <= 5; n++) { c.set('trolley', 'load', n); const r = await runTrolley(c); c.record({ m: 700 + 100 * n, a: round(r.a, 0.01) }); } },
+      text: '<p>Put <b>200 g</b> on the string and leave it there. Release the trolley with no extra masses on it and read the acceleration. Then add 100 g to the trolley at a time, up to 500 g.</p><p>The total mass is the trolley (from the balance) + the masses on it + the hanging 200 g.</p>',
+      demo: async (c) => { spin(c, 'hanger', 1); for (let n = 0; n <= 5; n++) { c.set('trolley', 'load', n); const r = await runTrolley(c); c.record({ m: Math.round(c.memo.trolley ?? 500) + 200 + 100 * n, a: round(r.a, 0.01) }); } },
     },
   ],
-  table: { rows: 6, columns: [{ key: 'm', label: 'Total mass (g)' }, { key: 'a', label: 'a (m/s²)' }, { key: 'inv', label: '1/m (kg⁻¹)', calc: (r) => 1000 / r.m, dp: 3 }] },
+  table: { rows: 6, columns: [{ key: 'm', label: 'Total mass (g)', sum: true }, { key: 'a', label: 'a (m/s²)' }, { key: 'inv', label: '1/m (kg⁻¹)', calc: (r) => 1000 / r.m, dp: 3 }] },
   graph: { x: 'inv', y: 'a', xLabel: '1/m / kg⁻¹', yLabel: 'a / m s⁻²', describe: (fit) => (fit ? `Gradient = the force = <b>${fit.gradient.toFixed(2)} N</b> (the 200 g hanging mass weighs 1.96 N)` : nofit) },
   analysis: '<p>The line passes through the origin, so a is proportional to 1/m: doubling the mass halves the acceleration. The gradient equals the pulling force, as F = ma predicts.</p>',
-  evaluation: '<ul><li>The hanging mass accelerates too, so it must be included in the total mass.</li><li>Friction changes with the mass of the trolley, so check the compensation when you add masses.</li></ul>',
+  evaluation: '<ul><li>The hanging mass accelerates too, so it must be included in the total mass.</li><li>Check the balance reads zero before you weigh the trolley, or every total will be wrong by the same amount (a systematic error).</li><li>Friction changes with the mass of the trolley, so check the compensation when you add masses.</li></ul>',
 };
 
 // ================================================= trolley down a ramp

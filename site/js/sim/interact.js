@@ -193,7 +193,7 @@ export class Interact {
     const box = this.world.ownBox(item), size = box.getSize(new THREE.Vector3()), o = item.obj.position;
     this.select(null); this.hover(null);
     // hold it by the top, on the right-hand side if it is wide
-    const grab = new THREE.Vector3(Math.min(size.x * 0.25, 0.06), box.max.y, (box.min.z + box.max.z) / 2 - o.z);
+    const grab = new THREE.Vector3(Math.min(size.x * 0.25, 0.06) * this.hand.side, box.max.y, (box.min.z + box.max.z) / 2 - o.z);
     item.obj.worldToLocal(grab.add(new THREE.Vector3((box.min.x + box.max.x) / 2, 0, o.z)));
     this.drag = { item, held: true, fresh: true, started: true, lift: 1, grab, size, low: o.y - box.min.y, mid: new THREE.Vector3((box.min.x + box.max.x) / 2 - o.x, 0, (box.min.z + box.max.z) / 2 - o.z) };
     if (from) o.copy(from);
@@ -223,7 +223,7 @@ export class Interact {
     } else {
       const yaw = this.lab.controls.yaw, big = Math.max(d.size.x, d.size.z);
       d.item.yaw = yaw; w.applyRestPose(d.item);
-      want.set(0.1, -0.2 - d.size.y * 0.55, -(0.6 + big * 0.55)).applyEuler(new THREE.Euler(this.lab.controls.pitch * 0.6, yaw, 0, 'YXZ')).add(cam.position);
+      want.set(0.1 * this.hand.side, -0.2 - d.size.y * 0.55, -(0.6 + big * 0.55)).applyEuler(new THREE.Euler(this.lab.controls.pitch * 0.6, yaw, 0, 'YXZ')).add(cam.position);
       want.y = Math.max(want.y, 0.1);
     }
     const far = o.position.distanceTo(want);

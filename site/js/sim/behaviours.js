@@ -93,6 +93,7 @@ export const BEHAVIOURS = {
       // force on a current-carrying wire pushes back on the magnets
       if (onPan?.type === 'magnetYoke') m += forceOnYoke(w, onPan) / G * 1000;
       it.rt.raw = m;
+      if (onPan?.type === 'trolley' && !onPan.state.load && !onPan.state.weighed && Math.abs(it.state.tare) < 0.01) onPan.state.weighed = true;
       const shown = m - it.state.tare;
       lcdText(it, `${shown.toFixed(2)} g`);
     },
