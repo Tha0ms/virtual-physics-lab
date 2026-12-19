@@ -10,8 +10,8 @@ export async function onRequest({ request: req, env }) {
     const so = await db.prepare("SELECT n FROM counts WHERE day = ? AND what = 'visit'").bind(today()).first();
     if (so?.n > 20000) return reply(200, { ok: true }); // leave room for saving work
     await count(db, 'visit', `from:${await label(db, b.from)}`, `on:${['phone', 'tablet', 'computer'].includes(b.on) ? b.on : 'computer'}`);
-  } else if (ALL_IDS.includes(b.open)) await count(db, `${b.watch ? 'watch' : 'do'}:${b.open}`);
-  else if (['sandbox', 'race', 'leaderboard', 'account'].includes(b.see)) await count(db, `see:${b.see}`);
+  } else if (ALL_IDS.includes(b.open)) await count(db, `${b.read ? 'read' : b.watch ? 'watch' : 'do'}:${b.open}`);
+  else if (['sandbox', 'race', 'leaderboard', 'account', 'revise'].includes(b.see)) await count(db, `see:${b.see}`);
   else return reply(400, { ok: false });
   return reply(200, { ok: true });
 }

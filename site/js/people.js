@@ -1,6 +1,7 @@
 // My progress, the teacher's class view, set work, and the privacy, safety and terms pages.
 import { $, $$, esc, store, parse, toast, picture } from './ui.js';
 import { BOARDS, LEVELS, SPECS, ALL_IDS, countFor } from './practicals/specs.js';
+import { due } from './revise.js';
 import { stats, rank } from './stats.js';
 import { me, refresh } from './online.js';
 import { mine, pack, unpack, classes, keep, merge, setLink, readSet, everything, erase, download, cell } from './progress.js';
@@ -18,7 +19,7 @@ export async function progressPage(page, _q, live) {
   const st = stats();
   page.innerHTML = `<div class="wrap lib progress"><h1>My progress</h1>
     <a class="score-strip" href="#/leaderboard"><span><b>${st.points.toLocaleString('en-GB')} points</b>${me() ? `${esc(me())}, ` : ''}${rank(st.points).name}</span>${st.accuracy === null ? '' : `<span><b>${st.accuracy}%</b>right first time</span>`}${st.streak ? `<span><b>${st.streak} day${st.streak === 1 ? '' : 's'}</b>in a row</span>` : ''}<em>${st.best ? 'Open the leaderboard' : 'Try the scale race'} ›</em></a>
-    <p class="kept" id="kept"></p>
+    <p class="kept" id="kept"></p>${due() ? `<p class="notice"><b>${due()} question${due() === 1 ? '' : 's'}</b> to go over today. <a href="#/revise">Revise now</a></p>` : ''}
     ${set?.ids ? setHTML(set, by, work) : ''}
     ${work.length ? `${bars.length ? `<section><h2>Written up and marked</h2><div class="bars">${bars.map((x) => `<div><span><b>${x.b} ${x.l}</b>${x.k} of ${x.n}</span><i style="--k:${x.k / x.n}"></i></div>`).join('')}</div></section>` : ''}
     <section><h2>Practicals</h2><div class="table-wrap"><table class="data list"><thead><tr><th>Practical</th><th>Best mark</th><th>Skills secure</th><th>Last opened</th></tr></thead><tbody>
@@ -130,7 +131,7 @@ export async function privacyPage(page) {
     <h2>If you make an account</h2><p>Accounts are optional and for people aged 13 or over. You can sign in with Google or with an email address and password.</p>
     <p><b>With Google</b>, we ask only for an anonymous ID, so it doesn’t give us your name, email address or photo. Google will know that you signed in here, and its <a href="https://policies.google.com/privacy" rel="noopener noreferrer">privacy policy</a> covers that.</p>
     <p><b>With an email address</b>, your browser scrambles the address and your password before sending them. We store scrambled copies that let us recognise you, not the originals. This means we can’t email you, so keep the recovery code you’re given in case you forget your password.</p>
-    <p>We store that scrambled sign-in information, your username, when you joined and last visited, and your saved work: experiments, results, risk assessments, write-ups, marks, scores, the rivals you’ve added and a few settings. We use it only to save your work and bring it to your other devices. We don’t save the name or class you type for a teacher, a teacher’s class lists or your sandbox.</p>
+    <p>We store that scrambled sign-in information, your username, when you joined and last visited, and your saved work: experiments, results, risk assessments, write-ups, marks, scores, which revision questions you got right, the rivals you’ve added and a few settings. We use it only to save your work and bring it to your other devices. We don’t save the name or class you type for a teacher, a teacher’s class lists or your sandbox.</p>
     <p>It’s stored with Cloudflare in western Europe. Other people can only see your username and scores on the leaderboard, as explained below. The people who run the site could, but would only look to fix a problem. Please don’t use your real name as a username or put personal details in your write-ups. We delete accounts that haven’t been used for 18 months, and you can delete yours at any time from <a href="#/account">your account</a>. Deleted data can stay in Cloudflare’s backups for up to 7 days.</p>
     <h2>Counting visits</h2><p>We keep daily totals so we know whether the site is helping: how many times it’s opened, which site or link people came from, whether they’re on a phone, tablet or computer, which practicals and pages are opened, and how many accounts are made from each source. These are only totals, such as “34 visits from TikTok”. They aren’t linked to you or your account, and we don’t store anything on your device to make them. If your browser sends a “do not track” or “global privacy control” signal, we don’t count you.</p>
     <p>The person who runs the site can also see a list of usernames with joining dates, last visits and scores.</p>

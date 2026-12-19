@@ -6,13 +6,14 @@
 //   #/leaderboard?race=&by=            stats, rivals and the scale race
 //   #/admin                            the owner's page: visits, sources, feedback
 //   #/account                          sign in, username, saved work
+//   #/revise?p=<id>                    exam questions that come back when you need them
 //   #/sandbox                          the lab, free build
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
 import { $, $$, store, MODES } from './ui.js';
 import { returning, start, refresh, me, joinFirst, tally } from './online.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
-const PAGES = { admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
+const PAGES = { admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -37,7 +38,7 @@ async function openLab(current, watching = false) {
     window.__labscreen = lab; // handy for debugging in the console
   }
   lab.enter();
-  if (!watching && store.get('vpl-seen-help') !== '3') openHelp(); // nothing to learn before just watching
+  lab.newHere = !watching && store.get('vpl-seen-help') !== '3'; // nothing to learn before just watching
   return lab;
 }
 
@@ -92,14 +93,16 @@ async function route() {
     const l = await openLab(() => mine === token);
     if (!l || mine !== token) return;
     l.sandbox(); tally({ see: 'sandbox' });
+    if (l.newHere) (await import('./coach.js')).coach(l, { practical: false });
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {
     const l = await openLab(() => mine === token, mode === 'demo');
     if (!l || mine !== token) return;
     const p = await l.practical(id, mode);
     if (!p) { location.replace('#/practicals'); return; }
     title = p.title; tally({ open: id, watch: mode === 'demo' });
+    if (l.newHere) (await import('./coach.js')).coach(l, { practical: true });
   } else {
-    leaveLab(section === 'practicals' || section === 'leaderboard' ? 'library' : section === 'practical' ? 'start' : 'home');
+    leaveLab(['practicals', 'leaderboard', 'revise'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
     const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;
@@ -107,7 +110,7 @@ async function route() {
     window.scrollTo(0, places.get(here) || 0);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
   }
-  document.title = title ? `${title} · Ohmwork Lab` : 'Ohmwork Lab: physics practicals in 3D';
+  document.title = title ? `${title} · Ohmwork Lab` : 'Free GCSE & A-level physics practicals in 3D | Ohmwork Lab';
   $$('[data-nav]').forEach((a) => {
     const on = a.dataset.nav === (section === 'practical' ? 'practicals' : section);
     a.toggleAttribute('aria-current', on);

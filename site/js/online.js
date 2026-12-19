@@ -29,9 +29,11 @@ const tidy = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const KNOWN = [[/tiktok/, 'tiktok'], [/instagram/, 'instagram'], [/youtu/, 'youtube'], [/(^|\.)google\./, 'google'], [/(^|\.)bing\./, 'bing'], [/snapchat/, 'snapchat'], [/reddit/, 'reddit'], [/^(t\.co|x\.com|.*twitter\.com)$/, 'x'], [/facebook|fb\.com/, 'facebook'], [/discord/, 'discord'], [/whatsapp|wa\.me/, 'whatsapp']];
 let from = 'direct';
 export const tally = (what) => { if (!quiet) send('/count', what, { keepalive: true }).catch(() => {}); };
-function arrived() {
+/** Someone has come to the site, or only moved between its own pages. */
+export function arrived() {
   const q = new URLSearchParams(location.search), tag = tidy(q.get('from') || q.get('utm_source') || '');
   let host = ''; try { host = new URL(document.referrer).hostname; } catch { /* none */ }
+  if (host === location.hostname) return;
   from = tag || (host && host !== location.hostname ? KNOWN.find(([r]) => r.test(host))?.[1] || 'website' : 'direct');
   if (q.has('from')) { q.delete('from'); history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`); } // so a shared link doesn't carry it on
   tally({ visit: 1, from, on: /iPad|Tablet|Android(?!.*Mobile)/.test(navigator.userAgent) ? 'tablet' : /Mobi|iPhone/.test(navigator.userAgent) ? 'phone' : 'computer' });
@@ -39,7 +41,7 @@ function arrived() {
 
 // ------------------------------------------------------------------ saving
 // Only these are saved online: never names, classes, a teacher's lists or feedback notes.
-const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|board|level|lefty)$/;
+const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|cards|board|level|lefty)$/;
 const mineHere = () => { try { return Object.keys(localStorage).filter((k) => KEY.test(k)); } catch { return []; } };
 const times = () => parse(store.get('vpl-times')) || {}, keepTimes = (t) => store.set('vpl-times', JSON.stringify(t));
 /** Who the work in this browser belongs to. It stays set if their sign-in runs out, so nobody else's account can pick it up. */

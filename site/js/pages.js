@@ -178,6 +178,7 @@ export async function startPage(page, id, live) {
         <section><h2>Staying safe in a real lab</h2><ul class="plain">${p.safety.map((s) => `<li>${s}</li>`).join('')}</ul></section>
       </div>
       <section class="physics"><h2>The physics</h2>${p.theory}</section>
+      <section class="try-q"><div><h2>Test yourself</h2><p>Three exam-style questions on this practical, with the mark points.</p></div><a class="btn primary" href="#/revise?p=${id}">Answer 3 questions</a></section>
     </div></article>`;
   $('#restart', page)?.addEventListener('click', () => { store.remove(`vpl-prac-${id}`); location.hash = `#/practical/${id}/${mode}`; });
   // fetch the 3D engine while they read this page, so the lab opens straight away

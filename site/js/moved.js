@@ -5,3 +5,5 @@ if (location.hostname === 'tha0ms.github.io') {
   try { work = Object.keys(localStorage).some((k) => /^vpl-(prac-|classes|notes|bench|stats|rivals)/.test(k)); } catch { /* blocked, so nothing is saved */ }
   if (work) document.documentElement.dataset.moved = '1'; else location.replace(`https://ohmworklab.pages.dev/${location.search}${location.hash}`);
 }
+// Anyone going straight to the lab or another screen shouldn't see the home page flash past first.
+if (location.hash.length > 2) document.documentElement.dataset.deep = '1';

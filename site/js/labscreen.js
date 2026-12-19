@@ -272,6 +272,8 @@ export class LabScreen {
     $$('[data-speed]', list).forEach((b) => { b.onclick = () => { this.setSpeed(+b.dataset.speed); this.closeMenus(); btn.focus(); }; });
     $('#btn-reset-view').onclick = () => { this.topDown(false, false); this.lab.focus(this.session.watching && this.world.items.size ? this.session.wholeView() : this.lab.homeView()); };
     $('#btn-top').onclick = () => this.topDown(!this.above);
+    $('#btn-names').onclick = () => this.names(!this.named);
+    this.world.on(() => { if (this.named) this.names(true); });
     $('#btn-specs').onclick = () => { this.world.specs = false; this.world.spawn('goggles'); this.world.changed('specs'); };
     $('#btn-clear').onclick = () => this.clearBench();
     this.setSpeed(1);
@@ -291,6 +293,16 @@ export class LabScreen {
     if (!this.world.all('massHanger').some((h) => h.parent) && !this.world.find('boylesApparatus')) return;
     this.nagged = s.p.id;
     toast('Something here is under tension or pressure. You should be wearing safety specs.', { ms: 8000, action: { label: 'Put them on', run: () => { const g = this.world.find('goggles'); if (g) this.world.remove(g); this.world.specs = true; this.world.changed('specs'); } } });
+  }
+
+  /** Label everything on the bench with its name. */
+  async names(on) {
+    const b = $('#btn-names'); this.named = on; $('#lab').classList.toggle('naming', on); b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
+    const { byId } = await import('./apparatus/catalogue.js'), { Pins } = await import('./stage.js');
+    this.tags ||= new Pins(this.lab, $('#names'));
+    const list = this.named ? this.world.all() : [], key = list.map((it) => it.uid).join(); if (key === this.tagged) return;
+    this.tagged = key; this.tags.show(list.map((it) => ({ on: it.obj, text: byId[it.type]?.name || '' }))); this.lab.invalidate();
+    if (on && !list.length) toast('There’s nothing on the bench yet.');
   }
 
   /** Left-handed mode. Type “lefty” in the lab, or in the apparatus search on a phone, to switch it. */

@@ -131,6 +131,7 @@ export class Report {
     const next = q.mark >= 6 ? '' : x.missing.length ? (told ? `<p><b>To score more, add:</b> ${x.missing.slice(0, 4).map((t) => lc(esc(t))).join(', ')}.</p>` : `<p>${x.missing.length} key step${x.missing.length === 1 ? ' is' : 's are'} missing from your method. <button type="button" class="link" data-rep="reveal">Show me which</button></p>`) : '';
     return `<section class="marks"><div class="score"><b>${q.mark}<span>/${q.out}</span></b><p>${watching ? 'This method' : 'Your method'}, marked as a 6-mark question for <b>${esc(x.board)} ${esc(x.level)}</b>${q.level ? ` (Level ${q.level})` : ''}</p></div>
       ${watching ? '' : me() ? `<p class="notice good">Saving to your account as <b>${esc(me())}</b>. <a href="#/leaderboard">See the leaderboard</a></p>` : canJoin() ? '<p class="notice"><b>Keep this grade.</b> It’s only saved in this browser. <button type="button" class="link" data-join-first>Sign in</button> to save it online and get on the leaderboard.</p>' : ''}
+      ${watching ? '' : `<p><a href="#/revise?p=${this.p.id}">Try 3 exam questions on this practical</a></p>`}
       <p>${q.says}</p>${q.notes.length && (told || x.board === 'OCR') ? `<ul class="plain">${q.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${next}
       <h3>Practical skills: ${secure} of ${x.skills.length} secure</h3>
       <ul class="skills">${x.skills.map((k) => `<li>${TICK[k.st]}<span><b>${k.label}</b>${k.why}</span></li>`).join('')}</ul>

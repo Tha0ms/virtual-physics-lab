@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <!-- only this site's own files may run or load. If the import map below changes, its sha256 here must too -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-zQ55UGOn4Fxl++ioOwHymCnaPoAa/65NkT62iEFtMQM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; base-uri 'none'; form-action 'none'">
-  <meta name="referrer" content="no-referrer">
+  <meta name="referrer" content="same-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Ohmwork Lab: physics practicals in 3D</title>
-  <meta name="description" content="A free 3D physics lab in your browser. Watch GCSE and A-level practicals for AQA, Edexcel and OCR done step by step, then do them yourself.">
+  <title>Free GCSE &amp; A-level physics practicals in 3D | Ohmwork Lab</title>
+  <link rel="canonical" href="https://ohmworklab.pages.dev/">
+  <meta name="description" content="Do 54 GCSE and A-level physics required practicals in a free 3D lab. Watch each one, do it yourself, then get it marked for AQA, Edexcel or OCR.">
   <meta name="theme-color" content="#10243c">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icon-180.png">
@@ -26,6 +27,7 @@
       }
     }
   </script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Ohmwork Lab","alternateName":"Ohmwork","url":"https://ohmworklab.pages.dev/"}</script>
 </head>
 <body data-screen="home">
   <a class="skip" href="#page">Skip to content</a>
@@ -35,6 +37,7 @@
     <nav class="site-nav" aria-label="Main">
       <a href="#/practicals" data-nav="practicals">Practicals</a>
       <a href="#/sandbox" data-nav="sandbox">Sandbox</a>
+      <a href="#/revise" data-nav="revise">Revise</a>
       <a href="#/progress" data-nav="progress">My progress</a>
       <a href="#/leaderboard" data-nav="leaderboard" class="wide-only">Leaderboard</a>
       <a href="#/class" data-nav="class" class="wide-only">Teachers</a>
@@ -58,8 +61,8 @@
   </header>
 
   <p class="moved">Ohmwork Lab has moved to <a href="https://ohmworklab.pages.dev/">ohmworklab.pages.dev</a>. Work you saved here won’t move with you, so finish it or send your marks first.</p>
-  <main id="page" tabindex="-1"></main>
-  <footer class="site-foot"><p><img src="img/icon.svg" alt="" width="28" height="28">Ohmwork Lab is free and isn’t connected with AQA, Pearson Edexcel or OCR.</p><nav aria-label="About this site"><a href="#/leaderboard">Leaderboard</a><a href="#/privacy">Privacy</a><a href="#/safety">Safety</a><a href="#/terms">Terms</a><a href="#/class">For teachers</a><button type="button" data-help>How it works</button><button type="button" data-feedback>Feedback</button></nav></footer>
+  <main id="page" tabindex="-1"><section class="hero first"><div class="hero-text"><h1>Do your Ohmwork.</h1><p class="tagline">Add some resistance training to your exam preparation.</p><p>54 GCSE and A-level physics practicals, in a 3D lab that never closes. Watch it, do it, get it marked.</p></div></section></main>
+  <footer class="site-foot"><p><img src="img/icon.svg" alt="" width="28" height="28">Ohmwork Lab is free and isn’t connected with AQA, Pearson Edexcel or OCR.</p><nav aria-label="About this site"><a href="/practicals/">All practicals</a><a href="/aqa-gcse-physics-required-practicals">AQA GCSE</a><a href="/aqa-a-level-physics-required-practicals">AQA A-level</a><a href="/edexcel-gcse-physics-core-practicals">Edexcel GCSE</a><a href="/edexcel-a-level-physics-core-practicals">Edexcel A-level</a><a href="/ocr-gcse-physics-practicals-pag">OCR GCSE</a><a href="/ocr-a-level-physics-practicals-pag">OCR A-level</a><a href="#/leaderboard">Leaderboard</a><a href="#/privacy">Privacy</a><a href="#/safety">Safety</a><a href="#/terms">Terms</a><a href="#/class">For teachers</a><button type="button" data-help>How it works</button><button type="button" data-feedback>Feedback</button></nav></footer>
 
   <div id="lab" hidden>
     <section class="stage" id="stage" aria-label="3D lab bench">
@@ -71,18 +74,21 @@
           <div class="menu-list" role="menu" hidden></div>
         </div>
         <button type="button" class="tool on" id="btn-specs" title="Take your safety specs off" hidden>Specs on</button>
+        <button type="button" class="tool" id="btn-names" aria-pressed="false" title="Label everything on the bench">Names</button>
         <button type="button" class="tool" id="btn-top" aria-pressed="false" title="Look straight down on the bench">Top down</button>
         <button type="button" class="tool" id="btn-reset-view" title="Stand back from the bench">Stand back</button>
         <button type="button" class="tool" id="btn-clear" title="Take everything off the bench">Clear bench</button>
       </div>
 
       <div class="pins" id="pins" aria-hidden="true"></div>
+      <div class="pins names" id="names" aria-hidden="true"></div>
       <div class="play" id="play" role="group" aria-label="Play the practical" hidden></div>
       <div class="float-card" id="float-card" hidden></div>
       <div class="empty-bench" id="empty-bench" hidden></div>
       <div class="tray" id="tray"></div>
       <div class="stick" id="stick" aria-hidden="true" hidden><i></i></div>
       <p class="walk-hint" id="walk-hint" hidden></p>
+      <section class="coach" id="coach" role="status" hidden></section>
       <div class="wire-bar" id="wire-bar" hidden></div>
       <div class="wire-bar" id="hold-bar" aria-live="polite" hidden></div>
       <section class="instrument" id="instrument" role="dialog" aria-label="Measuring instrument" hidden></section>

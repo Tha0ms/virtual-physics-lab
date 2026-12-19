@@ -7,7 +7,7 @@ import { score } from '../lib/score.js';
 import { count, label } from '../lib/count.js';
 
 const DAY = 864e5, STAY = 60 * DAY, UNUSED = 548 * DAY; // signed in for 60 days; unused accounts go after 18 months
-const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|board|level|lefty)$/; // never a name, a class or a teacher's lists
+const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|cards|board|level|lefty)$/; // never a name, a class or a teacher's lists
 const VALUE = 200e3, TOTAL = 3e6, ITEMS = 40, // Cloudflare's free plan allows 50 queries a request
   NEW_A_DAY = 500;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{2,19}$/, TAKEN = /^(admin|administrator|moderator|mod|staff|support|teacher|ohmwork\w*|official|guest|google|aqa|ocr|edexcel|pearson)$/i;

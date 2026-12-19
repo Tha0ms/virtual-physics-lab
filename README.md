@@ -174,6 +174,17 @@ npx wrangler@4 d1 execute ohmwork-notes --remote --file db/schema.sql
 `ADMIN_EMAIL` secret (`functions/admin.js`). `functions/count.js` adds to daily totals, with no ids and nothing stored on the device.
 Add `?from=some-name` to a link to see how many visits it brings.
 
+## Pages for search engines
+
+Everything after `#` in an address is invisible to Google, so each practical and course also has a plain page in `site/practicals/` and
+`site/*.html`, plus `sitemap.xml`. They are made from the same files the lab uses. After changing a practical or `js/questions.js`, run:
+
+```bash
+node tools/build-pages.mjs
+```
+
+`tools/results.json` holds one set of readings from the lab for each practical.
+
 ## Hosting
 
 Hosted free on Cloudflare Pages as the project `ohmworklab`. To publish, sign in once with `npx wrangler@4 login`, then:
