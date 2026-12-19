@@ -27,6 +27,7 @@ export async function homePage(page, _params, live) {
       <canvas class="wave" id="wave" aria-hidden="true"></canvas>
       <div class="hero-text">
         <h1>Do your Ohmwork.</h1>
+        <p class="tagline">Add some resistance training to your exam preparation.</p>
         <p>${ALL_IDS.length} GCSE and A-level physics practicals, in a 3D lab that never closes. Watch it, do it, get it marked.</p>
         <div class="hero-actions"><a class="btn cta" href="#/practicals">Choose a practical</a><a class="btn ghost" href="#/sandbox">Open the sandbox</a></div>
         <p class="here" id="here" hidden><i></i><span></span></p>
