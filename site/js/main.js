@@ -4,12 +4,14 @@
 //   #/practical/<id>                   start page for one practical
 //   #/practical/<id>/<mode>            the lab, running that practical
 //   #/leaderboard?race=&by=            stats, rivals and the scale race
+//   #/account                          sign in, username, saved work
 //   #/sandbox                          the lab, free build
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
 import { $, $$, store, MODES } from './ui.js';
+import { returning, start, refresh } from './online.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
-const PAGES = { leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
+const PAGES = { account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -134,4 +136,7 @@ document.addEventListener('keydown', async (e) => { if (e.key === 'Escape' && !$
 import('./feedback.js').catch(() => {}); // early, so it can note any errors
 $('.skip').onclick = (e) => { e.preventDefault(); (page.hidden ? $('#panel') : page).focus(); };
 
-route();
+returning();
+refresh();
+addEventListener('work', () => { if (page.hidden === false && !page.contains(document.activeElement)) route(); });
+start().then(route);

@@ -1,0 +1,155 @@
+// The parts that need the server: how many people are here, and saving work to an account.
+// Everything still works without it. Signing in is optional, and work is always kept in this browser too.
+import { $, esc, store, parse, ONLINE } from './ui.js';
+import { quicker } from './stats.js';
+
+const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth';
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const send = (path, data, extra) => fetch(path, { method: 'POST', body: JSON.stringify(data), referrerPolicy: 'same-origin', ...extra });
+export const state = { here: 0, google: null, trouble: '', step: null };
+const tell = () => dispatchEvent(new Event('status'));
+
+// -------------------------------------------------------------- who is here
+const page = random(8); // forgotten when the page closes
+let beating = 0;
+async function beat() {
+  clearTimeout(beating);
+  if (document.hidden) return;
+  beating = setTimeout(beat, 60000);
+  try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; tell(); } catch { /* offline */ }
+}
+const leave = () => { clearTimeout(beating); try { navigator.sendBeacon('/live', JSON.stringify({ id: page, bye: true })); } catch { /* it will time out */ } };
+
+// ------------------------------------------------------------------ saving
+// Only these are saved online: never names, classes, a teacher's lists or feedback notes.
+const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|nick|rivals|board|level|lefty)$/;
+const mineHere = () => { try { return Object.keys(localStorage).filter((k) => KEY.test(k)); } catch { return []; } };
+const times = () => parse(store.get('vpl-times')) || {}, keepTimes = (t) => store.set('vpl-times', JSON.stringify(t));
+/** Who the work in this browser belongs to. It stays set if their sign-in runs out, so nobody else's account can pick it up. */
+const owner = () => parse(store.get('vpl-account'))?.name || null;
+let signedIn = !!owner() && !parse(store.get('vpl-account')).out, skew = 0, timer = 0, pulled = 0;
+export const me = () => (signedIn ? owner() : null);
+const remember = (name, out = false) => { signedIn = !out; store.set('vpl-account', JSON.stringify({ name, out })); };
+const expired = () => { remember(owner(), true); state.trouble = 'You’ve been signed out. Sign in again to carry on saving online.'; tell(); };
+
+store.changed = (k) => {
+  if (!owner() || !KEY.test(k)) return;
+  const t = times(); t[k] = { at: Date.now() + skew, d: 1 }; keepTimes(t);
+  if (signedIn) { clearTimeout(timer); timer = setTimeout(push, 6000); }
+};
+
+/** Send whatever has changed. True if everything is safely saved. */
+export async function push(closing = false) {
+  clearTimeout(timer); if (!signedIn) return false;
+  const t = times(), due = Object.keys(t).filter((k) => t[k].d && KEY.test(k)).map((k) => [k, store.get(k) ?? '', t[k].at]).filter((i) => i[1].length <= 2e5);
+  let ok = true;
+  while (due.length) {
+    const some = []; let size = 0; while (due.length && some.length < 60 && (!some.length || size + due[0][1].length < 5e5)) { size += due[0][1].length; some.push(due.shift()); }
+    try {
+      const r = await send('/account', { do: 'save', items: some }, { keepalive: closing && size < 5e4 });
+      if (r.status === 401) { expired(); return false; }
+      if (!r.ok) throw new Error(r.status);
+      const n = times(); some.forEach(([k, , at]) => { if (n[k]?.at === at) delete n[k].d; }); keepTimes(n);
+    } catch { ok = false; break; }
+  }
+  const was = state.trouble; state.trouble = ok ? '' : 'Your latest work hasn’t been saved online yet. We’ll keep trying.';
+  if (!ok) timer = setTimeout(push, 60000);
+  if (was !== state.trouble) tell();
+  return ok;
+}
+
+const stronger = (a, b) => !!a && (!b || a.mark > b.mark || (a.mark === b.mark && a.skills > b.skills));
+/** Two copies of the same thing: the newer one, but never losing a better mark or a higher tally. */
+function join(k, newer, older) {
+  const a = parse(newer), b = parse(older); if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return newer;
+  if (k === 'vpl-stats') {
+    const top = (x) => Math.max(+a[x] || 0, +b[x] || 0), best = !a.best ? b.best : !b.best ? a.best : quicker(a.best, b.best) ? a.best : b.best;
+    return JSON.stringify({ ...a, reads: top('reads'), first: top('first'), races: top('races'), wins: top('wins'), best: best || null, days: [...new Set([...(a.days || []), ...(b.days || [])])].sort((x, y) => x - y).slice(-400) });
+  }
+  if (k.startsWith('vpl-prac-') && stronger(b.report?.best, a.report?.best)) return JSON.stringify({ ...a, report: { ...(a.report || {}), best: b.report.best } });
+  return newer;
+}
+
+/** Bring in work saved on other devices. True if anything here changed. */
+export async function pull() {
+  if (!signedIn) return false;
+  let b; try { const r = await fetch('/account', { cache: 'no-store' }); if (r.status === 401) { expired(); return false; } if (!r.ok) return false; b = await r.json(); } catch { return false; }
+  pulled = Date.now(); skew = b.now - pulled; remember(b.name);
+  const t = times(), theirs = new Map(b.saves.filter(([k]) => KEY.test(k)).map(([k, v, at]) => [k, { v, at }])); let changed = false;
+  for (const [k, { v, at }] of theirs) {
+    const here = store.get(k) ?? '', mine = t[k] || { at: parse(here)?.at || 0, d: 1 };
+    if (here === v) { t[k] = { at }; continue; }
+    const newer = mine.d && mine.at > at, gone = t[k] && !here; // deleted here on purpose, or never here at all
+    const out = newer ? (here ? join(k, here, v) : '') : !v ? '' : here && !gone ? join(k, v, here) : v;
+    if (out !== here) { if (out) store.set(k, out, true); else store.remove(k, true); changed = true; }
+    t[k] = out === v ? { at } : { at: newer ? mine.at : b.now, d: 1 };
+  }
+  for (const k of mineHere()) if (!theirs.has(k)) t[k] = { at: t[k]?.at || b.now, d: 1 };
+  keepTimes(t); await push(); tell();
+  return changed;
+}
+
+// -------------------------------------------------------------- signing in
+export async function signIn() {
+  const raw = random(32), st = random(16);
+  try { sessionStorage.setItem('vpl-signin', JSON.stringify({ raw, st })); } catch { state.step = { say: 'This browser is blocking storage, so you can’t sign in here.' }; tell(); return; }
+  const nonce = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)));
+  location.assign(`${GOOGLE}?${new URLSearchParams({ client_id: state.google, response_type: 'id_token', scope: 'openid', redirect_uri: `${location.origin}/`, state: st, nonce, prompt: 'select_account' })}`);
+}
+/** Google sends people back with the answer in the address. Take it out straight away, before anything else can see it. */
+export function returning() {
+  const q = new URLSearchParams(location.hash.slice(1)); if (!ONLINE || !q.has('state') || !(q.has('id_token') || q.has('error'))) return;
+  history.replaceState(null, '', `${location.pathname}#/account`);
+  let was = null; try { was = parse(sessionStorage.getItem('vpl-signin')); sessionStorage.removeItem('vpl-signin'); } catch { /* blocked */ }
+  if (q.has('error')) { state.step = { say: q.get('error') === 'access_denied' ? 'You cancelled signing in.' : 'Google couldn’t sign you in. Please try again.' }; return; }
+  if (!was || was.st !== q.get('state')) { state.step = { say: 'That sign-in didn’t start in this tab, so it was ignored. Please try again.' }; return; }
+  state.step = { busy: true, token: q.get('id_token'), raw: was.raw }; finish();
+}
+const WHY = { age: 'You need to be 13 or over to have an account.', shape: 'Use 3 to 20 letters, numbers or _, starting with a letter, and no long numbers.', choose: 'Please choose a different username.', taken: 'Someone already has that username.', busy: 'Lots of people are joining today. Please try again tomorrow.' };
+export async function finish(name, old) {
+  const { token, raw } = state.step; let r, b;
+  try { r = await send('/account', { do: 'signin', token, raw, name, old }); b = await r.json(); } catch { state.step = { say: 'That didn’t go through. Check your connection and try again.' }; tell(); return; }
+  if (b.fresh) state.step = { token, raw, choose: true };
+  else if (b.why) state.step = { token, raw, choose: true, say: WHY[b.why] || WHY.choose, name };
+  else if (!r.ok) state.step = { say: 'That sign-in has run out. Please try again.' };
+  else if (owner() && owner() !== b.name) state.step = { ask: 'other', name: b.name, was: owner() };
+  else if (!owner() && mineHere().some((k) => /prac-|stats/.test(k))) state.step = { ask: 'join', name: b.name };
+  else { await settle(b.name); return; }
+  tell();
+}
+const clear = () => { mineHere().forEach((k) => store.remove(k, true)); store.remove('vpl-times'); store.remove('vpl-account'); signedIn = false; state.trouble = ''; };
+/** Signed in: use this browser for them. fresh: first clear out the work of whoever used it before. */
+export async function settle(name, fresh = false) { if (fresh) clear(); state.step = null; state.trouble = ''; remember(name); await pull(); tell(); }
+const end = (what) => send('/account', { do: what }).then((r) => r.ok || r.status === 401, () => false);
+export async function cancel() { await end('signout'); state.step = null; tell(); }
+/** Sign out and leave nothing behind, but only once everything is saved. */
+export async function signOut(anyway = false) { if (!anyway && !await push()) return false; if (!await end('signout')) return false; clear(); tell(); return true; }
+/** The online copy goes. The work in this browser stays until they delete it. */
+export async function deleteAccount() { const ok = await end('delete'); if (ok) { store.remove('vpl-times'); store.remove('vpl-account'); signedIn = false; tell(); } return ok; }
+addEventListener('erased', () => { if (signedIn) end('signout'); signedIn = false; clearTimeout(timer); tell(); });
+
+// ---------------------------------------------------------------- starting
+/** Before the first screen: fetch saved work, but never keep anyone waiting long. */
+export async function start() {
+  if (!ONLINE) return;
+  beat();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) { leave(); push(true); return; }
+    beat();
+    if (signedIn && Date.now() - pulled > 60000 && document.body.dataset.screen !== 'lab' && await pull()) dispatchEvent(new Event('work'));
+  });
+  addEventListener('pagehide', () => { leave(); push(true); });
+  if (signedIn && !state.step) await Promise.race([pull(), new Promise((r) => { setTimeout(r, 1800); })]);
+}
+
+const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+export const googleButton = `<button type="button" class="btn google" data-google>${G}<span>Continue with Google</span></button>`;
+
+/** The small places that change by themselves: the count on the home page and the link in the menu. */
+export function refresh() {
+  const n = state.here, el = $('#here'); if (el) { el.hidden = !n; el.lastChild.textContent = n === 1 ? 'Just you here right now' : `${n.toLocaleString('en-GB')} people here right now`; }
+  const k = $('#kept'); if (k) k.innerHTML = me() ? `<span class="${state.trouble ? 'bad' : ''}">${esc(state.trouble) || `Saved online as <b>${esc(me())}</b>.`}</span> <a href="#/account">Your account</a>` : state.google ? `<a class="btn" href="#/account">Sign in to keep your grades</a><span>${esc(state.trouble) || 'They’ll follow you to any device.'}</span>` : '';
+  const a = $('#who'); a.hidden = !(state.google || me()); a.textContent = me() || 'Sign in';
+}
+addEventListener('status', refresh);

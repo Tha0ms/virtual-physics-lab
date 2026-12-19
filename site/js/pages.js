@@ -1,4 +1,5 @@
 // The screens outside the lab: home, practicals library and the start page for a practical.
+import { refresh } from './online.js';
 import { $, $$, esc, store, savedWork, started, picture, MODES } from './ui.js';
 import { BOARDS, LEVELS, TOPICS, TOPIC_OF, ALL_IDS, countFor } from './practicals/specs.js';
 import { pendulumWave } from './wave.js';
@@ -28,6 +29,7 @@ export async function homePage(page, _params, live) {
         <h1>Do your Ohmwork.</h1>
         <p>${ALL_IDS.length} GCSE and A-level physics practicals, in a 3D lab that never closes. Watch it, do it, get it marked.</p>
         <div class="hero-actions"><a class="btn cta" href="#/practicals">Choose a practical</a><a class="btn ghost" href="#/sandbox">Open the sandbox</a></div>
+        <p class="here" id="here" hidden><i></i><span></span></p>
       </div>
       <p class="wave-note"><b>Pull these and let go.</b> Shorter strings swing faster, so they drift apart, then line up again.</p>
     </section>
@@ -55,11 +57,11 @@ export async function homePage(page, _params, live) {
       <div class="wrap"><div><h2>No instructions. Just the kit.</h2><p>The sandbox gives you cupboards of apparatus and an empty bench. Build any circuit, bend any beam, break nothing. Leave the door alone.</p><a class="btn cta" href="#/sandbox">Open the sandbox</a></div></div></section>
 
     <section class="wrap duo">
-      <div><h2>Teaching a class?</h2><p>Set practicals with one link, then collect marks and write-ups. No accounts, and nothing to install.</p><a class="btn" href="#/class">See how it works</a></div>
+      <div><h2>Teaching a class?</h2><p>Set practicals with one link, then collect marks and write-ups. Nobody needs an account, and there’s nothing to install.</p><a class="btn" href="#/class">See how it works</a></div>
       <div><h2>Found a bug? Got an idea?</h2><p>This lab is still growing. Tell us what’s broken, confusing or missing.</p><button type="button" class="btn" data-feedback>Give feedback</button></div>
     </section>`;
 
-  pendulumWave($('#wave'));
+  pendulumWave($('#wave')); refresh();
   const tabs = $$('.tour-tabs button', page), pics = $$('.tour-pic img', page);
   const pick = (n, focus) => { tabs.forEach((b, k) => { b.setAttribute('aria-selected', k === n); b.tabIndex = k === n ? 0 : -1; }); pics.forEach((m, k) => m.classList.toggle('off', k !== n)); $('#tour-pic').setAttribute('aria-labelledby', tabs[n].id); if (focus) tabs[n].focus(); };
   tabs.forEach((b, n) => { b.onclick = () => pick(n); b.onkeydown = (e) => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); pick((n + d + tabs.length) % tabs.length, true); } }; });

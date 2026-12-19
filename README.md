@@ -23,7 +23,7 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
 - **Sandbox** — an empty bench and cupboards full of apparatus. Circuits, waves, optics, mechanics, heating, gases, fields and
   radiation all behave as they should.
 - Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
-- Work is saved in the browser. Works with a mouse or touch on Chromebooks, laptops, tablets and phones.
+- Work is saved in the browser, and online for anyone who signs in. Works with a mouse or touch on Chromebooks, laptops, tablets and phones.
 - The 3D engine only loads when someone opens the lab, only draws when something changes, and simplifies itself on slow
   devices. Add `?quality=low`, `medium` or `high` before the `#` in the address to force a setting, or `?fps` for a meter.
 - No build step: plain HTML, CSS and JavaScript modules. [Three.js](https://threejs.org) (MIT) and the
@@ -71,6 +71,8 @@ site/
     board.js              the whiteboard where Watch plots the graph
     ui.js                 shared helpers
     feedback.js           the feedback box: sends a private note, or text to copy
+    online.js             the live count, signing in, and saving work to an account
+    account.js            the account page
     moved.js              sends visitors on from the old address
     wave.js               the pendulum wave on the home page
     lab.js, room.js       renderer, camera and the room
@@ -137,7 +139,7 @@ The check/demo context `c` has helpers such as `c.find(type)`, `c.role(name, typ
 ## Security
 
 A Content-Security-Policy in `index.html` lets only this site's own files load or run. If you change the import map, update
-its `sha256` in the policy. The only server code is the feedback inbox, and there is no account and no third-party script, and progress codes are checked and
+its `sha256` in the policy. The server code is in `functions/` and `lib/`: the feedback inbox, the live count and accounts. There is no analytics and no third-party script, and progress codes are checked and
 escaped before they are shown.
 
 ## Leaderboard and stats
@@ -151,6 +153,15 @@ Rivals swap codes or challenge links, which hold a nickname from a fixed list an
 
 ```bash
 npx wrangler@4 d1 execute ohmwork-notes --remote --command "SELECT * FROM notes ORDER BY at DESC"
+```
+
+## Accounts and the live count
+
+`functions/live.js` counts open pages. `functions/account.js` handles accounts: Google sign-in (asking for an anonymous id only),
+a username, and saved work. It switches on when `GOOGLE_CLIENT_ID` is set in `wrangler.toml`. The tables are in `db/schema.sql`:
+
+```bash
+npx wrangler@4 d1 execute ohmwork-notes --remote --file db/schema.sql
 ```
 
 ## Hosting

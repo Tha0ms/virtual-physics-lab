@@ -7,3 +7,7 @@ compatibility_date = "2026-12-01"
 binding = "DB"
 database_name = "ohmwork-notes"
 database_id = "6a2388fd-1b91-4211-b960-f825e6107aea"
+
+[vars]
+# From Google Cloud. It is public, not a secret. While it is empty, signing in stays hidden.
+GOOGLE_CLIENT_ID = ""

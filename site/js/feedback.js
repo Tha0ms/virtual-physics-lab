@@ -1,9 +1,9 @@
 // The feedback box. On ohmworklab.pages.dev it sends notes to a private inbox (functions/feedback.js).
 // Anywhere else, such as a copy on your own computer, notes can be copied or posted on the project's GitHub page.
 // Notes are also kept in this browser, so a list can be built up and worked through later.
-import { $, esc, store, parse, toast } from './ui.js';
+import { $, esc, store, parse, toast, ONLINE } from './ui.js';
 
-const REPO = 'https://github.com/Tha0ms/virtual-physics-lab', KEY = 'vpl-notes', INBOX = /(^|\.)ohmworklab\.pages\.dev$/.test(location.hostname) ? '/feedback' : '';
+const REPO = 'https://github.com/Tha0ms/virtual-physics-lab', KEY = 'vpl-notes', INBOX = ONLINE ? '/feedback' : '';
 const KINDS = [['bug', 'Something’s broken'], ['idea', 'I have an idea'], ['confusing', 'Something’s confusing'], ['physics', 'The physics looks wrong']];
 const notes = () => { const n = parse(store.get(KEY)); return Array.isArray(n) ? n : []; };
 const errors = [];

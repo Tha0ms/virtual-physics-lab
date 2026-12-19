@@ -2,16 +2,13 @@
 // It only takes notes in. There is no way to read them from the web: the owner reads them with
 //   npx wrangler d1 execute ohmwork-notes --remote --command "SELECT * FROM notes ORDER BY at DESC"
 // Nothing about the sender is stored: no IP address, no browser fingerprint.
+import { reply, ours, body } from '../lib/server.js';
 const KINDS = ['bug', 'idea', 'confusing', 'physics'], A_DAY = 300;
 const personal = (t) => /[\w.+-]+@[\w-]+\.\w/.test(t) || /(?:\+?\d[\s-]?){10,}/.test(t);
-const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
 export async function onRequest({ request: req, env }) {
-  const from = req.headers.get('origin'), ours = from === new URL(req.url).origin || ((!from || from === 'null') && req.headers.get('sec-fetch-site') === 'same-origin'); // some browsers hide the origin
-  if (req.method !== 'POST' || !ours) return reply(404, { ok: false });
-  if (+(req.headers.get('content-length') || 0) > 20000) return reply(413, { ok: false });
-  const raw = await req.text(); if (raw.length > 8000) return reply(413, { ok: false });
-  let n; try { n = JSON.parse(raw); } catch { return reply(400, { ok: false }); }
+  if (req.method !== 'POST' || !ours(req)) return reply(404, { ok: false });
+  const n = await body(req, 8000); if (!n) return reply(400, { ok: false });
   const line = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : ''), text = line(n?.text, 3000);
   if (!text || !KINDS.includes(n.kind)) return reply(400, { ok: false });
   if (personal(text)) return reply(422, { ok: false, why: 'personal' });

@@ -5,10 +5,14 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&am
 /** 4.86e-7 as 4.86 × 10⁻⁷. */
 export const sci = (html) => String(html ?? '').replace(/(\d)e([+-]?)(\d+)/g, (_, d, s, n) => `${d} × 10<sup>${s === '-' ? '−' : ''}${n}</sup>`);
 export const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
+/** The real site has a server for feedback, accounts and the live count. Copies elsewhere do without. */
+export const ONLINE = /(^|\.)ohmworklab\.pages\.dev$/.test(location.hostname);
+/** This browser's storage. online.js listens for changes, unless they are quiet. */
 export const store = {
+  changed: null,
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage full or blocked */ } },
-  remove: (k) => { try { localStorage.removeItem(k); } catch { /* blocked */ } },
+  set: (k, v, quiet) => { try { if (localStorage.getItem(k) === v) return; localStorage.setItem(k, v); } catch { return; /* storage full or blocked */ } if (!quiet) store.changed?.(k); },
+  remove: (k, quiet) => { try { if (localStorage.getItem(k) === null) return; localStorage.removeItem(k); } catch { return; /* blocked */ } if (!quiet) store.changed?.(k); },
 };
 
 /**

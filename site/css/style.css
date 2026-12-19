@@ -61,6 +61,11 @@ sub, sup { line-height: 0; }
 
 /* -------------------------------------------------------------------- bar */
 .bar { height: var(--bar); flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; background: var(--paper); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
+.here { display: flex; align-items: center; gap: 10px; margin: 24px 0 0 !important; font-size: 1rem !important; font-weight: 600; color: #d3deeb; } .here[hidden] { display: none; } .here i { width: 10px; height: 10px; border-radius: 50%; background: #4ad08a; box-shadow: 0 0 0 5px rgba(74,208,138,.2); }
+#who { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kept { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 16px; } .kept:empty { display: none; } .bad { color: #a3261a; }
+.account { max-width: 760px; padding-bottom: 72px; } .account .lead { margin: 10px 0 22px; } .account .plain { margin-top: 26px; } .account > p.muted { margin-top: 14px; } .account form { margin-top: 8px; } .totals { display: flex; flex-wrap: wrap; gap: 14px 44px; margin: 0 0 26px; } .totals div { display: flex; flex-direction: column-reverse; } .totals dt { color: var(--ink-2); } .totals dd { margin: 0; font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; }
+.btn.google { display: inline-flex; align-items: center; gap: 12px; min-height: 50px; padding-inline: 20px; background: #fff; border-color: #747775; color: #1f1f1f; }
 .moved { display: none; } [data-moved] body:not([data-screen="lab"]) .moved { display: block; margin: 0; padding: 12px 24px; background: var(--yellow); color: #1b1a12; text-align: center; } .moved a { color: inherit; font-weight: 700; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 1.22rem; letter-spacing: -.02em; white-space: nowrap; }
 .logo { width: 32px; height: 32px; flex: none; display: block; }
@@ -453,8 +458,9 @@ table.mini td:not(:first-child) { text-align: right; }
 .insp-write { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: .92rem; font-weight: 600; } .insp-write span { flex: 1 1 100%; }
 #lab.specs .stage::after { content: ""; position: absolute; z-index: 2; pointer-events: none; left: 0; top: 0; right: var(--ir); bottom: var(--ib); border: 5px solid rgba(242,194,48,.75); border-radius: 56px; box-shadow: 0 0 0 60px rgba(21,33,47,.2); }
 #print { display: none; }
-@media (max-width: 920px) { .site-nav [data-nav="class"], .site-nav [data-feedback] { display: none; } } /* both are in the footer too */
-@media (max-width: 740px) { .site-nav [data-nav="leaderboard"] { display: none; } }
+@media (max-width: 1080px) { .site-nav [data-nav="class"], .site-nav [data-feedback] { display: none; } } /* both are in the footer too */
+@media (max-width: 900px) { .site-nav [data-nav="leaderboard"] { display: none; } }
+@media (max-width: 780px) { .site-nav #who { display: none; } } /* My progress links to it */
 @media print {
   body > *:not(#print) { display: none !important; } body { display: block !important; height: auto !important; overflow: visible !important; } #print { display: block; font-size: 11pt; line-height: 1.4; color: #000; }
   #print h1 { font-size: 18pt; margin: 0 0 6pt; } #print h2 { font-size: 13pt; margin: 12pt 0 3pt; break-after: avoid; } #print p { margin: 0 0 4pt; } #print table { border-collapse: collapse; width: 100%; margin: 4pt 0; } #print th, #print td { border: 1px solid #888; padding: 3pt 5pt; text-align: left; vertical-align: top; } #print tr, #print canvas { break-inside: avoid; } #print .gap { color: #666; }

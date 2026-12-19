@@ -1,4 +1,4 @@
-// Progress and classes, with no accounts and no server.
+// Progress codes and classes, with no need for an account or a server.
 // Everything here is kept in this browser. A student chooses to send their progress to a teacher as a code or a file,
 // and the teacher's copy stays on the teacher's own device.
 import { store, parse } from './ui.js';
@@ -83,7 +83,7 @@ export function readSet(q) {
 // --------------------------------------------------------------- own data
 const ours = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith('vpl-')); } catch { return []; } };
 export const everything = () => JSON.stringify(Object.fromEntries(ours().map((k) => [k, parse(store.get(k)) ?? store.get(k)])), null, 1);
-export const erase = () => { ours().forEach((k) => store.remove(k)); try { sessionStorage.clear(); } catch { /* blocked */ } };
+export const erase = () => { ours().forEach((k) => store.remove(k, true)); try { sessionStorage.clear(); } catch { /* blocked */ } dispatchEvent(new Event('erased')); };
 export function download(name, body, type = 'text/plain') {
   const a = document.createElement('a'), url = URL.createObjectURL(new Blob([body], { type }));
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
