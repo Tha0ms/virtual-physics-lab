@@ -7,7 +7,7 @@ const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const send = (path, data, extra) => fetch(path, { method: 'POST', body: JSON.stringify(data), referrerPolicy: 'same-origin', ...extra });
-export const state = { here: 0, google: null, email: false, trouble: '', step: null, asked: false };
+export const state = { here: 0, google: null, email: false, trouble: '', step: null, asked: false, owner: null };
 const tell = () => dispatchEvent(new Event('status'));
 
 // -------------------------------------------------------------- who is here
@@ -20,6 +20,22 @@ async function beat() {
   try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; state.email = b.email; } catch { /* offline */ } finally { if (!state.asked || state.here) { state.asked = true; tell(); } }
 }
 const leave = () => { clearTimeout(beating); try { navigator.sendBeacon('/live', JSON.stringify({ id: page, bye: true })); } catch { /* it will time out */ } };
+
+// ---------------------------------------------------------- anonymous totals
+// These add one to a daily total, such as "visits from TikTok". No id is sent and nothing is stored on the device for it.
+// Anyone whose browser asks not to be tracked is left out.
+const quiet = !ONLINE || navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
+const tidy = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+const KNOWN = [[/tiktok/, 'tiktok'], [/instagram/, 'instagram'], [/youtu/, 'youtube'], [/(^|\.)google\./, 'google'], [/(^|\.)bing\./, 'bing'], [/snapchat/, 'snapchat'], [/reddit/, 'reddit'], [/^(t\.co|x\.com|.*twitter\.com)$/, 'x'], [/facebook|fb\.com/, 'facebook'], [/discord/, 'discord'], [/whatsapp|wa\.me/, 'whatsapp']];
+let from = 'direct';
+export const tally = (what) => { if (!quiet) send('/count', what, { keepalive: true }).catch(() => {}); };
+function arrived() {
+  const q = new URLSearchParams(location.search), tag = tidy(q.get('from') || q.get('utm_source') || '');
+  let host = ''; try { host = new URL(document.referrer).hostname; } catch { /* none */ }
+  from = tag || (host && host !== location.hostname ? KNOWN.find(([r]) => r.test(host))?.[1] || 'website' : 'direct');
+  if (q.has('from')) { q.delete('from'); history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`); } // so a shared link doesn't carry it on
+  tally({ visit: 1, from, on: /iPad|Tablet|Android(?!.*Mobile)/.test(navigator.userAgent) ? 'tablet' : /Mobi|iPhone/.test(navigator.userAgent) ? 'phone' : 'computer' });
+}
 
 // ------------------------------------------------------------------ saving
 // Only these are saved online: never names, classes, a teacher's lists or feedback notes.
@@ -91,25 +107,29 @@ export async function pull() {
 }
 
 // -------------------------------------------------------------- signing in
-export async function signIn() {
+/** owner: the admin page's sign-in, the only one that asks Google for an email address. */
+export async function signIn(owner = false) {
   const raw = random(32), st = random(16);
-  try { sessionStorage.setItem('vpl-signin', JSON.stringify({ raw, st })); } catch { state.step = { say: 'This browser is blocking storage, so you can’t sign in here.' }; tell(); return; }
+  try { sessionStorage.setItem('vpl-signin', JSON.stringify({ raw, st, owner: owner === true })); } catch { state.step = { say: 'This browser is blocking storage, so you can’t sign in here.' }; tell(); return; }
   const nonce = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)));
-  location.assign(`${GOOGLE}?${new URLSearchParams({ client_id: state.google, response_type: 'id_token', scope: 'openid', redirect_uri: `${location.origin}/`, state: st, nonce, prompt: 'select_account' })}`);
+  location.assign(`${GOOGLE}?${new URLSearchParams({ client_id: state.google, response_type: 'id_token', scope: owner === true ? 'openid email' : 'openid', redirect_uri: `${location.origin}/`, state: `${st}.${quiet ? 'direct' : from}`, nonce, prompt: 'select_account' })}`);
 }
 /** Google sends people back with the answer in the address. Take it out straight away, before anything else can see it. */
 export function returning() {
-  const q = new URLSearchParams(location.hash.slice(1)); if (!ONLINE || !q.has('state') || !(q.has('id_token') || q.has('error'))) return;
-  history.replaceState(null, '', `${location.pathname}#/account`);
+  const q = new URLSearchParams(location.hash.slice(1)); if (!ONLINE || !q.has('state') || !(q.has('id_token') || q.has('error'))) return false;
+  const [st, src] = q.get('state').split('.'); from = tidy(src || '') || 'direct';
   let was = null; try { was = parse(sessionStorage.getItem('vpl-signin')); sessionStorage.removeItem('vpl-signin'); } catch { /* blocked */ }
-  if (q.has('error')) { state.step = { say: q.get('error') === 'access_denied' ? 'You cancelled signing in.' : 'Google couldn’t sign you in. Please try again.' }; return; }
-  if (!was || was.st !== q.get('state')) { state.step = { say: 'That sign-in didn’t start in this tab, so it was ignored. Please try again.' }; return; }
+  history.replaceState(null, '', `${location.pathname}#/${was?.owner ? 'admin' : 'account'}`);
+  if (was?.owner) { state.owner = was.st === st && q.has('id_token') ? { token: q.get('id_token'), raw: was.raw } : { say: 'Google couldn’t sign you in. Please try again.' }; return true; }
+  if (q.has('error')) { state.step = { say: q.get('error') === 'access_denied' ? 'You cancelled signing in.' : 'Google couldn’t sign you in. Please try again.' }; return true; }
+  if (!was || was.st !== st) { state.step = { say: 'That sign-in didn’t start in this tab, so it was ignored. Please try again.' }; return true; }
   state.step = { busy: true, token: q.get('id_token'), raw: was.raw }; finish();
+  return true;
 }
 const WHY = { age: 'You need to be 13 or over to have an account.', shape: 'Use 3 to 20 letters, numbers or _, starting with a letter, and no long numbers.', choose: 'Please choose a different username.', taken: 'Someone already has that username.', busy: 'Lots of people are joining today. Please try again tomorrow.', exists: 'That email already has an account. Sign in instead.', wait: 'Too many tries. Wait 15 minutes, then try again.' };
 export async function finish(name, old) {
   const { token, raw } = state.step; let r, b;
-  try { r = await send('/account', { do: 'signin', token, raw, name, old }); b = await r.json(); } catch { state.step = { say: 'That didn’t go through. Check your connection and try again.' }; tell(); return; }
+  try { r = await send('/account', { do: 'signin', token, raw, name, old, from }); b = await r.json(); } catch { state.step = { say: 'That didn’t go through. Check your connection and try again.' }; tell(); return; }
   if (b.fresh) state.step = { token, raw, choose: true };
   else if (b.why) state.step = { token, raw, choose: true, say: WHY[b.why] || WHY.choose, name };
   else if (!r.ok) state.step = { say: 'That sign-in has run out. Please try again.' };
@@ -147,7 +167,7 @@ async function scramble(email, password) {
 /** what: 'join', 'login' or 'reset'. Returns what went wrong, or nothing if it worked. */
 export async function withEmail(what, f) {
   let r, b;
-  try { r = await send('/account', { do: what, ...await scramble(f.email, f.password), name: f.name, old: f.old, code: f.code }); b = await r.json(); } catch { return 'That didn’t go through. Check your connection and try again.'; }
+  try { r = await send('/account', { do: what, ...await scramble(f.email, f.password), name: f.name, old: f.old, code: f.code, from }); b = await r.json(); } catch { return 'That didn’t go through. Check your connection and try again.'; }
   if (!r.ok) return b.why === 'wrong' ? (what === 'reset' ? 'That email and recovery code don’t match an account.' : 'That email and password don’t match an account.') : WHY[b.why] || 'Something went wrong. Please try again.';
   if (b.code) { state.step = { code: b.code, name: b.name }; tell(); } else await arrive(b.name);
   return '';
@@ -168,8 +188,9 @@ addEventListener('erased', () => { if (signedIn) end('signout'); signedIn = fals
 
 // ---------------------------------------------------------------- starting
 /** Before the first screen: fetch saved work, but never keep anyone waiting long. */
-export async function start() {
+export async function start(back) {
   if (!ONLINE) return;
+  if (!back) arrived();
   beat();
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden) { leave(); push(true); return; }

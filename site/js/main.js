@@ -4,14 +4,15 @@
 //   #/practical/<id>                   start page for one practical
 //   #/practical/<id>/<mode>            the lab, running that practical
 //   #/leaderboard?race=&by=            stats, rivals and the scale race
+//   #/admin                            the owner's page: visits, sources, feedback
 //   #/account                          sign in, username, saved work
 //   #/sandbox                          the lab, free build
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
 import { $, $$, store, MODES } from './ui.js';
-import { returning, start, refresh, me, joinFirst } from './online.js';
+import { returning, start, refresh, me, joinFirst, tally } from './online.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
-const PAGES = { account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
+const PAGES = { admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -90,18 +91,19 @@ async function route() {
     title = 'Sandbox';
     const l = await openLab(() => mine === token);
     if (!l || mine !== token) return;
-    l.sandbox();
+    l.sandbox(); tally({ see: 'sandbox' });
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {
     const l = await openLab(() => mine === token, mode === 'demo');
     if (!l || mine !== token) return;
     const p = await l.practical(id, mode);
     if (!p) { location.replace('#/practicals'); return; }
-    title = p.title;
+    title = p.title; tally({ open: id, watch: mode === 'demo' });
   } else {
     leaveLab(section === 'practicals' || section === 'leaderboard' ? 'library' : section === 'practical' ? 'start' : 'home');
     const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;
+    if (section === 'leaderboard' || section === 'account') tally({ see: section });
     window.scrollTo(0, places.get(here) || 0);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
   }
@@ -137,7 +139,7 @@ document.addEventListener('keydown', async (e) => { if (e.key === 'Escape' && !$
 import('./feedback.js').catch(() => {}); // early, so it can note any errors
 $('.skip').onclick = (e) => { e.preventDefault(); (page.hidden ? $('#panel') : page).focus(); };
 
-returning();
+const back = returning();
 refresh();
 addEventListener('work', () => { if (page.hidden === false && !page.contains(document.activeElement)) route(); });
-start().then(route);
+start(back).then(route);

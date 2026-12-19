@@ -4,6 +4,7 @@
 // that isn't in the database. So neither is ever seen or stored, and no email can be sent: a recovery code resets a password.
 import { reply, ours, body, sha, seal, random, googleId, who, token } from '../lib/server.js';
 import { score } from '../lib/score.js';
+import { count, label } from '../lib/count.js';
 
 const DAY = 864e5, STAY = 60 * DAY, UNUSED = 548 * DAY; // signed in for 60 days; unused accounts go after 18 months
 const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|board|level|lefty)$/; // never a name, a class or a teacher's lists
@@ -30,6 +31,7 @@ async function create(db, key, b, now) {
     if (/UNIQUE/i.test(String(e?.message))) return { why: /google/i.test(String(e.message)) ? 'exists' : 'taken' };
     throw e;
   }
+  await count(db, `joined:${await label(db, b.from)}`); // a total, not linked to the account
   return { user };
 }
 const STATUS = { age: 400, shape: 400, choose: 400, busy: 429, taken: 409, exists: 409 };

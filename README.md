@@ -168,6 +168,12 @@ server, and no emails are sent. The tables are in `db/schema.sql`:
 npx wrangler@4 d1 execute ohmwork-notes --remote --file db/schema.sql
 ```
 
+## Owner's page and visit counts
+
+`#/admin` shows visits, where they came from, what gets used, accounts and feedback. It opens only for the Google account in the
+`ADMIN_EMAIL` secret (`functions/admin.js`). `functions/count.js` adds to daily totals, with no ids and nothing stored on the device.
+Add `?from=some-name` to a link to see how many visits it brings.
+
 ## Hosting
 
 Hosted free on Cloudflare Pages as the project `ohmworklab`. To publish, sign in once with `npx wrangler@4 login`, then:

@@ -2,7 +2,7 @@
 // The board is online and shows usernames, so it needs an account. Anyone can have a go at the race.
 import { $, $$, esc, toast } from './ui.js';
 import { stats, rank, rivals, setRival, raced, quicker, secs, NAME } from './stats.js';
-import { me, canJoin, board, setHidden, joinFirst, state } from './online.js';
+import { me, canJoin, board, setHidden, joinFirst, state, tally } from './online.js';
 
 const N = 10, NS = 'viewBox="0 0 520 260" role="img"';
 const seeded = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -130,7 +130,7 @@ function ready(page, dare, redraw) {
 }
 
 function run(page, seed, by, redraw) {
-  const box = $('.race', page), set = scales(seed), given = [], t0 = performance.now();
+  const box = $('.race', page), set = scales(seed), given = [], t0 = performance.now(); tally({ see: 'race' });
   box.innerHTML = `<div class="race-top"><b></b><span class="clock">0.0 s</span></div><div class="race-pic"></div><form><label for="rd"></label><div class="row"><input id="rd" inputmode="decimal" autocomplete="off" maxlength="8"><span class="unit"></span><button class="btn cta">Next</button></div></form>`;
   const input = $('#rd', box), show = () => { const s = set[given.length]; $('.race-top b', box).textContent = `${given.length + 1} of ${N}`; $('.race-pic', box).innerHTML = s.pic; $('label', box).textContent = s.ask; $('.unit', box).textContent = s.unit; input.value = ''; input.focus(); };
   const clock = $('.clock', box), tick = setInterval(() => { if (!clock.isConnected) clearInterval(tick); else clock.textContent = secs(performance.now() - t0); }, 100);
