@@ -1,6 +1,7 @@
 // Close-up views of measuring instruments. The student works the instrument, reads the scale and types the reading.
 // The app never shows the number: it only says whether the reading is right and, if not, what might have gone wrong.
 import { $, $$, esc } from './ui.js';
+import * as THREE from 'three';
 import { hangingMass, BEHAVIOURS } from './sim/behaviours.js';
 
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
@@ -54,11 +55,40 @@ const SCALES = {
   youngModulusRig: () => [{ id: 'x', name: 'Marker', unit: 'mm', value: (it) => 100 + (it.state.ext || 0) * 1000, min: 0, max: 300, minor: 1, mid: 5, major: 10, kind: 'clip', flat: true, span: 30, parallax: 2.2 }],
   viscosityTube: () => [['bandA', 'Upper band'], ['bandB', 'Lower band']].map(([k, name]) => ({ id: k, name, unit: 'mm', value: (it) => (it.state[k] - 0.017) * 1000, min: 0, max: 600, minor: 1, mid: 5, major: 10, kind: 'band', span: 34, parallax: 2 })),
   metalCube: () => [['a', 'Length', 20], ['b', 'Width', 70], ['c', 'Height', 40]].map(([id, name, from]) => ({ id, name, unit: 'mm', value: () => 30, from, min: 0, max: 300, minor: 1, mid: 5, major: 10, kind: 'block', flat: true, span: 56, needs: 'ruler30', needsName: 'a 30 cm ruler' })),
-  pendulum: () => [{ id: 'L', name: 'Length', unit: 'mm', value: (it) => it.state.L * 1000, min: 0, max: 1000, minor: 1, mid: 5, major: 10, kind: 'bob', down: true, span: 40, needs: 'metreRule', note: 'The zero of the metre rule is level with the bottom of the cork pads. Read the middle of the bob.' }],
+  pendulum: (it, w) => distances(w).filter((d) => d.of === it),
+  metreRule: (it, w) => distances(w),
 };
-const ACTION = { micrometer: 'Use the micrometer', resistanceWire: 'Read the rule', youngModulusRig: 'Read the marker', pendulum: 'Measure the length', metalCube: 'Measure its sides', viscosityTube: 'Read the bands', thermometer: 'Read the thermometer', measuringCylinder: 'Read the volume', newtonMeter: 'Read the newton meter' };
 
-export const instrumentAction = (it) => (it.type === 'micrometer' || SCALES[it.type] ? ACTION[it.type] || 'Read the scales' : null);
+/**
+ * Lengths on the bench that can be measured with a rule or tape, in mm from a zero that is lined up for you.
+ *   marks – places the line clicks onto as you drag it. Only one of them is the right place to read.
+ */
+export function distances(w) {
+  const out = [], at = (it, x = 0, y = 0, z = 0) => it.obj.localToWorld(new THREE.Vector3(x, y, z));
+  const add = (o) => { if (Number.isFinite(o.value) && o.value > 5 && o.value < 3600) out.push({ unit: 'mm', kind: 'tape', minor: 1, mid: 5, major: 10, marks: [], ...o }); };
+  const p = w.find('pendulum');
+  if (p?.parent) { const L = p.state.L * 1000; add({ of: p, id: 'L', name: 'Pendulum length', from: 'the bottom of the cork pads', to: 'the centre of the bob', value: L, shape: 'bob', tall: true, marks: [[L - 12.5, 'top of the bob'], [L, 'centre of the bob'], [L + 12.5, 'bottom of the bob']] }); }
+  const rule = w.all('metreRule').find((m) => m.parent), sp = w.find('spring');
+  if (rule && sp?.parent && sp.obj.userData.pointerY) { const v = (at(rule, -0.5).y - at(sp, 0.065, sp.obj.userData.pointerY()).y) * 1000; add({ id: 'x', name: 'Pointer position', from: 'the zero of the rule', to: 'the pointer', value: v, shape: 'pointer', tall: true, marks: [[v, 'pointer']] }); }
+  const em = w.find('electromagnet'), door = w.find('trapdoor');
+  if (em?.parent && door && em.state.ball === 'held') { const v = (at(em, 0, em.obj.userData.ballRest).y - 0.0095 - at(door, 0, door.obj.userData.top).y) * 1000; add({ id: 'h', name: 'Drop height', from: 'the trapdoor', to: 'the bottom of the ball', value: v, shape: 'ball', tall: true, up: true, marks: [[v, 'bottom of the ball'], [v + 9.5, 'centre of the ball']] }); }
+  const vg = w.find('vibrationGenerator');
+  if (vg?.rt.info?.L) { const v = vg.rt.info.L * 1000; add({ id: 'L', name: 'Vibrating length', from: 'the peg', to: 'the top of the pulley', value: v, shape: 'wheel', marks: [[v, 'top of the pulley'], [v + 20, 'edge of the pulley']] }); }
+  const slit = w.find('doubleSlit') || w.find('diffractionGrating'), screen = w.find('screen');
+  const line = [w.find('diffractionGrating'), w.find('doubleSlit')].find((s) => s && screen && Math.abs(s.obj.position.z - screen.obj.position.z) < 0.15);
+  if (slit && screen && line) { const v = Math.abs(screen.obj.position.x - line.obj.position.x) * 1000; add({ id: 'D', name: 'Distance to the screen', from: line.type === 'doubleSlit' ? 'the slits' : 'the grating', to: 'the front of the screen', value: v, shape: 'face', marks: [[v, 'front of the screen']] }); }
+  const src = w.find('gammaSource'), gm = w.find('gmTube');
+  if (src && gm) { const v = (Math.abs(gm.obj.position.x - src.obj.position.x) - 0.073) * 1000; add({ id: 'd', name: 'Source to tube', from: 'the front of the source', to: 'the window of the tube', value: v, shape: 'face', marks: [[v, 'window of the tube']] }); }
+  const lamp = w.find('filamentLamp'), ldr = w.find('ldr');
+  if (lamp && ldr) { const v = Math.hypot(lamp.obj.position.x - ldr.obj.position.x, lamp.obj.position.z - ldr.obj.position.z) * 1000; add({ id: 'd', name: 'Lamp to LDR', from: 'the centre of the LDR', to: 'the centre of the lamp', value: v, shape: 'ball', marks: [[v - 10, 'edge of the lamp'], [v, 'centre of the lamp']] }); }
+  const rod = w.find('metalRod');
+  if (rod) add({ id: 'L', name: 'Length of the rod', from: 'one end', to: 'the other end', value: 1000, shape: 'end', marks: [[1000, 'end of the rod']] });
+  return out;
+}
+
+const ACTION = { micrometer: 'Use the micrometer', metreRule: 'Measure a length', resistanceWire: 'Read the rule', youngModulusRig: 'Read the marker', pendulum: 'Measure the length', metalCube: 'Measure its sides', viscosityTube: 'Read the bands', thermometer: 'Read the thermometer', measuringCylinder: 'Read the volume', newtonMeter: 'Read the newton meter' };
+
+export const instrumentAction = (it, w) => (it.type === 'micrometer' || SCALES[it.type] ? ((it.type === 'metreRule' || it.type === 'pendulum') && !SCALES[it.type](it, w).length ? null : ACTION[it.type] || 'Read the scales') : null);
 
 const W = 520, H = 300;
 const line = (x1, y1, x2, y2, w = 1.4, c = '#1b2733') => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="${w}"/>`;
@@ -69,13 +99,14 @@ export class Instruments {
   constructor({ world, el, mode, onChange }) {
     Object.assign(this, { world, el, mode, onChange });
     this.item = null;
-    setInterval(() => { if (this.item && this.item.type !== 'micrometer') this.draw(); }, 200);
+    setInterval(() => { if (this.item && this.item.type !== 'micrometer' && this.scale?.kind !== 'tape') this.draw(); }, 200);
   }
 
   get open() { return !!this.item; }
 
   show(it) {
     this.close();
+    this.scale = null;
     this.item = it;
     this.back = document.activeElement;
     this.tries = 0; this.part = 0; this.eye = 0;
@@ -106,7 +137,15 @@ export class Instruments {
       ${log}
       <details class="ins-help"><summary>How to read it</summary>${help}</details>`;
     this.svg = $('.ins-view', this.el);
+    $('.ins-say', this.el).onclick = (e) => { const b = e.target.closest('[data-put]'); if (!b) return; const msg = this.sink.put(b.dataset.put, b.dataset.v, b.dataset.u); b.parentNode.outerHTML = ` ${esc(msg)}`; };
     $('form', this.el).onsubmit = (e) => { e.preventDefault(); this.submit($('form input', this.el).value); };
+  }
+
+  /** Buttons that copy a reading into the results table, converted to the units the table uses. */
+  offer(text, unit, id) {
+    const to = this.sink?.options(unit, id) || [];
+    if (!to.length) return this.sink?.any() ? ' Write it in your results table.' : '';
+    return `<span class="ins-put">${to.map((o) => `<button type="button" class="btn sm" data-put="${esc(o.key)}" data-v="${esc(text.trim().replace(',', '.'))}" data-u="${esc(unit)}">${to.length === 1 ? 'Put it in my table' : `Put it under ${esc(o.label)}`}</button>`).join('')}</span>`;
   }
 
   say(html, kind = '') { const p = $('.ins-say', this.el); p.className = `ins-say ${kind}`; p.innerHTML = html; }
@@ -277,7 +316,8 @@ export class Instruments {
 
   // ---------------------------------------------------------- simple scales
   startScale() {
-    const it = this.item, list = SCALES[it.type](it), sc = (this.scale = list[this.part]);
+    const it = this.item, list = SCALES[it.type](it, this.world), sc = (this.scale = list[this.part]);
+    if (sc.kind === 'tape') { this.startTape(list); return; }
     const lacks = sc.needs && !this.world.find(sc.needs);
     this.eye = sc.parallax ? (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.4) : 0;
     this.frame({
@@ -294,13 +334,129 @@ export class Instruments {
     this.draw();
   }
 
+  // ---------------------------------------------------------- rule and tape
+  /** The zero end is already lined up. The student drags the line to the other end, then reads it in the magnified view. */
+  startTape(list) {
+    const sc = this.scale, cm = this.unit || 'cm';
+    this.max = Math.max(300, Math.ceil((sc.value * 1.18) / 100) * 100);
+    this.line = this.max * 0.5 + (Math.random() - 0.5) * 20;
+    if (Math.abs(this.line - sc.value) < 40) this.line = this.max * 0.25;
+    this.frame({
+      title: sc.name, unit: '',
+      pick: `${list.length > 1 ? `<div class="seg" role="group" aria-label="What to measure">${list.map((x, i) => `<button type="button" data-part="${i}" aria-pressed="${i === this.part}">${esc(x.name)}</button>`).join('')}</div>` : ''}<p class="tape-ask">Measure from ${esc(sc.from)} to <b>${esc(sc.to)}</b>.</p>`,
+      controls: `<button type="button" class="btn sm" data-nudge="${sc.tall && !sc.up ? -1 : 1}" aria-label="Move the line ${sc.tall ? 'up' : 'right'} 1 mm">${sc.tall ? '↑' : '→'} 1 mm</button><button type="button" class="btn sm" data-nudge="${sc.tall && !sc.up ? 1 : -1}" aria-label="Move the line ${sc.tall ? 'down' : 'left'} 1 mm">${sc.tall ? '↓' : '←'} 1 mm</button><span class="tape-where" aria-live="polite"></span>`,
+      help: `<ol><li>The zero of the ${this.max > 1000 ? 'tape' : 'rule'} is already lined up with ${esc(sc.from)}.</li><li>Drag the red line to ${esc(sc.to)}. It clicks into place when you’re close.</li><li>Read the magnified scale where the red line crosses it. The numbers are <b>centimetres</b>, and each small mark is 1 mm, or 0.1 cm.</li><li>So three small marks past 47 is 47.3 cm, which is 473 mm or 0.473 m.</li></ol>`,
+    });
+    const label = $('.ins-read label', this.el);
+    label.insertAdjacentHTML('beforeend', `<select aria-label="Unit">${['cm', 'mm', 'm'].map((u) => `<option ${u === cm ? 'selected' : ''}>${u}</option>`).join('')}</select>`);
+    $('select', label).onchange = (e) => { this.unit = e.target.value; };
+    $$('[data-part]', this.el).forEach((b) => { b.onclick = () => { this.part = +b.dataset.part; this.tries = 0; this.startScale(); $('.close', this.el).onclick = () => this.close(); }; });
+    $$('[data-nudge]', this.el).forEach((b) => { b.onclick = () => this.moveLine(Math.round(this.line) + +b.dataset.nudge); });
+    const svg = this.svg, point = (e) => { const r = svg.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }; };
+    svg.classList.add('drag');
+    svg.onpointerdown = (e) => {
+      const p = point(e); svg.setPointerCapture(e.pointerId);
+      // press on the small picture to go there; drag in the magnified view for fine control
+      this.fine = sc.tall ? p.x > 200 : p.y > 118;
+      this.hold = { p, line: this.line }; if (!this.fine) this.moveLine(this.toMm(p), true);
+    };
+    svg.onpointermove = (e) => {
+      if (!this.hold) return;
+      const p = point(e), d = sc.tall ? (p.y - this.hold.p.y) * (sc.up ? -1 : 1) : p.x - this.hold.p.x;
+      this.moveLine(this.fine ? this.hold.line + d / this.zoom : this.toMm(p), true);
+    };
+    svg.onpointerup = svg.onpointercancel = () => { this.hold = null; };
+    svg.setAttribute('tabindex', '0');
+    svg.setAttribute('aria-label', `A rule beside the thing you are measuring. Use the arrow keys to move the line to ${sc.to}.`);
+    svg.onkeydown = (e) => { const k = { ArrowUp: sc.up ? 1 : -1, ArrowDown: sc.up ? -1 : 1, ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); this.moveLine(Math.round(this.line) + k * (e.shiftKey ? 10 : 1)); } };
+    this.say(`Drag the red line to ${esc(sc.to)}.`);
+    this.draw();
+  }
+
+  toMm(p) { const s = this.scale, f = s.tall ? (p.y - 16) / (H - 32) : (p.x - 16) / (W - 32); return (s.up ? 1 - f : f) * this.max; }
+
+  moveLine(mm, drag = false) {
+    const near = drag && this.scale.marks.map(([v]) => v).sort((a, b) => Math.abs(a - mm) - Math.abs(b - mm))[0];
+    const pull = this.fine ? 1.6 : Math.max(4, this.max / 110);
+    this.line = clamp(near && Math.abs(near - mm) < pull ? near : mm, 0, this.max);
+    this.draw();
+  }
+
+  /** What the line is touching, if anything. */
+  get touching() { return this.scale.marks.find(([v]) => Math.abs(v - this.line) < 0.8)?.[1] || ''; }
+
+  checkTape(v, text) {
+    const s = this.scale, unit = $('.ins-read select', this.el).value, mm = v * { mm: 1, cm: 10, m: 1000 }[unit], said = `${esc(text.trim())} ${unit}`;
+    if (this.mode() === 'independent') { this.say(`Written down: ${said}.${this.offer(text, unit, s.id)}`); return; }
+    const read = Math.abs(mm - this.line) <= 1.1, right = Math.abs(this.line - s.value) <= 2;
+    if (read && right) { this.tries = 0; this.say(`Right, <b>${said}</b>.${this.offer(text, unit, s.id)}`, 'good'); return; }
+    if (read) { this.say(`You read that correctly, but the line is ${this.touching ? `at the ${esc(this.touching)}` : 'not there yet'}. Move it to <b>${esc(s.to)}</b>.`, 'bad'); return; }
+    this.tries += 1;
+    const times = mm / this.line, cm = this.line / 10, lo = Math.floor(cm + 1e-6);
+    let why = `Not quite. Find the number just before the red line, then count the small marks after it. Each one is 0.1 cm.`;
+    if ([10, 0.1, 100, 0.01, 1000, 0.001].some((k) => Math.abs(times / k - 1) < 0.02)) why = 'The digits are right, but check the unit. The numbers on the rule are <b>centimetres</b>.';
+    else if (Math.abs(mm - this.line) < 2.2) why = 'Very close: you’re one or two small marks out. Each one is 0.1 cm.';
+    else if (this.tries >= 2) why = `The number just before the red line is <b>${lo}</b>. Count ${Math.round((cm - lo) * 10)} small marks on from it, at 0.1 cm each.`;
+    this.say(why, 'bad');
+  }
+
+  tape() {
+    const s = this.scale, L = this.line, t = s.tall, red = '#d0311f', wood = '#f4dfae', len = t ? H - 32 : W - 32;
+    const pos = (mm) => 16 + (s.up ? 1 - mm / this.max : mm / this.max) * len; // small picture
+    const z = (this.zoom = t ? 6.4 : 7.4), mid = t ? H / 2 : 200 + (W - 200) / 2 - 100, near = (mm) => mid + (mm - L) * z * (s.up ? -1 : 1); // magnified
+    const rect = (x, y, w, h, c, o = '') => `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(0, w).toFixed(1)}" height="${Math.max(0, h).toFixed(1)}" fill="${c}" ${o}/>`;
+    const span = (a, b) => [Math.min(a, b), Math.abs(a - b)];
+    let g = rect(0, 0, W, H, '#eef2f6');
+    // the whole thing, small, with the rule beside it
+    const step = this.max > 1200 ? 500 : this.max > 600 ? 100 : 50, v = s.value;
+    if (t) {
+      g += rect(26, 16, 40, len, wood);
+      for (let m = 0; m <= this.max; m += step / 5) { const y = pos(m), big = m % step === 0; g += line(66, y, 66 - (big ? 17 : 9), y, big ? 1.6 : 0.9); if (big) g += label(45, y + (m === 0 ? 8 : m === this.max ? -8 : 0), m / 10, 11, 'end'); }
+      g += this.thing(s.shape, 104, pos, Math.max(1, len / this.max), 1);
+      g += `${line(20, pos(L), 178, pos(L), 2.5, red)}<circle cx="178" cy="${pos(L).toFixed(1)}" r="10" fill="${red}" stroke="#fff" stroke-width="2.5"/>`;
+      g += `<path d="M196 0 V${H}" stroke="#c3ccd6" stroke-width="2"/>`;
+      // magnified
+      g += rect(200, 0, 150, H, wood);
+      for (let m = Math.max(0, Math.floor(L - 26)); m <= Math.min(this.max, L + 26); m++) { const y = near(m), big = m % 10 === 0, half = m % 5 === 0; g += line(350, y, 350 - (big ? 46 : half ? 34 : 22), y, big ? 2.4 : 1.4); if (big) g += label(286, y, m / 10, 24); }
+      g += `<g clip-path="url(#loupe)">${this.thing(s.shape, 430, near, z, z)}</g><clipPath id="loupe"><rect x="350" y="0" width="170" height="${H}"/></clipPath>`;
+      g += line(306, near(L), W, near(L), 2.5, red);
+    } else {
+      g += rect(16, 74, len, 34, wood);
+      for (let m = 0; m <= this.max; m += step / 5) { const x = pos(m), big = m % step === 0; g += line(x, 74, x, 74 + (big ? 15 : 8), big ? 1.6 : 0.9); if (big) g += label(x + (m === 0 ? 8 : m === this.max ? -12 : 0), 99, m / 10, 11); }
+      g += this.thing(s.shape, 46, pos, Math.max(1, len / this.max), 1);
+      g += `${line(pos(L), 18, pos(L), 110, 2.5, red)}<circle cx="${pos(L).toFixed(1)}" cy="16" r="10" fill="${red}" stroke="#fff" stroke-width="2.5"/><path d="M0 118 H${W}" stroke="#c3ccd6" stroke-width="2"/>`;
+      g += rect(0, 208, W, H - 208, wood);
+      for (let m = Math.max(0, Math.floor(L - 38)); m <= Math.min(this.max, L + 38); m++) { const x = near(m), big = m % 10 === 0, half = m % 5 === 0; g += line(x, 208, x, 208 + (big ? 42 : half ? 31 : 20), big ? 2.4 : 1.4); if (big) g += label(x, 272, m / 10, 24); }
+      g += `<g clip-path="url(#loupe)">${this.thing(s.shape, 166, near, z, z)}</g><clipPath id="loupe"><rect x="0" y="120" width="${W}" height="88"/></clipPath>`;
+      g += line(near(L), 122, near(L), 262, 2.5, red);
+    }
+    const w = $('.tape-where', this.el); if (w) { const at = this.touching ? `On the ${this.touching}` : ''; if (w.textContent !== at) w.textContent = at; }
+    return g;
+  }
+
+  /** The thing being measured, drawn along the scale. c: where its middle sits across it. k: px per mm. */
+  thing(shape, c, at, k, big) {
+    const s = this.scale, v = s.value, t = s.tall, a = at(0), b = at(v), x = (along, across) => (t ? [across, along] : [along, across]);
+    const seg = (p, q, r, u, w, col) => line(...x(p, q), ...x(r, u), w, col), dot = (p, q, r, col, o = '') => { const [cx, cy] = x(p, q); return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" ${o}/>`; };
+    const size = big > 1 ? 1 : 0.55, dir = s.up ? -1 : 1;
+    switch (shape) {
+      case 'bob': { const r = Math.max(6, 12.5 * k); return `${seg(a, c - 12 * size, a, c + 12 * size, 8, '#b98a5a')}${seg(a, c, b - r, c, 1.8, '#5d6b78')}${dot(b, c, r, '#d3a83f')}${big > 1 ? `${seg(b, c - r * 0.5, b, c + r * 0.5, 1.5, '#6e5518')}${seg(b - r * 0.5, c, b + r * 0.5, c, 1.5, '#6e5518')}` : ''}`; }
+      case 'pointer': return `${seg(Math.min(a, b) - 20, c + 22 * size, b - 6, c + 22 * size, 3, '#8b97a3')}${seg(b, c - 80 * size, b, c + 26 * size, big > 1 ? 5 : 3, '#e0762a')}`;
+      case 'ball': { const r = Math.max(5, 9.5 * k), up = s.up ? b - r : b; return `${seg(a, c - 34 * size, a, c + 34 * size, 6, '#4a5b6d')}${dot(up, c, r, '#8d99a5')}`; }
+      case 'wheel': { const r = Math.max(7, 20 * k); return `${dot(a, c + 14 * size, 6 * size + 2, '#26313d')}${seg(a, c - 10 * size, b, c - 10 * size, 1.8, '#2b3a4d')}${dot(b, c - 10 * size + r, r, '#cfd6dd', 'stroke="#69757f" stroke-width="2"')}`; }
+      case 'face': return `${seg(a, c - 30 * size, a, c + 30 * size, 6, '#26313d')}${t ? '' : `<rect x="${b.toFixed(1)}" y="${(c - 34 * size).toFixed(1)}" width="${Math.max(6, 6 * k).toFixed(1)}" height="${68 * size}" fill="#fff" stroke="#69757f" stroke-width="1.5"/>`}`;
+      default: return `${seg(a, c, b, c, 16 * size + 4, '#9aa5b0')}`;
+    }
+  }
+
   seen() { const s = this.scale; return s.value(this.item, this.world) + (s.parallax ? this.eye * s.parallax * s.minor : 0); }
 
   checkScale(v, text) {
+    if (this.scale.kind === 'tape') { this.checkTape(v, text); return; }
     const s = this.scale, t = this.seen(), real = s.value(this.item, this.world), tol = s.minor * 0.55;
-    if (this.mode() === 'independent') { this.say(`Written down: ${esc(text.trim())} ${s.unit}. Put it in your results table.`); return; }
+    if (this.mode() === 'independent') { this.say(`Written down: ${esc(text.trim())} ${s.unit}.${this.offer(text, s.unit, s.id)}`); return; }
     const level = Math.abs(this.eye) < 0.12;
-    if (Math.abs(v - real) <= tol && (level || !s.parallax)) { this.tries = 0; this.say(`Right, <b>${esc(text.trim())} ${s.unit}</b>. Put it in your results table.`, 'good'); return; }
+    if (Math.abs(v - real) <= tol && (level || !s.parallax)) { this.tries = 0; this.say(`Right, <b>${esc(text.trim())} ${s.unit}</b>.${this.offer(text, s.unit, s.id)}`, 'good'); return; }
     if (!level && s.parallax) { this.say(s.kind === 'meniscus' ? 'You’re looking at the surface from an angle, so the reading is off. Move your eye until the surface looks like a line.' : 'You’re looking from one side, which gives a parallax error. Move your eye until the pointer covers its shadow.', 'bad'); return; }
     this.tries += 1;
     const step = (s.major / s.minor), small = tidy(s.minor);
@@ -313,7 +469,7 @@ export class Instruments {
     this.say(why, 'bad');
   }
 
-  draw() { if (this.scale && this.item) this.svg.innerHTML = this.scale.kind === 'dial' ? this.dial() : this.linear(); }
+  draw() { if (this.scale && this.item) this.svg.innerHTML = this.scale.kind === 'tape' ? this.tape() : this.scale.kind === 'dial' ? this.dial() : this.linear(); }
 
   dial() {
     const s = this.scale, cx = 260, cy = 152, R = 136, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;

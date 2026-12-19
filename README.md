@@ -8,6 +8,12 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
     pinned to what matters, readings fill a table, then the graph is plotted and the answer worked out on a whiteboard.
   - **Guided** – one step at a time, checked as they go, with hints and a "Show me" button.
   - **Independent** – just the aim, the kit and a results table; "Check my set-up" gives feedback.
+- **Risk assessments** — every practical has its own hazards, with G-clamps and safety specs to use.
+- **Write-ups and marks** — students write up the practical and it is marked the way AQA, Edexcel or OCR would look at it,
+  with the A-level practical criteria (CPAC). Watch shows a model answer for each course. The marker looks for key ideas, so
+  it is practice feedback, not an official mark.
+- **Progress and classes without accounts** — work stays in the browser. Students can send a teacher a code or file, and the
+  teacher's class view keeps it on the teacher's own device. Nothing is sent to a server.
 - **First person** — students walk round the lab (WASD, arrow keys or a touch stick), open labelled cupboards, pick up
   apparatus and carry it to the bench in their hand.
 - **Real measuring** — instruments are worked and read by the student. The micrometer has a ratchet, a thimble and its own
@@ -34,6 +40,10 @@ Live site: https://tha0ms.github.io/virtual-physics-lab/
 | `#/practical/<id>` | Start page: aim, kit, variables, safety, choice of help |
 | `#/practical/<id>/guided` (or `demo` for Watch, `independent`) | The lab, running that practical |
 | `#/sandbox` | Free build |
+| `#/progress` | A student's own progress |
+| `#/class` | For teachers: set work and collect progress |
+| `#/set?class=10B&p=g-iv,g-waves&due=2027-01-15` | A list of practicals set by a teacher |
+| `#/privacy`, `#/safety`, `#/terms` | The small print |
 
 ## Project layout
 
@@ -51,6 +61,10 @@ site/
     purgatory.js          what is behind the door
     instruments.js        close-up instruments the student operates and reads
     practical.js          the guide and results table, Watch mode and live checks
+    report.js             the Safety and Write-up tabs
+    marking.js            marks a write-up for each board, and writes model answers
+    progress.js           progress codes, classes and set work (no server)
+    people.js             progress, teacher, privacy, safety and terms pages
     stage.js              acting out a demo: things flying in, leads being drawn, pinned labels
     board.js              the whiteboard where Watch plots the graph
     ui.js                 shared helpers
@@ -67,6 +81,8 @@ site/
       specs.js            exam-board codes and topics
       index.js            the list of practicals
       watch.js            what Watch says and labels at each step
+      safety.js           hazards, harm and controls for each practical
+      trends.js           the conclusion each practical should reach
       alevel1.js, alevel2.js, gcse.js, boards.js, more.js
 ```
 
@@ -107,9 +123,17 @@ in `specs.js`. Save a 640 × 400 picture as `site/img/p/<id>.webp`. A practical 
 Then add its script to `watch.js`: one line per step with a short title, a sentence or two, and the labels to pin on. Watch
 adds the graph and answer steps itself.
 
+Add its hazards to `safety.js` and its conclusion to `trends.js` too. They feed the risk assessment and the model write-up.
+
 The check/demo context `c` has helpers such as `c.find(type)`, `c.role(name, type, {x, z, state})`,
 `c.attach(child, parent, socket)`, `c.wire(a, terminal, b, terminal, colour)`, `c.set(item, key, value)`,
 `c.joined(...)`, `c.series(a, b)`, `c.across(meter, component)`, `c.record(row)` and `c.lcd(item)`.
+
+## Security
+
+A Content-Security-Policy in `index.html` lets only this site's own files load or run. If you change the import map, update
+its `sha256` in the policy. There is no server, no account and no third-party script, and progress codes are checked and
+escaped before they are shown.
 
 ## Hosting
 

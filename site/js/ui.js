@@ -64,7 +64,9 @@ export const savedWork = (id) => parse(store.get(`vpl-prac-${id}`));
 /** Has the student actually done anything in it? */
 export const started = (s) => !!s && s.mode !== 'demo' && (s.index > 0 || (s.bench?.items?.length || 0) > 0 || (s.rows || []).some((r) => Object.keys(r).length));
 
-export const picture = (id, kind = 'p', alt = '') => `<img src="img/${kind}/${id}.webp" alt="${esc(alt)}" loading="lazy" decoding="async" onerror="this.remove()">`;
+export const picture = (id, kind = 'p', alt = '') => `<img src="img/${kind}/${id}.webp" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+// a picture that fails to load is removed rather than shown broken
+document.addEventListener('error', (e) => { if (e.target.nodeName === 'IMG') e.target.remove(); }, true);
 
 export const MODES = [
   { id: 'demo', name: 'Watch', text: 'See it done one step at a time, from setting up to working out the answer.' },

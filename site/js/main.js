@@ -7,6 +7,8 @@
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
 import { $, $$, store, MODES } from './ui.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
+const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
+const PAGES = { practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -94,7 +96,7 @@ async function route() {
     title = p.title;
   } else {
     leaveLab(section === 'practicals' ? 'library' : section === 'practical' ? 'start' : 'home');
-    const render = section === 'practicals' ? libraryPage : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
+    const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;
     window.scrollTo(0, places.get(here) || 0);

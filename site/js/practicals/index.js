@@ -11,6 +11,7 @@ import {
   gResistorNetworks, gString, aStringLength, gAccelMass, gRamp, aCharging, aHalfLife, aGrating,
   aForceLength, aEmfFrequency, gLDR, aThermistorR, aCooling, gWeight, aDivider, aScope,
 } from './more.js';
+import { needsSpecs, needsClamp } from './safety.js';
 import { SPECS, TOPIC_OF, TOPICS, LEVELS } from './specs.js';
 
 export const PRACTICALS = [
@@ -25,6 +26,8 @@ for (const p of PRACTICALS) {
   const levels = p.specs.length ? p.specs.map((s) => s.level) : p.levels;
   p.levels = LEVELS.filter((l) => levels.includes(l));
   p.topic = TOPIC_OF[p.id];
+  if (needsClamp(p.id)) p.kit.push({ id: 'gClamp' });
+  if (needsSpecs(p.id)) p.kit.unshift({ id: 'goggles' });
 }
 
 export const byPracticalId = Object.fromEntries(PRACTICALS.map((p) => [p.id, p]));

@@ -4,6 +4,7 @@ import * as M from './models.js';
 import * as M2 from './models2.js';
 import * as M3 from './models3.js';
 import * as M4 from './models4.js';
+import * as M5 from './models5.js';
 
 export const CATEGORIES = [
   'Measuring instruments',
@@ -236,10 +237,17 @@ export const APPARATUS = [
 
   // ------------------------------------------------------------------- safety
   {
-    id: 'goggles', name: 'Safety goggles', category: 'Safety', levels: G,
-    build: M.goggles,
+    id: 'goggles', name: 'Safety specs', category: 'Safety', levels: G,
+    build: M5.specs,
     summary: 'Eye protection. Wear them whenever things could break, snap, splash or fly — such as springs and wires under tension.',
     howTo: ['Put them on before starting and keep them on until everything is put away.'],
+  },
+  {
+    id: 'gClamp', name: 'G-clamp', category: 'Safety', levels: G,
+    build: M5.gClamp,
+    summary: 'Grips the base of a clamp stand to the edge of the bench, so it can’t topple when something heavy hangs from it.',
+    howTo: ['Put the stand at the edge of the bench.', 'Hook the top jaw over the base of the stand and the bottom jaw under the bench.', 'Tighten the screw until nothing moves.'],
+    tips: ['If you have no G-clamp, hang the load over the base and put a heavy mass on it.'],
   },
   // ------------------------------------------------------------ new apparatus
   {

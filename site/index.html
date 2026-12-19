@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- only this site's own files may run or load. If the import map below changes, its sha256 here must too -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-zQ55UGOn4Fxl++ioOwHymCnaPoAa/65NkT62iEFtMQM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Virtual Physics Lab</title>
   <meta name="description" content="A free 3D physics lab in your browser. Watch GCSE and A-level practicals for AQA, Edexcel and OCR done step by step, then do them yourself.">
@@ -26,7 +29,9 @@
     <nav class="site-nav" aria-label="Main">
       <a href="#/practicals" data-nav="practicals">Practicals</a>
       <a href="#/sandbox" data-nav="sandbox">Sandbox</a>
-      <button type="button" data-help>How it works</button>
+      <a href="#/progress" data-nav="progress">My progress</a>
+      <a href="#/class" data-nav="class" class="wide-only">Teachers</a>
+      <button type="button" data-help class="wide-only">How it works</button>
     </nav>
     <div class="lab-nav">
       <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
@@ -43,6 +48,7 @@
   </header>
 
   <main id="page" tabindex="-1"></main>
+  <footer class="site-foot"><p>Virtual Physics Lab is free and isn’t connected with AQA, Pearson Edexcel or OCR.</p><nav aria-label="About this site"><a href="#/privacy">Privacy</a><a href="#/safety">Safety</a><a href="#/terms">Terms</a><a href="#/class">For teachers</a></nav></footer>
 
   <div id="lab" hidden>
     <section class="stage" id="stage" aria-label="3D lab bench">
@@ -53,6 +59,7 @@
           <button type="button" class="tool" aria-haspopup="true" aria-expanded="false" title="Speed up time"><span id="speed-label">1× time</span></button>
           <div class="menu-list" role="menu" hidden></div>
         </div>
+        <button type="button" class="tool on" id="btn-specs" title="Take your safety specs off" hidden>Specs on</button>
         <button type="button" class="tool" id="btn-top" aria-pressed="false" title="Look straight down on the bench">Top down</button>
         <button type="button" class="tool" id="btn-reset-view" title="Stand back from the bench">Stand back</button>
         <button type="button" class="tool" id="btn-clear" title="Take everything off the bench">Clear bench</button>
@@ -94,7 +101,8 @@
         <dt>Look around</dt><dd>Drag the background. Scroll or pinch to lean in close.</dd>
         <dt>Pick things up</dt><dd>Press on something and drag. You can walk while you hold it. Drop it on a clamp, spring, beaker or balance to fit it there.</dd>
         <dt>Use it</dt><dd>Click it to open its switches and settings.</dd>
-        <dt>Measure</dt><dd>Click an instrument and choose <b>Use</b> or <b>Read</b>. You work it and read the scale yourself.</dd>
+        <dt>Measure</dt><dd>Click an instrument and choose <b>Use</b> or <b>Read</b>. To measure a length, click the metre rule, then drag the red line to the end and read the scale.</dd>
+        <dt>Write it up</dt><dd>Do your risk assessment under <b>Safety</b> and your report under <b>Write-up</b>, then have it marked for your exam board.</dd>
         <dt>Connect a lead</dt><dd>Click one terminal, then another.</dd>
         <dt>Save time</dt><dd>Run slow experiments at 10&times; or 60&times; speed.</dd>
       </dl>

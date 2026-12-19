@@ -117,7 +117,7 @@ export const rp7b = {
     {
       phase: 'do',
       title: 'Set and measure the length',
-      text: '<p>Set the length with the pendulum\'s controls, then measure <b>L</b> from the bottom of the cork pads to the <b>centre</b> of the bob with a metre rule.</p>',
+      text: '<p>Click the <b>pendulum</b> and set its length with the slider. Then choose <b>Measure the length</b>, drag the red line to the <b>centre</b> of the bob and read the rule.</p>',
       demo: async (c) => { c.set('pend', 'L', 0.6); c.look({ position: [0.35, 1.35, 0.8], target: [0.0, 1.3, 0] }); },
     },
     {

@@ -100,10 +100,30 @@ export const BEHAVIOURS = {
   },
 
   // ------------------------------------------------------ forces & motion
+  goggles: {
+    controls: (it) => [{ type: 'buttons', items: [{ label: 'Put them on', primary: true, run: (w) => { w.specs = true; w.remove(it); w.changed('specs'); } }] }],
+  },
+  gClamp: {
+    rest: { z: PI / 2 },
+    plug: { types: ['foot'], offset: [0, 0, 0] },
+    // it can only reach the edge of the bench, so the stand (and all it carries) comes to the front
+    onAttach(it, stand, w) {
+      const front = w.edges.z1 - 0.1;
+      it.rt.grip = performance.now() + 900; // give the stand time to get there
+      if (Math.abs(stand.yaw || 0) > 0.01 || Math.abs(stand.obj.position.z - front) > 0.002) {
+        const from = stand.obj.position.clone();
+        stand.yaw = 0; w.place(stand, from.x, front); w.lab.glide(stand.obj, from, 350);
+      }
+    },
+    update(it, w) {
+      const stand = it.parent && w.get(it.parent.uid);
+      if (stand && performance.now() > (it.rt.grip || 0) && Math.abs(stand.obj.position.z - (w.edges.z1 - 0.1)) > 0.14) { w.detach(it); w.warn('A G-clamp only reaches the edge of the bench, so it has come off.'); }
+    },
+  },
   clampStand: {
     init: () => ({ h: 0.45, angle: 0 }),
     apply(it) { it.obj.userData.setClamp(it.state.h, (it.state.angle * PI) / 180); },
-    sockets: (it) => [{ id: 'clamp', type: 'clamp', pos: it.obj.userData.clampPoint() }],
+    sockets: (it) => [{ id: 'clamp', type: 'clamp', pos: it.obj.userData.clampPoint() }, { id: 'foot', type: 'foot', pos: [0.11, 0.021, 0.074] }],
     onChildAttach(st, child) { if (child.type === 'metreRule' || child.type === 'ruler30') st.obj.userData.setGrip(true); },
     onChildDetach(st) { st.obj.userData.setGrip(false); },
     controls: () => [
@@ -202,7 +222,7 @@ export const BEHAVIOURS = {
     ],
   },
 
-  setSquare: {}, goggles: {}, fiducialMarker: {}, leadPot: {},
+  setSquare: {}, fiducialMarker: {}, leadPot: {},
 
   // ----------------------------------------------------------- free fall
   electromagnet: {

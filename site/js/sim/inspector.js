@@ -71,13 +71,14 @@ export class Inspector {
     const w = this.world, B = w.B(it), def = it.def;
     const controls = B.controls ? B.controls(it, w) : [];
     const attachedTo = it.parent ? w.get(it.parent.uid) : null;
-    const use = instrumentAction(it);
+    const use = instrumentAction(it, w), write = this.writable?.(it) || [];
     const html = controls.map((c, i) => this.controlHTML(c, i, it)).join('');
     const markup = `
       <button class="close" aria-label="Close">&times;</button>
       <h3 class="insp-title">${esc(def.name)}</h3>
       <div class="readout" data-keep></div>
       ${use ? `<button class="btn sm primary insp-use" data-act="use">${use}</button>` : ''}
+      ${write.length ? `<div class="insp-write"><span>Write it in my table${write.length > 1 ? ' under' : ''}</span>${write.map((o) => `<button class="btn sm" data-write="${esc(o.key)}">${esc(o.label)}</button>`).join('')}</div>` : ''}
       ${html}
       <div class="insp-actions">
         <button data-act="look">Look closely</button>
@@ -100,6 +101,7 @@ export class Inspector {
     const q = (s) => this.el.querySelector(s);
     q('.close').onclick = () => this.interact.select(null);
     if (use) q('[data-act="use"]').onclick = () => this.onUse?.(it);
+    this.el.querySelectorAll('[data-write]').forEach((b) => { b.onclick = () => this.onWrite?.(it, b.dataset.write); });
     q('details').ontoggle = (e) => { this.showInfo = e.target.open; };
     q('[data-act="look"]').onclick = () => this.lab.focus(it.obj, { distance: 0.35, elevation: 0.25 });
     const on = (act, fn) => { const b = q(`[data-act="${act}"]`); if (b) b.onclick = fn; };
@@ -134,7 +136,7 @@ export class Inspector {
       } else if (c.type === 'buttons') {
         c.items.forEach((b, j) => {
           const btn = this.el.querySelector(`[data-b="${i}-${j}"]`);
-          if (btn) btn.onclick = () => { b.run(); B.apply?.(it, w); w.changed('state'); this.render(); };
+          if (btn) btn.onclick = () => { b.run(w); if (!w.items.has(it.uid)) { this.interact.select(null); return; } B.apply?.(it, w); w.changed('state'); this.render(); };
         });
       }
     });

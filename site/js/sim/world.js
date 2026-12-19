@@ -568,6 +568,7 @@ export class World {
   serialize() {
     return {
       v: 1,
+      specs: !!this.specs,
       items: this.all().map((it) => ({
         uid: it.uid, type: it.type, x: +it.obj.position.x.toFixed(4), z: +it.obj.position.z.toFixed(4), yaw: +(it.yaw || 0).toFixed(4),
         state: it.state, parent: it.parent,
@@ -578,6 +579,8 @@ export class World {
 
   load(data) {
     this.clear();
+    this.specs = !!data?.specs; // are the safety specs on?
+    this.changed('specs');
     if (!data?.items) return;
     for (const d of data.items) {
       if (!byId[d.type]) continue;

@@ -10,6 +10,9 @@ import { esc, sci, toast, store, savedWork, morph } from './ui.js';
 import { WATCH } from './practicals/watch.js';
 import { Stage, Pins } from './stage.js';
 import { Board, plain, headline } from './board.js';
+import { Report } from './report.js';
+import { hazardsFor, needsSpecs, needsClamp } from './practicals/safety.js';
+import { unitOf, sameKind, convert } from './units.js';
 
 /** Thrown to abandon a demo when the student leaves or starts again. */
 class Cancelled extends Error {}
@@ -25,12 +28,16 @@ export class Session {
     this.stage = new Stage(lab);
     this.pins = new Pins(lab, pins);
     this.board = new Board(lab);
+    this.report = new Report(this);
+    // readings can go straight from an instrument into the table
+    instruments.sink = { any: () => !!this.p && !this.watching, options: (unit, id) => this.columnsFor(unit, id), put: (key, v, unit) => this.enter(key, v, unit) };
     this.p = null;
     this.run = 0;
     this.tab = 'method';
     setInterval(() => this.liveChecks(), 600);
     world.on((k) => {
       if (this.p && k !== 'move') this.dirty = true;
+      if (this.p && this.tab === 'safety' && ['specs', 'attach', 'items'].includes(k)) { clearTimeout(this.kitSoon); this.kitSoon = setTimeout(() => { if (this.p && this.tab === 'safety') this.render(); }, 60); }
       // tick a step off as soon as it is right, without checking on every tiny change
       this.soon ||= setTimeout(() => { this.soon = null; this.liveChecks(); }, 90);
     });
@@ -48,6 +55,8 @@ export class Session {
     this.index = saved?.index ?? 0;
     this.rows = saved?.rows || [];
     this.roles = saved?.roles || {};
+    this.helped = saved?.helped || 0;
+    this.report.load(saved?.report);
     this.revealed = new Set();
     this.memo = {};
     this.tab = 'method';
@@ -81,10 +90,35 @@ export class Session {
     if (!this.watching) return p.steps;
     if (this.scriptFor !== p) {
       this.scriptFor = p;
-      this.script = [...p.steps.map((st, i) => { const [title, say, pins] = WATCH[p.id][i]; return { ...st, title, text: `<p>${say}</p>`, pins }; }), ...this.finale(p)];
+      this.script = [this.safely(p), ...p.steps.map((st, i) => {
+        const [title, say, pins, flag] = WATCH[p.id][i], hold = i === 0 && needsClamp(p.id);
+        return { ...st, title, text: `<p>${say}${hold ? ' Hold the stand to the bench with a <b>G-clamp</b>.' : ''}</p>`, cue: [title, say, hold ? { ...pins, gclamp: 'Stops it toppling' } : pins, flag], demo: hold ? async (c) => {
+          await st.demo(c); await c.wait(250);
+          const stand = c.w.find('clampStand');
+          if (stand && !c.w.occupant(stand, 'foot')) { c.role('gclamp', 'gClamp', { x: stand.obj.position.x + 0.1, z: 0.5 }); c.attach('gclamp', stand, 'foot'); }
+        } : st.demo };
+      }), ...this.finale(p)];
     }
     return this.script;
   }
+
+  /** Steps before the practical's own ones. */
+  get lead() { return this.watching ? 1 : 0; }
+
+  /** Every demo starts with the risks, and with specs on if they're needed. */
+  safely(p) {
+    const hz = hazardsFor(p.id).slice(0, 2), specs = needsSpecs(p.id);
+    return { title: 'Stay safe', lead: true, cue: ['', '', specs ? { specs: 'Eye protection on' } : {}, 'auto'], text: `<ul class="plain">${hz.map((h) => `<li><b>${h.name}.</b> ${h.control}.</li>`).join('')}</ul>`, demo: async (c) => {
+      if (!specs) { c.look(this.lab.benchView(), { duration: 1000 }); await c.wait(1100); return; }
+      const it = c.role('specs', 'goggles', { x: 0, z: 0.3 });
+      await c.wait(1500);
+      c.w.remove(it); c.w.specs = true; c.w.changed('specs');
+      await c.wait(300);
+    } };
+  }
+
+  /** What is said and labelled at step i: [title, words, labels, how to frame it]. */
+  cue(i) { return (this.watching ? this.steps[i]?.cue : WATCH[this.p.id]?.[i]) || []; }
 
   /** The last steps of a demo happen at the whiteboard. */
   finale(p) {
@@ -154,10 +188,10 @@ export class Session {
   save(force) {
     if (!this.p || this.watching || (!this.dirty && !force)) return;
     const bench = this.world.serialize();
-    if (force && !this.dirty && !bench.items.length) return;
+    if (force && !this.dirty && !bench.items.length && this.report.empty) return;
     this.dirty = false;
     store.set(`vpl-prac-${this.p.id}`, JSON.stringify({
-      at: Date.now(), mode: this.mode, index: this.index, rows: this.rows, roles: this.roles, bench,
+      at: Date.now(), mode: this.mode, index: this.index, rows: this.rows, roles: this.roles, bench, helped: this.helped, report: this.report.r,
     }));
   }
 
@@ -168,7 +202,9 @@ export class Session {
     if (!this.watching) store.remove(`vpl-prac-${this.p.id}`);
     this.world.clear();
     this.rewind();
-    Object.assign(this, { rows: [], roles: {}, memo: {}, index: 0 });
+    this.world.specs = false; this.world.changed('specs');
+    this.report.load();
+    Object.assign(this, { rows: [], roles: {}, memo: {}, index: 0, helped: 0 });
     while (this.rows.length < (this.p.table.rows || 6)) this.rows.push({});
     this.render();
   }
@@ -238,6 +274,7 @@ export class Session {
         for (const k in row) if (typeof row[k] === 'number') row[k] = +row[k].toPrecision(8); // no 0.30000000000000004
         const empty = s.rows.find((r) => !filled(r));
         if (empty) Object.assign(empty, row); else s.rows.push({ ...row });
+        if (s.watching) s.evenOut();
         s.dirty = true;
         s.reading(row);
         s.renderResultsOnly();
@@ -305,6 +342,7 @@ export class Session {
     const run = this.run, t0 = performance.now();
     Object.assign(this, { busy: true, rush: false, looked: false, nextLook: null, touched: new Set() });
     this.stage.rush = !!this.fast;
+    if (!this.watching) this.helped += 1;
     if (this.watching) {
       // to play a step again, first put the bench and the table back to how they were before it
       const was = this.before[i];
@@ -363,8 +401,8 @@ export class Session {
     const st = this.steps[i];
     this.onAim?.();
     if (st.board) { this.lab.focus(this.board.view(), { duration: 900 }); return; }
-    if (this.looked) return;
-    const set = WATCH[this.p.id]?.[i]?.[3];
+    if (this.looked || (st.lead && !this.touched.size)) return;
+    const set = this.cue(i)[3];
     if (set?.position) { this.lab.focus(set, { duration: 1000 }); return; }
     const view = typeof st.view === 'function' ? st.view(this.ctx()) : st.view;
     if (view && view !== this.p.view && this.suits(view, i)) { this.lab.focus(view, { duration: 1000 }); return; }
@@ -381,19 +419,46 @@ export class Session {
   /** The thing a label belongs to: a role in this practical, or the first one of that type. */
   who(name) { const key = name.split('@')[0], uid = this.roles[key]; return (uid !== undefined && this.world.get(uid)) || this.world.find(key); }
 
-  labelled(i) { return Object.keys(WATCH[this.p.id]?.[i]?.[2] || {}).map((k) => this.who(k)?.obj).filter(Boolean); }
+  labelled(i) { return Object.keys(this.cue(i)[2] || {}).map((k) => this.who(k)?.obj).filter(Boolean); }
 
   /** Does this view show everything the step has labels on? */
-  suits(view, i = this.index) { return this.steps[i].board || (!WATCH[this.p.id]?.[i]?.[3] && this.lab.wouldSee(view, this.labelled(i).map((o) => Pins.spots(o)), this.world.all().map((it) => this.world.ownBox(it)))); }
+  suits(view, i = this.index) { return this.steps[i].board || (!this.cue(i)[3] && this.lab.wouldSee(view, this.labelled(i).map((o) => Pins.spots(o)), this.world.all().map((it) => this.world.ownBox(it)))); }
 
   label(i) {
-    const pins = WATCH[this.p.id]?.[i]?.[2] || {};
+    const pins = this.cue(i)[2] || {};
     this.pins.show(Object.entries(pins).map(([k, text]) => ({ on: () => this.who(k)?.obj, text, low: k.endsWith('@low') })));
+  }
+
+  /** Give every reading in a column the same number of decimal places, as a good table should. */
+  evenOut() {
+    const dp = (x) => (String(x).split('.')[1] || '').length;
+    for (const c of this.p.table.columns) {
+      if (c.calc || c.text) continue;
+      const has = this.rows.filter((x) => x[c.key] !== '' && x[c.key] != null && Number.isFinite(+x[c.key])), most = Math.max(0, ...has.map((x) => dp(x[c.key])));
+      for (const x of has) x[c.key] = (+x[c.key]).toFixed(most);
+    }
+  }
+
+  /** Columns of this practical's table that a reading in these units could go in. */
+  columnsFor(unit, id) {
+    if (!this.p || this.watching) return [];
+    const cols = this.p.table.columns.filter((c) => !c.calc && !c.text && sameKind(unit, unitOf(c.label))), same = cols.filter((c) => c.key === id);
+    return (same.length ? same : cols).slice(0, 4).map((c) => ({ key: c.key, label: c.label.replace(/ \(.*/, '') }));
+  }
+
+  /** Write a reading in the first gap in its column. Returns what was written, for the student. */
+  enter(key, v, unit) {
+    const col = this.p.table.columns.find((c) => c.key === key), to = unitOf(col.label), text = convert(v, unit, to);
+    let n = this.rows.findIndex((x) => x[key] === '' || x[key] == null);
+    if (n < 0) { this.rows.push({}); n = this.rows.length - 1; }
+    this.rows[n][key] = text;
+    this.dirty = true; this.renderResultsOnly();
+    return `Added to row ${n + 1}: ${text} ${to}.`;
   }
 
   /** Show the latest reading on the apparatus it came from. */
   reading(row) {
-    const key = Object.keys(WATCH[this.p.id]?.[this.index]?.[2] || {})[0], on = key && (() => this.who(key)?.obj);
+    const key = Object.keys(this.cue(this.index)[2] || {})[0], on = key && (() => this.who(key)?.obj);
     const text = this.p.table.columns.filter((c) => !c.calc && row[c.key] !== undefined && row[c.key] !== '').slice(0, 3).map((c) => {
       const [, name, unit] = c.label.match(/^(.*?)(?:\s*\(([^()]*)\).*)?$/), sym = name.match(/(?:^|\s)(\S{1,2})$/)?.[1];
       return `${sym && !c.text ? `${sym} = ` : ''}${row[c.key]}${unit && !c.text ? ` ${unit}` : ''}`;
@@ -430,13 +495,12 @@ export class Session {
   // ---------------------------------------------------------------- render
   render() {
     if (!this.p) return;
-    const method = this.tab === 'method', { panel } = this;
+    const { tab, panel } = this, method = tab === 'method', results = tab === 'results';
+    const tabs = [['safety', 'Safety'], ['method', this.mode === 'independent' ? 'Task' : 'Method'], ['results', 'Results'], ['write', 'Write-up']];
+    const body = results ? this.resultsHTML() : tab === 'safety' ? this.report.safetyHTML() : tab === 'write' ? this.report.writeHTML() : this.mode === 'independent' ? this.taskHTML() : this.stepsHTML();
     const html = `
-      <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="${method}" data-tab="method">${this.mode === 'independent' ? 'Task' : 'Method'}</button>
-        <button role="tab" aria-selected="${!method}" data-tab="results">Results</button>
-      </div>
-      <div class="panel-body" id="prac-body">${!method ? this.resultsHTML() : this.mode === 'independent' ? this.taskHTML() : this.stepsHTML()}</div>
+      <div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-tab="${k}">${t}</button>`).join('')}</div>
+      <div class="panel-body ${method || results ? '' : 'report'}" id="prac-body">${body}</div>
       <div class="panel-foot">${method ? this.footHTML() : ''}</div>`;
     // a new tab or step gets fresh contents and a quick fade; anything else is updated in place
     const view = `${this.p.id}|${this.mode}|${this.tab}`, page = `${view}|${this.index}`;
@@ -450,20 +514,20 @@ export class Session {
     }
     this.shownView = view; this.shownPage = page;
     // use the wider panel only if this table doesn't fit the normal one
-    if (!method && this.fitsFor !== this.p.id) {
+    if (results && this.fitsFor !== this.p.id) {
       this.fitsFor = this.p.id;
       const was = panel.classList.contains('wide'), box = panel.querySelector('.table-wrap');
       panel.classList.remove('wide');
       this.needsWide = box.scrollWidth > box.clientWidth + 1;
       panel.classList.toggle('wide', was);
     }
-    const wide = !method && this.needsWide;
+    const wide = results && this.needsWide;
     if (panel.classList.contains('wide') !== wide || panel.classList.contains('results') === method) {
       panel.classList.toggle('wide', wide);
       panel.classList.toggle('results', !method);
       this.onLayout?.();
     }
-    if (!method) this.drawGraph();
+    if (results) this.drawGraph();
     this.renderPlay();
     this.liveChecks();
     this.onChange?.();
@@ -611,7 +675,7 @@ export class Session {
       again: () => { this.reset(); this.lab.focus(this.lab.homeView(), { duration: 700 }); this.begin(800); },
       mine: () => { location.hash = `#/practical/${this.p.id}/guided`; },
       prev: () => this.go(this.index - 1),
-      hint: () => { this.revealed.add(this.index); this.render(); },
+      hint: () => { this.revealed.add(this.index); this.helped += 1; this.render(); },
       show: () => this.showMe(),
       play: () => this.playAll(),
       results: () => this.show('results'),
@@ -628,6 +692,8 @@ export class Session {
       const b = e.target.closest('button');
       if (!b || b.disabled || !this.p) return;
       if (b.dataset.tab) this.show(b.dataset.tab);
+      else if (b.dataset.rep) this.report.act(b);
+      else if (b.dataset.start) this.report.start(b.dataset.start);
       else if (b.dataset.go) {
         const k = +b.dataset.go;
         if (!this.watching) this.go(k); else if (k !== this.index) { if (!this.opened.delete(k)) this.opened.add(k); this.render(); }
@@ -640,7 +706,7 @@ export class Session {
       if (e.code !== 'Space' || e.repeat || !this.watching || !this.p || !document.querySelector('#help').hidden || (a && a !== document.body && a.tagName !== 'CANVAS')) return;
       e.preventDefault(); this.next();
     });
-    this.panel.addEventListener('input', (e) => { if (e.target.dataset.r) this.typed(e.target); });
+    this.panel.addEventListener('input', (e) => { if (e.target.dataset.r) this.typed(e.target); else if (this.p && e.target.closest('.report')) { const redraw = this.report.input(e.target); this.dirty = true; if (redraw) this.render(); } });
     this.panel.addEventListener('keydown', (e) => {
       const inp = e.target;
       if (e.key !== 'Enter' || !inp.dataset.r) return;
@@ -678,7 +744,7 @@ export class Session {
     const fb = this.panel.querySelector('#feedback');
     fb.innerHTML = problems.length
       ? `<div class="note"><b>Not quite yet.</b> Have another look at:<ul>${problems.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`
-      : '<div class="note good"><b>Your set-up looks right.</b> Take your readings and record them under Results.</div>';
+      : '<div class="note good"><b>Your set-up looks right.</b> Take your readings and record them under Results. Then do your write-up.</div>';
     fb.scrollIntoView({ block: 'nearest' });
   }
 }

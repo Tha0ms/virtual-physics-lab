@@ -632,7 +632,7 @@ export const gWavesSolid = {
       demo: async (c) => { c.set('osc', 'tb', 0.1); c.set('osc', 'vd', 0.2); c.item('rod').rt.ring = 1; c.look({ position: [0.55, 1.22, 0.75], target: [0.55, 1.0, 0.3] }); await c.wait(800); c.record({ L: 1.0, f: round(2550 + gauss() * 15, 10) }); },
     },
   ],
-  table: { rows: 3, columns: [{ key: 'L', label: 'Rod length L (m)' }, { key: 'f', label: 'Frequency (Hz)' }, { key: 'lam', label: 'λ = 2L (m)', calc: (r) => 2 * r.L, dp: 2 }, { key: 'v', label: 'v = fλ (m/s)', calc: (r) => 2 * r.L * r.f, dp: 0 }] },
+  table: { max: 1, rows: 3, columns: [{ key: 'L', label: 'Rod length L (m)' }, { key: 'f', label: 'Frequency (Hz)' }, { key: 'lam', label: 'λ = 2L (m)', calc: (r) => 2 * r.L, dp: 2 }, { key: 'v', label: 'v = fλ (m/s)', calc: (r) => 2 * r.L * r.f, dp: 0 }] },
   analysis: '<p>Sound travels at about 5000 m/s in steel — over 10 times faster than in air (340 m/s) and much faster than ripples on water (about 0.2 m/s, from the ripple tank practical). An oscilloscope (or a frequency app) is suitable for measuring the high frequency; a stopwatch could not.</p>',
   evaluation: '<ul><li>Measure the period across several cycles on the screen.</li><li>The note dies away quickly, so read the screen promptly (or freeze it).</li></ul>',
 };

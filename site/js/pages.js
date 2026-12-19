@@ -48,8 +48,7 @@ export async function homePage(page, _params, live) {
         <p><a class="btn" href="#/sandbox">Open the sandbox</a></p>
       </div>
     </section>
-
-    <footer class="foot"><p>Virtual Physics Lab is free and is not connected with AQA, Pearson Edexcel or OCR. Always check your own specification for the official requirements.</p></footer>`;
+`;
 
   // Work in progress needs the practicals themselves, so it arrives a moment later.
   const recent = ALL_IDS.map((id) => ({ id, s: savedWork(id) })).filter((x) => started(x.s)).sort((a, b) => (b.s.at || 0) - (a.s.at || 0)).slice(0, 3);

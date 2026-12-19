@@ -9,6 +9,7 @@ import { Session } from './practical.js';
 import { Instruments } from './instruments.js';
 import { Cupboards } from './cupboards.js';
 import { DOOR } from './room.js';
+import { needsSpecs } from './practicals/safety.js';
 import { $, $$, esc, parse, store, toast, picture } from './ui.js';
 
 const SANDBOX_KEY = 'vpl-bench-sandbox';
@@ -40,6 +41,10 @@ export class LabScreen {
     });
     this.clock();
     this.instruments = new Instruments({ world, el: $('#instrument'), mode: () => (this.mode === 'practical' ? this.session.mode : 'guided'), onChange: () => this.session.liveChecks() });
+    const meter = { ammeter: ['A', (it) => it.rt.lastText], voltmeter: ['V', (it) => it.rt.lastText], balance: ['g', (it) => it.rt.lastText], digitalTimer: ['s', (it) => it.rt.lastText], stopwatch: ['s', (it) => it.state.t.toFixed(2)], irDetector: ['mV', (it) => it.rt.lastText] };
+    const showing = (it) => { const m = meter[it.type], v = m && parseFloat(m[1](it)); return m && Number.isFinite(v) ? [m[0], String(m[1](it)).match(/-?\d+(\.\d+)?/)[0]] : null; };
+    this.inspector.writable = (it) => { const m = this.mode === 'practical' && showing(it); return m ? this.session.columnsFor(m[0]) : []; };
+    this.inspector.onWrite = (it, key) => { const m = showing(it); if (m) toast(this.session.enter(key, m[1], m[0])); };
     this.inspector.onUse = (it) => { this.closeStock(); this.interact.select(null); this.instruments.show(it); };
     lab.controls.busy = () => !$('#help').hidden || this.instruments.open;
     this.session = new Session({ instruments: this.instruments, world, lab, panel: $('#panel'), play: $('#play'), pins: $('#pins'), onAim: () => this.topDown(false, false), onRewind: () => this.setSpeed(1), onChange: () => this.tray(), onLayout: () => this.layout() });
@@ -50,7 +55,8 @@ export class LabScreen {
       const told = !(this.mode === 'practical' && this.session.watching); // advice for someone doing it themselves
       if (kind === 'warn' && told) toast(msg, { ms: 6500 });
       if (kind === 'info' && told) toast(msg, { ms: 5000 });
-      if (kind === 'items') { clearTimeout(this.trayTimer); this.trayTimer = setTimeout(() => this.tray(), 40); }
+      if (kind === 'specs') this.specs();
+      if (kind === 'items' || kind === 'specs') { clearTimeout(this.trayTimer); this.trayTimer = setTimeout(() => this.tray(), 40); }
       if (this.mode === 'sandbox' && kind !== 'warn') { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveSandbox(), 800); }
     });
     addEventListener('beforeunload', () => { this.interact.putBack(); this.save(); });
@@ -258,8 +264,25 @@ export class LabScreen {
     $$('[data-speed]', list).forEach((b) => { b.onclick = () => { this.setSpeed(+b.dataset.speed); this.closeMenus(); btn.focus(); }; });
     $('#btn-reset-view').onclick = () => { this.topDown(false, false); this.lab.focus(this.session.watching && this.world.items.size ? this.session.wholeView() : this.lab.homeView()); };
     $('#btn-top').onclick = () => this.topDown(!this.above);
+    $('#btn-specs').onclick = () => { this.world.specs = false; this.world.spawn('goggles'); this.world.changed('specs'); };
     $('#btn-clear').onclick = () => this.clearBench();
     this.setSpeed(1);
+  }
+
+  /** Show whether the safety specs are on. */
+  specs() {
+    const on = !!this.world.specs;
+    $('#lab').classList.toggle('specs', on);
+    $('#btn-specs').hidden = !on;
+  }
+
+  /** Masses on a spring, string or wire and no eye protection: say so, once. */
+  nag() {
+    const s = this.session;
+    if (this.mode !== 'practical' || s.watching || this.world.specs || this.nagged === s.p.id || !needsSpecs(s.p.id)) return;
+    if (!this.world.all('massHanger').some((h) => h.parent) && !this.world.find('boylesApparatus')) return;
+    this.nagged = s.p.id;
+    toast('Something here is under tension or pressure. You should be wearing safety specs.', { ms: 8000, action: { label: 'Put them on', run: () => { const g = this.world.find('goggles'); if (g) this.world.remove(g); this.world.specs = true; this.world.changed('specs'); } } });
   }
 
   /** Look straight down on the bench, or go back to where the action is. */
@@ -325,13 +348,14 @@ export class LabScreen {
       const go = $('.stock-btn.solo', el); if (go) go.onclick = () => { this.closeStock(); this.lab.focus(this.cupboards.viewOf(this.cupboards.units[1]), { duration: 1100 }); };
     }
     if (p) $$('.tray-item', el).forEach((b, i) => {
-      const k = p.kit[i], have = this.world.all(k.id).filter((x) => x !== this.interact.drag?.item || !this.interact.drag.held).length, need = k.qty || 1, done = have >= need;
+      const k = p.kit[i], have = this.world.all(k.id).filter((x) => x !== this.interact.drag?.item || !this.interact.drag.held).length, need = k.qty || 1, done = have >= need || (k.id === 'goggles' && this.world.specs);
       const tally = done ? '<span class="sr">On the bench</span>✓' : need > 1 ? `${have} of ${need}` : '';
       b.classList.toggle('done', done);
       const t = $('.tally', b);
       if (t.innerHTML !== tally) t.innerHTML = tally;
     });
 
+    this.nag();
     const bare = !this.world.items.size && !demo;
     this.bare = bare;
     empty.hidden = !bare || !this.lab.controls.benchSpot();
