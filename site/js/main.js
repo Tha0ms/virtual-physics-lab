@@ -7,13 +7,15 @@
 //   #/admin                            the owner's page: visits, sources, feedback
 //   #/account                          sign in, username, saved work
 //   #/revise?p=<id>                    exam questions that come back when you need them
+//   #/sandbox?lab=<id> or ?post=<id>   the lab, with a saved or shared lab on the bench
+//   #/labs, #/community                labs students have made
 //   #/sandbox                          the lab, free build
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
-import { $, $$, store, MODES } from './ui.js';
+import { $, $$, store, toast, MODES } from './ui.js';
 import { returning, start, refresh, me, joinFirst, tally } from './online.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
-const PAGES = { admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
+const PAGES = { admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, labs: async (...a) => (await import('./labs.js')).labsPage(...a), community: async (...a) => (await import('./labs.js')).communityPage(...a), revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -85,7 +87,7 @@ async function route() {
   const [section, id, mode] = path.split('/');
   const params = Object.fromEntries(new URLSearchParams(query));
   let title = '';
-  closeHelp(false);
+  closeHelp(false); $('#sheet').hidden = true;
   $('#toast').hidden = true; // its Undo belongs to the screen being left
 
   if (section === 'sandbox') {
@@ -93,6 +95,11 @@ async function route() {
     const l = await openLab(() => mine === token);
     if (!l || mine !== token) return;
     l.sandbox(); tally({ see: 'sandbox' });
+    if (params.lab || params.post) {
+      const b = await (await import('./labs.js')).fetchLab(params); if (mine !== token) return;
+      history.replaceState(history.state, '', '#/sandbox'); // so reloading doesn't undo any changes
+      if (b.gone) toast('That lab isn’t there any more.'); else { l.openBench(b); title = b.name; }
+    }
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: false });
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {
     const l = await openLab(() => mine === token, mode === 'demo');
@@ -102,7 +109,7 @@ async function route() {
     title = p.title; tally({ open: id, watch: mode === 'demo' });
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: true });
   } else {
-    leaveLab(['practicals', 'leaderboard', 'revise'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
+    leaveLab(['practicals', 'leaderboard', 'revise', 'labs', 'community'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
     const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;
@@ -138,7 +145,7 @@ document.addEventListener('click', async (e) => {
   closeHelp();
   (await import('./feedback.js')).openFeedback();
 });
-document.addEventListener('keydown', async (e) => { if (e.key === 'Escape' && !$('#feedback').hidden) (await import('./feedback.js')).closeFeedback(); });
+document.addEventListener('keydown', async (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) { (await import('./labs.js')).closeSheet(); return; } if (e.key === 'Escape' && !$('#feedback').hidden) (await import('./feedback.js')).closeFeedback(); });
 import('./feedback.js').catch(() => {}); // early, so it can note any errors
 $('.skip').onclick = (e) => { e.preventDefault(); (page.hidden ? $('#panel') : page).focus(); };
 

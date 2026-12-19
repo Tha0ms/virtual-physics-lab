@@ -3,8 +3,8 @@
 //   npx wrangler d1 execute ohmwork-notes --remote --command "SELECT * FROM notes ORDER BY at DESC"
 // Nothing about the sender is stored: no IP address, no browser fingerprint.
 import { reply, ours, body } from '../lib/server.js';
+import { personal } from '../lib/words.js';
 const KINDS = ['bug', 'idea', 'confusing', 'physics'], A_DAY = 300;
-const personal = (t) => /[\w.+-]+@[\w-]+\.\w/.test(t) || /(?:\+?\d[\s-]?){10,}/.test(t);
 
 export async function onRequest({ request: req, env }) {
   if (req.method !== 'POST' || !ours(req)) return reply(404, { ok: false });

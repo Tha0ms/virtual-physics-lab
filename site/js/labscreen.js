@@ -47,7 +47,7 @@ export class LabScreen {
     this.inspector.writable = (it) => { const m = this.mode === 'practical' && showing(it); return m ? this.session.columnsFor(m[0]) : []; };
     this.inspector.onWrite = (it, key) => { const m = showing(it); if (m) toast(this.session.enter(key, m[1], m[0])); };
     this.inspector.onUse = (it) => { this.closeStock(); this.interact.select(null); this.instruments.show(it); };
-    lab.controls.busy = () => !$('#help').hidden || !$('#feedback').hidden || this.instruments.open;
+    lab.controls.busy = () => !$('#help').hidden || !$('#feedback').hidden || !$('#sheet').hidden || this.instruments.open;
     this.session = new Session({ instruments: this.instruments, world, lab, panel: $('#panel'), play: $('#play'), pins: $('#pins'), onAim: () => this.topDown(false, false), onRewind: () => this.setSpeed(1), onChange: () => this.tray(), onLayout: () => this.layout() });
     lab.onResize = () => this.layout(false);
     window.__lab = lab; window.__world = world; window.__session = this.session; // for debugging
@@ -170,7 +170,8 @@ export class LabScreen {
     this.guide(false, false);
     this.topDown(false, false);
     this.lab.focus(this.lab.homeView(), { duration: 0 });
-    $('#crumbs').innerHTML = '<a href="#/" class="up">Back</a><b aria-current="page">Sandbox</b>';
+    this.openLab = null; this.labName('');
+    $('#btn-save').hidden = false;
     $('#help-level').hidden = true;
     $('#btn-guide').hidden = true;
     this.tray();
@@ -192,7 +193,7 @@ export class LabScreen {
     $('#crumbs').innerHTML = `<a href="#/practical/${p.id}" class="up">Back</a><a href="#/practicals">Practicals</a><span aria-hidden="true">/</span><a href="#/practical/${p.id}" class="here">${esc(p.title)}</a>`;
     $('#help-level').hidden = false;
     $('#mode-select').value = mode;
-    $('#btn-guide').hidden = false;
+    $('#btn-guide').hidden = false; $('#btn-save').hidden = true;
     this.guide(true, false);
     this.session.start(p, mode);
     this.tray();
@@ -276,6 +277,7 @@ export class LabScreen {
     this.world.on(() => { if (this.named) this.names(true); });
     $('#btn-specs').onclick = () => { this.world.specs = false; this.world.spawn('goggles'); this.world.changed('specs'); };
     $('#btn-clear').onclick = () => this.clearBench();
+    $('#btn-save').onclick = async () => (await import('./labs.js')).saveLab(this);
     this.setSpeed(1);
   }
 
@@ -334,6 +336,17 @@ export class LabScreen {
   }
 
   closeMenus() { $$('.menu-list').forEach((m) => { m.hidden = true; }); $$('.menu .tool').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+
+  /** Say which saved lab is open. */
+  labName(name, by) { $('#crumbs').innerHTML = `<a href="#/" class="up">Back</a>${name ? `${by ? '<a href="#/community">Community</a>' : '<a href="#/labs">My labs</a>'}<span aria-hidden="true">/</span>` : ''}<b class="here" aria-current="page">${esc(name || 'Sandbox')}${by ? ` by ${esc(by)}` : ''}</b>`; }
+
+  /** Put a saved or shared lab on the sandbox bench. What was there can be brought back. */
+  openBench({ name, id, by, bench }) {
+    const before = this.world.serialize(), had = before.items.length && JSON.stringify(before.items) !== JSON.stringify(bench.items);
+    this.interact.select(null); this.world.load(bench); this.saveSandbox(); this.openLab = id || null; this.labName(name, by);
+    this.lab.focus(this.session.wholeView?.() || this.lab.homeView(), { duration: 0 });
+    toast(by ? `${name}, by ${by}. Change anything you like, then save your own copy.` : `${name} is open.`, had ? { ms: 7000, action: { label: 'Bring back my old bench', run: () => { this.world.load(before); this.openLab = null; this.labName(''); } } } : {});
+  }
 
   clearBench() {
     if (!this.world.items.size) return;

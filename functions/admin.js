@@ -1,11 +1,10 @@
 // The owner's page. Only the Google account whose address is in the ADMIN_EMAIL secret can open it, for 12 hours at a time.
 // It shows totals, usernames and scores, and feedback. It never sends anyone's write-ups or results.
-import { reply, ours, body, sha, random, googleClaims } from '../lib/server.js';
+import { reply, ours, body, sha, random, googleClaims, ownerToken, isOwner, OWNER } from '../lib/server.js';
 import { today } from '../lib/count.js';
 
-const OWNER = '@owner', STAY = 12 * 36e5, DAY = 864e5;
+const STAY = 12 * 36e5, DAY = 864e5;
 const cookie = (v, age) => ({ 'set-cookie': `__Host-ohm-owner=${v}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}` });
-const held = (req) => (req.headers.get('cookie') || '').match(/(?:^|;\s*)__Host-ohm-owner=([0-9a-f]{64})(?:;|$)/)?.[1];
 
 export async function onRequest({ request: req, env }) {
   if (req.method !== 'POST' || !ours(req)) return reply(404, { ok: false });
@@ -17,9 +16,8 @@ export async function onRequest({ request: req, env }) {
     await db.prepare('INSERT INTO sessions (id, user, expires) VALUES (?, ?, ?)').bind(await sha(t), OWNER, now + STAY).run();
     return reply(200, { ok: true }, cookie(t, STAY / 1000));
   }
-  const t = held(req), id = t && await sha(t);
-  if (!id || !await db.prepare('SELECT 1 AS yes FROM sessions WHERE id = ? AND user = ? AND expires > ?').bind(id, OWNER, now).first()) return reply(401, { ok: false });
-  if (b.do === 'signout') { await db.prepare('DELETE FROM sessions WHERE id = ?').bind(id).run(); return reply(200, { ok: true }, cookie('', 0)); }
+  if (!await isOwner(req, env)) return reply(401, { ok: false });
+  if (b.do === 'signout') { await db.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha(ownerToken(req))).run(); return reply(200, { ok: true }, cookie('', 0)); }
   if (b.do === 'hide') {
     const u = await db.prepare('SELECT id FROM users WHERE name = ?').bind(String(b.name)).first(); if (!u) return reply(404, { ok: false });
     await db.prepare('INSERT INTO scores (user, hidden) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET hidden = ?2').bind(u.id, b.hidden ? 1 : 0).run();

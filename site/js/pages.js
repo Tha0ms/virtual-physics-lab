@@ -55,7 +55,7 @@ export async function homePage(page, _params, live) {
     </section>
 
     <section class="free"><img src="img/site/sandbox.webp" alt="The lab, with a circuit and an oscilloscope on the bench" width="1600" height="800" loading="lazy" decoding="async">
-      <div class="wrap"><div><h2>No instructions. Just the kit.</h2><p>The sandbox gives you cupboards of apparatus and an empty bench. Build any circuit, bend any beam, break nothing. Leave the door alone.</p><a class="btn cta" href="#/sandbox">Open the sandbox</a></div></div></section>
+      <div class="wrap"><div><h2>No instructions. Just the kit.</h2><p>The sandbox gives you cupboards of apparatus and an empty bench. Build any circuit, bend any beam, break nothing. Leave the door alone.</p><a class="btn cta" href="#/sandbox">Open the sandbox</a> <a class="btn ghost" href="#/labs">My labs</a></div></div></section>
 
     <section class="wrap duo">
       <div><h2>Teaching a class?</h2><p>Set practicals with one link, then collect marks and write-ups. Nobody needs an account, and there’s nothing to install.</p><a class="btn" href="#/class">See how it works</a></div>

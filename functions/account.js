@@ -3,16 +3,15 @@
 // Email addresses and passwords are scrambled in the browser before they are sent (see online.js), and again here with a secret
 // that isn't in the database. So neither is ever seen or stored, and no email can be sent: a recovery code resets a password.
 import { reply, ours, body, sha, seal, random, googleId, who, token } from '../lib/server.js';
+import { rude } from '../lib/words.js';
 import { score } from '../lib/score.js';
 import { count, label } from '../lib/count.js';
 
 const DAY = 864e5, STAY = 60 * DAY, UNUSED = 548 * DAY; // signed in for 60 days; unused accounts go after 18 months
-const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|cards|board|level|lefty)$/; // never a name, a class or a teacher's lists
+const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|cards|labs|board|level|lefty)$/; // never a name, a class or a teacher's lists
 const VALUE = 200e3, TOTAL = 3e6, ITEMS = 40, // Cloudflare's free plan allows 50 queries a request
   NEW_A_DAY = 500;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{2,19}$/, TAKEN = /^(admin|administrator|moderator|mod|staff|support|teacher|ohmwork\w*|official|guest|google|aqa|ocr|edexcel|pearson)$/i;
-const RUDE = /fuck|shit|cunt|bitch|wank|twat|bollock|bastard|slut|whore|nigg|faggot|paki|retard|rapist|nazi|hitler|penis|vagina|porn|dildo/;
-const plain = (t) => t.toLowerCase().replace(/[01345_7]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' }[c] || ''));
 const cookie = (v, age) => ({ 'set-cookie': `__Host-ohm=${v}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}` });
 
 const MADE = /^[0-9a-f]{64}$/, TRIES = 10, WAIT = 15 * 6e4, LETTERS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
@@ -24,7 +23,7 @@ async function create(db, key, b, now) {
   const name = String(b.name ?? '').trim();
   if (b.old !== true) return { why: 'age' };
   if (!NAME.test(name) || /\d{6}/.test(name)) return { why: 'shape' };
-  if (TAKEN.test(name) || RUDE.test(plain(name)) || RUDE.test(name.toLowerCase())) return { why: 'choose' };
+  if (TAKEN.test(name) || rude(name)) return { why: 'choose' };
   if ((await db.prepare('SELECT COUNT(*) AS n FROM users WHERE created > ?').bind(now - DAY).first()).n >= NEW_A_DAY) return { why: 'busy' };
   const user = { id: random(), name };
   try { await db.prepare('INSERT INTO users (id, google, name, created, seen) VALUES (?, ?, ?, ?, ?)').bind(user.id, key, name, now, now).run(); } catch (e) {
@@ -43,7 +42,7 @@ async function enter(db, user, now, extra = {}) {
     db.prepare('UPDATE users SET seen = ? WHERE id = ?').bind(now, user.id),
     db.prepare('INSERT INTO sessions (id, user, expires) VALUES (?, ?, ?)').bind(await sha(t), user.id, now + STAY),
     db.prepare('DELETE FROM sessions WHERE expires < ?').bind(now),
-    ...['saves', 'sessions', 'logins', 'scores'].map((x) => db.prepare(`DELETE FROM ${x} WHERE user IN (${old})`).bind(gone)),
+    ...['saves', 'sessions', 'logins', 'scores', 'votes', 'posts'].map((x) => db.prepare(`DELETE FROM ${x} WHERE user IN (${old})`).bind(gone)),
     db.prepare('DELETE FROM users WHERE seen < ?').bind(gone),
   ]);
   return reply(200, { name: user.name, ...extra }, cookie(t, STAY / 1000));
@@ -118,7 +117,7 @@ export async function onRequest({ request: req, env }) {
     return reply(200, { ok: true }, cookie('', 0));
   }
   if (b.do === 'delete') {
-    await db.batch(['saves', 'sessions', 'logins', 'scores'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.id)).concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.id)));
+    await db.batch(['saves', 'sessions', 'logins', 'scores', 'votes', 'posts'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.id)).concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.id)));
     return reply(200, { ok: true }, cookie('', 0));
   }
   return reply(400, { ok: false });

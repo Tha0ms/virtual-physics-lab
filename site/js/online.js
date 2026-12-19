@@ -7,7 +7,7 @@ const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const send = (path, data, extra) => fetch(path, { method: 'POST', body: JSON.stringify(data), referrerPolicy: 'same-origin', ...extra });
-export const state = { here: 0, google: null, email: false, trouble: '', step: null, asked: false, owner: null };
+export const state = { here: 0, google: null, email: false, community: false, trouble: '', step: null, asked: false, owner: null };
 const tell = () => dispatchEvent(new Event('status'));
 
 // -------------------------------------------------------------- who is here
@@ -17,7 +17,7 @@ async function beat() {
   clearTimeout(beating);
   if (document.hidden) return;
   beating = setTimeout(beat, 120000);
-  try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; state.email = b.email; } catch { /* offline */ } finally { if (!state.asked || state.here) { state.asked = true; tell(); } }
+  try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; state.email = b.email; state.community = b.community; } catch { /* offline */ } finally { if (!state.asked || state.here) { state.asked = true; tell(); } }
 }
 const leave = () => { clearTimeout(beating); try { navigator.sendBeacon('/live', JSON.stringify({ id: page, bye: true })); } catch { /* it will time out */ } };
 
@@ -41,7 +41,7 @@ export function arrived() {
 
 // ------------------------------------------------------------------ saving
 // Only these are saved online: never names, classes, a teacher's lists or feedback notes.
-const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|cards|board|level|lefty)$/;
+const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|cards|labs|board|level|lefty)$/;
 const mineHere = () => { try { return Object.keys(localStorage).filter((k) => KEY.test(k)); } catch { return []; } };
 const times = () => parse(store.get('vpl-times')) || {}, keepTimes = (t) => store.set('vpl-times', JSON.stringify(t));
 /** Who the work in this browser belongs to. It stays set if their sign-in runs out, so nobody else's account can pick it up. */
@@ -213,6 +213,7 @@ export function refresh() {
   const n = state.here, el = $('#here'); if (el) { el.hidden = !n; el.lastChild.textContent = n === 1 ? 'Just you here right now' : `${n.toLocaleString('en-GB')} people here right now`; }
   const k = $('#kept'); if (k) k.innerHTML = me() ? `<span class="${state.trouble ? 'bad' : ''}">${esc(state.trouble) || `Saved online as <b>${esc(me())}</b>.`}</span> <a href="#/account">Your account</a>` : canJoin() ? `<a class="btn" href="#/account">Sign in to keep your grades</a><span>${esc(state.trouble) || 'They’ll follow you to any device.'}</span>` : '';
   const l = $('#lab-who'); l.hidden = !(canJoin() || me()); l.textContent = me() ? `Saving as ${me()}` : 'Sign in to save'; l.classList.toggle('on', !!me());
+  const c = $('[data-nav=community]'), tch = $('[data-nav=class]'); if (c) { c.hidden = !state.community; tch.hidden = state.community; }
   const a = $('#who'); a.hidden = !(canJoin() || me()); a.textContent = me() || 'Sign in';
 }
 addEventListener('status', refresh);

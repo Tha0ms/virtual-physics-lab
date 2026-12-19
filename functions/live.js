@@ -13,5 +13,5 @@ export async function onRequest({ request: req, env }) {
     env.DB.prepare('INSERT INTO live (id, at) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM live) < 5000 ON CONFLICT (id) DO UPDATE SET at = ?2').bind(b.id, now),
   ]);
   const { here } = await env.DB.prepare('SELECT COUNT(*) AS here FROM live').bind().first();
-  return reply(200, { here, google: env.GOOGLE_CLIENT_ID || null, email: !!env.PEPPER });
+  return reply(200, { here, google: env.GOOGLE_CLIENT_ID || null, email: !!env.PEPPER, community: env.COMMUNITY === 'on' });
 }

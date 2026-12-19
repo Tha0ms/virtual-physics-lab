@@ -174,6 +174,16 @@ npx wrangler@4 d1 execute ohmwork-notes --remote --file db/schema.sql
 `ADMIN_EMAIL` secret (`functions/admin.js`). `functions/count.js` adds to daily totals, with no ids and nothing stored on the device.
 Add `?from=some-name` to a link to see how many visits it brings.
 
+## Saved labs and the community page
+
+`js/labs.js` saves sandbox benches (up to 20) and runs `#/labs` and `#/community`. `functions/community.js` stores shared labs. Nothing
+appears until the owner approves it on `#/admin`, there are no comments, messages or uploaded pictures, and three reports take a lab
+down until it is checked. `js/bench.js` rebuilds every shared lab from known apparatus and plain settings; a new apparatus must be added
+to its list.
+
+Sharing is off unless `COMMUNITY = "on"` in `wrangler.toml`. Letting people share with each other brings in the UK's Online Safety Act,
+so do Ofcom's risk and children's access assessments first.
+
 ## Pages for search engines
 
 Everything after `#` in an address is invisible to Google, so each practical and course also has a plain page in `site/practicals/` and
