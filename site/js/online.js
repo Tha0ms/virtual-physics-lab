@@ -23,7 +23,7 @@ const leave = () => { clearTimeout(beating); try { navigator.sendBeacon('/live',
 
 // ------------------------------------------------------------------ saving
 // Only these are saved online: never names, classes, a teacher's lists or feedback notes.
-const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|nick|rivals|board|level|lefty)$/;
+const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|board|level|lefty)$/;
 const mineHere = () => { try { return Object.keys(localStorage).filter((k) => KEY.test(k)); } catch { return []; } };
 const times = () => parse(store.get('vpl-times')) || {}, keepTimes = (t) => store.set('vpl-times', JSON.stringify(t));
 /** Who the work in this browser belongs to. It stays set if their sign-in runs out, so nobody else's account can pick it up. */
@@ -116,6 +116,16 @@ export async function finish(name, old) {
   else { await arrive(b.name); return; }
   tell();
 }
+/** Go and sign in, then come back to where they were. */
+export function joinFirst() { try { sessionStorage.setItem('vpl-next', location.hash); } catch { /* blocked */ } location.hash = '#/account'; }
+/** The leaderboard: the top 50, or just the usernames given. Null if it can't be reached. */
+export async function board(by, names) {
+  if (!signedIn) return null;
+  await push(); // so their own row is up to date
+  try { const r = await send('/board', { by, ...(names ? { names } : {}) }); if (r.status === 401) { expired(); return null; } return r.ok ? await r.json() : null; } catch { return null; }
+}
+export const setHidden = (hidden) => send('/account', { do: 'hide', hidden }).then((r) => r.ok, () => false);
+
 /** Signed in. Work already in this browser might be someone else's, so ask before mixing it in. */
 export async function arrive(name) {
   if (owner() && owner() !== name) state.step = { ask: 'other', name, was: owner() };
@@ -144,13 +154,16 @@ export async function withEmail(what, f) {
 }
 const clear = () => { mineHere().forEach((k) => store.remove(k, true)); store.remove('vpl-times'); store.remove('vpl-account'); signedIn = false; state.trouble = ''; };
 /** Signed in: use this browser for them. fresh: first clear out the work of whoever used it before. */
-export async function settle(name, fresh = false) { if (fresh) clear(); state.step = null; state.trouble = ''; remember(name); await pull(); tell(); }
+export async function settle(name, fresh = false) { if (fresh) clear(); state.step = null; state.trouble = ''; remember(name); await pull(); tell();
+  let next = null; try { next = sessionStorage.getItem('vpl-next'); sessionStorage.removeItem('vpl-next'); } catch { /* blocked */ }
+  if (next?.startsWith('#/') && next !== '#/account') location.hash = next; }
 const end = (what) => send('/account', { do: what }).then((r) => r.ok || r.status === 401, () => false);
 export async function cancel() { await end('signout'); state.step = null; tell(); }
 /** Sign out and leave nothing behind, but only once everything is saved. */
 export async function signOut(anyway = false) { if (!anyway && !await push()) return false; if (!await end('signout')) return false; clear(); tell(); return true; }
 /** The online copy goes. The work in this browser stays until they delete it. */
 export async function deleteAccount() { const ok = await end('delete'); if (ok) { store.remove('vpl-times'); store.remove('vpl-account'); signedIn = false; tell(); } return ok; }
+addEventListener('marked', () => { push(); }); // a grade is worth saving straight away
 addEventListener('erased', () => { if (signedIn) end('signout'); signedIn = false; clearTimeout(timer); tell(); });
 
 // ---------------------------------------------------------------- starting
@@ -168,6 +181,7 @@ export async function start() {
 }
 
 const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+/** Accounts work here, and we have heard back from the server. */
 export const canJoin = () => !!(state.google || state.email);
 export const googleButton = `<button type="button" class="btn google" data-google>${G}<span>Continue with Google</span></button>`;
 
@@ -175,6 +189,7 @@ export const googleButton = `<button type="button" class="btn google" data-googl
 export function refresh() {
   const n = state.here, el = $('#here'); if (el) { el.hidden = !n; el.lastChild.textContent = n === 1 ? 'Just you here right now' : `${n.toLocaleString('en-GB')} people here right now`; }
   const k = $('#kept'); if (k) k.innerHTML = me() ? `<span class="${state.trouble ? 'bad' : ''}">${esc(state.trouble) || `Saved online as <b>${esc(me())}</b>.`}</span> <a href="#/account">Your account</a>` : canJoin() ? `<a class="btn" href="#/account">Sign in to keep your grades</a><span>${esc(state.trouble) || 'They’ll follow you to any device.'}</span>` : '';
+  const l = $('#lab-who'); l.hidden = !(canJoin() || me()); l.textContent = me() ? `Saving as ${me()}` : 'Sign in to save'; l.classList.toggle('on', !!me());
   const a = $('#who'); a.hidden = !(canJoin() || me()); a.textContent = me() || 'Sign in';
 }
 addEventListener('status', refresh);

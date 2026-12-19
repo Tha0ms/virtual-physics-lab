@@ -2,13 +2,14 @@
 // Google is only asked for an anonymous id: never a name, an email address or a picture.
 // Email addresses and passwords are scrambled in the browser before they are sent (see online.js), and again here with a secret
 // that isn't in the database. So neither is ever seen or stored, and no email can be sent: a recovery code resets a password.
-import { reply, ours, body, sha, seal, random, googleId } from '../lib/server.js';
+import { reply, ours, body, sha, seal, random, googleId, who, token } from '../lib/server.js';
+import { score } from '../lib/score.js';
 
 const DAY = 864e5, STAY = 60 * DAY, UNUSED = 548 * DAY; // signed in for 60 days; unused accounts go after 18 months
-const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|nick|rivals|board|level|lefty)$/; // never a name, a class or a teacher's lists
+const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|rivals|board|level|lefty)$/; // never a name, a class or a teacher's lists
 const VALUE = 200e3, TOTAL = 3e6, ITEMS = 40, // Cloudflare's free plan allows 50 queries a request
   NEW_A_DAY = 500;
-const NAME = /^[A-Za-z][A-Za-z0-9_]{2,19}$/, TAKEN = /^(admin|administrator|moderator|mod|staff|support|teacher|ohmwork\w*|official|google|aqa|ocr|edexcel|pearson)$/i;
+const NAME = /^[A-Za-z][A-Za-z0-9_]{2,19}$/, TAKEN = /^(admin|administrator|moderator|mod|staff|support|teacher|ohmwork\w*|official|guest|google|aqa|ocr|edexcel|pearson)$/i;
 const RUDE = /fuck|shit|cunt|bitch|wank|twat|bollock|bastard|slut|whore|nigg|faggot|paki|retard|rapist|nazi|hitler|penis|vagina|porn|dildo/;
 const plain = (t) => t.toLowerCase().replace(/[01345_7]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' }[c] || ''));
 const cookie = (v, age) => ({ 'set-cookie': `__Host-ohm=${v}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}` });
@@ -40,15 +41,10 @@ async function enter(db, user, now, extra = {}) {
     db.prepare('UPDATE users SET seen = ? WHERE id = ?').bind(now, user.id),
     db.prepare('INSERT INTO sessions (id, user, expires) VALUES (?, ?, ?)').bind(await sha(t), user.id, now + STAY),
     db.prepare('DELETE FROM sessions WHERE expires < ?').bind(now),
-    ...['saves', 'sessions', 'logins'].map((x) => db.prepare(`DELETE FROM ${x} WHERE user IN (${old})`).bind(gone)),
+    ...['saves', 'sessions', 'logins', 'scores'].map((x) => db.prepare(`DELETE FROM ${x} WHERE user IN (${old})`).bind(gone)),
     db.prepare('DELETE FROM users WHERE seen < ?').bind(gone),
   ]);
   return reply(200, { name: user.name, ...extra }, cookie(t, STAY / 1000));
-}
-
-async function who(req, env) {
-  const t = (req.headers.get('cookie') || '').match(/(?:^|;\s*)__Host-ohm=([0-9a-f]{64})(?:;|$)/)?.[1]; if (!t) return null;
-  return env.DB.prepare('SELECT users.id, users.name, users.seen FROM sessions JOIN users ON users.id = sessions.user WHERE sessions.id = ? AND sessions.expires > ?').bind(await sha(t), Date.now()).first();
 }
 
 export async function onRequest({ request: req, env }) {
@@ -108,14 +104,19 @@ export async function onRequest({ request: req, env }) {
     const { n, size } = await db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(value)), 0) AS size FROM saves WHERE user = ?').bind(me.id).first();
     if (n > 120 || size + items.reduce((t, i) => t + i[1].length, 0) > TOTAL) return reply(413, { ok: false });
     await db.batch(items.map(([k, v, at]) => db.prepare('INSERT INTO saves (user, key, value, at) VALUES (?, ?, ?, ?) ON CONFLICT (user, key) DO UPDATE SET value = excluded.value, at = excluded.at WHERE excluded.at >= saves.at').bind(me.id, k, v, Math.min(now, Math.max(0, Math.round(at))))));
+    if (items.some((i) => i[0] === 'vpl-stats' || i[0].startsWith('vpl-prac-'))) await score(db, me.id);
+    return reply(200, { ok: true });
+  }
+  if (b.do === 'hide') {
+    await db.prepare('INSERT INTO scores (user, hidden) VALUES (?1, ?2) ON CONFLICT (user) DO UPDATE SET hidden = ?2').bind(me.id, b.hidden ? 1 : 0).run();
     return reply(200, { ok: true });
   }
   if (b.do === 'signout') {
-    await db.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha(req.headers.get('cookie').match(/__Host-ohm=([0-9a-f]{64})/)[1])).run();
+    await db.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha(token(req))).run();
     return reply(200, { ok: true }, cookie('', 0));
   }
   if (b.do === 'delete') {
-    await db.batch(['saves', 'sessions', 'logins'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.id)).concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.id)));
+    await db.batch(['saves', 'sessions', 'logins', 'scores'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.id)).concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.id)));
     return reply(200, { ok: true }, cookie('', 0));
   }
   return reply(400, { ok: false });

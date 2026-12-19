@@ -1,7 +1,8 @@
 // The leaderboard, and the scale race: ten readings against the clock, with the same ten for anyone you challenge.
-// Nothing is sent anywhere. Rivals swap short codes, which hold only a made-up nickname and scores (see stats.js).
+// The board is online and shows usernames, so it needs an account. Anyone can have a go at the race.
 import { $, $$, esc, toast } from './ui.js';
-import { stats, rank, myName, nickname, myCode, readCode, rivals, saveRivals, addRival, raced, quicker, secs, ADJ, NOUN } from './stats.js';
+import { stats, rank, rivals, setRival, raced, quicker, secs, NAME } from './stats.js';
+import { me, canJoin, board, setHidden, joinFirst, state } from './online.js';
 
 const N = 10, NS = 'viewBox="0 0 520 260" role="img"';
 const seeded = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -48,13 +49,13 @@ export function scales(seed) {
 
 // --------------------------------------------------------------- challenges
 const SEEDS = 36 ** 5;
-/** ?race=<which ten>&by=<nickname numbers>-<score>-<time>: only numbers in range are believed. */
+/** ?race=<which ten>&by=<username>-<score>-<time>. Anything out of range is ignored. */
 export function readChallenge(q) {
   if (!/^[0-9a-z]{1,5}$/.test(q?.race || '')) return null;
-  const n = String(q.by || '').split('-').map(Number), ok = n.length === 4 && n.every(Number.isInteger) && n[0] >= 0 && n[0] < ADJ.length && n[1] >= 0 && n[1] < NOUN.length && n[2] >= 0 && n[2] <= N && n[3] > 0 && n[3] < 1e6;
-  return { seed: parseInt(q.race, 36), by: ok ? { nick: [n[0], n[1]], score: n[2], ms: n[3] } : null };
+  const [name, a, b] = String(q.by || '').split('-'), score = +a, ms = +b, ok = NAME.test(name) && /^\d{1,2}$/.test(a) && score <= N && /^\d{1,6}$/.test(b) && ms > 0;
+  return { seed: parseInt(q.race, 36), by: ok ? { name, score, ms } : null };
 }
-const challengeLink = (seed, x) => `${location.origin}${location.pathname}#/leaderboard?race=${seed.toString(36)}&by=${[...myName(), x.score, x.ms].join('-')}`;
+const challengeLink = (seed, x) => `${location.origin}${location.pathname}#/leaderboard?race=${seed.toString(36)}&by=${[me() || 'Guest', x.score, x.ms].join('-')}`;
 async function copy(text, said, near) {
   try { await navigator.clipboard.writeText(text); toast(said); } catch {
     const t = Object.assign(document.createElement('textarea'), { value: text, className: 'code-box', readOnly: true }); $('.code-box', near)?.remove(); near.append(t); t.select(); toast('Copy the text in the box.');
@@ -62,51 +63,69 @@ async function copy(text, said, near) {
 }
 
 // -------------------------------------------------------------------- page
-let sort = 'points';
-export async function leaderboardPage(page, q) {
-  const dare = readChallenge(q);
+let by = 'points', only = false; // sorted by points or race; everyone, or just rivals
+export async function leaderboardPage(page, q, live) {
+  const dare = readChallenge(q); let last;
   page.innerHTML = `<div class="compete"><header class="band"><div class="wrap"><div class="me"></div><div class="race" aria-live="polite"></div></div></header><div class="wrap progress"><section class="ranks"></section>
-    <section class="split2"><div><h2>Share your score</h2><p>Copy your code and send it to a friend or your class. It holds your nickname and scores, and nothing else.</p><div class="row"><button type="button" class="btn primary" id="my-code">Copy my code</button></div></div>
-    <form id="rival"><h2>Add a rival</h2><label for="rv">Paste their code, or a whole list of codes</label><textarea id="rv" rows="2" maxlength="6000" autocomplete="off" spellcheck="false" placeholder="OHM-…"></textarea><div class="row"><button class="btn">Add to my board</button></div></form></section>
     <section><h2>How points work</h2><ul class="plain"><li>10 for each mark on your best write-up of a practical, and 5 for each secure skill. Half as much again if you did it on your own.</li><li>2 for each reading in the lab that’s right first time, up to 300.</li><li>10 for each right answer in your best scale race.</li></ul></section></div></div>`;
-  const draw = () => { drawMe(page, draw); drawRanks(page, draw); };
-  draw(); ready(page, dare, draw);
-  $('#my-code', page).onclick = (e) => copy(myCode(), 'Code copied. Send it to a rival.', e.target.closest('div').parentElement);
-  $('#rival', page).onsubmit = (e) => {
-    e.preventDefault();
-    const box = $('#rv', page), found = box.value.split(/[\s,;]+/).map(readCode).filter(Boolean), theirs = found.filter((r) => r.nick.join() !== myName().join());
-    if (!theirs.length) { toast(found.length ? 'That’s your own code. Paste a friend’s.' : 'That isn’t a score code. They start with OHM.'); box.focus(); return; }
-    theirs.forEach(addRival); box.value = ''; draw();
-    toast(theirs.length === 1 ? `${nickname(theirs[0].nick)} is on your board.` : `${theirs.length} rivals added.`);
+  const draw = () => { drawMe(page); drawRanks(page, live); };
+  const status = () => { // signed in or out, or we have just heard from the server
+    if (!live()) { removeEventListener('status', status); return; }
+    const now = `${me()}|${canJoin()}|${state.asked}`; if (now !== last) { last = now; draw(); }
   };
+  addEventListener('status', status); status(); ready(page, dare, draw);
   return 'Leaderboard';
 }
 
-function drawMe(page, redraw) {
+function drawMe(page, place) {
   const s = stats(), r = rank(s.points);
   const cells = [[s.accuracy === null ? '–' : `${s.accuracy}%`, 'readings right first time'], [s.marked, s.marked === 1 ? 'practical marked' : 'practicals marked'], [s.marked ? `${s.mean.toFixed(1)}/6` : '–', 'average mark'], [s.streak, s.streak === 1 ? 'day in a row' : 'days in a row'], [s.best ? `${s.best.score}/${N}` : '–', s.best ? `best race, ${secs(s.best.ms).replace(' ', '&nbsp;')}` : 'best race'], [s.races ? `${s.wins}` : '–', s.wins === 1 ? 'challenge won' : 'challenges won']];
-  $('.me', page).innerHTML = `<h1>Leaderboard</h1><p class="who"><b>${nickname(myName())}</b><button type="button" class="link" id="reroll">New nickname</button></p>
+  $('.me', page).innerHTML = `<h1>Leaderboard</h1>${me() ? `<p class="who"><b>${esc(me())}</b>${place ? `<span>${place}</span>` : ''}</p>` : ''}
     <p class="pts"><b>${s.points.toLocaleString('en-GB')}</b> points</p><div class="rank"><span>${r.name}</span><i style="--k:${r.k.toFixed(3)}"></i><span>${r.next ? `${r.need} to ${r.next}` : 'Top rank'}</span></div>
     <dl class="cells">${cells.map(([n, t]) => `<div><dt>${t}</dt><dd>${n}</dd></div>`).join('')}</dl>`;
-  $('#reroll', page).onclick = () => { myName(true); redraw(); $('#reroll', page).focus(); };
 }
 
-function drawRanks(page, redraw) {
-  const s = stats(), all = [{ me: true, nick: myName(), points: s.points, marked: s.marked, accuracy: s.accuracy ?? 0, best: s.best }, ...rivals()];
-  all.sort(sort === 'race' ? (a, b) => (!a.best ? 1 : !b.best ? -1 : quicker(a.best, b.best) ? -1 : 1) : (a, b) => b.points - a.points);
+const nth = (n) => `${n.toLocaleString('en-GB')}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
+async function drawRanks(page, live) {
   const el = $('.ranks', page);
-  el.innerHTML = `<div class="row ranks-top"><h2>Your board</h2><div class="seg" role="group" aria-label="Rank by">${[['points', 'Points'], ['race', 'Scale race']].map(([k, t]) => `<label><input type="radio" name="sort" value="${k}" ${sort === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
-    <div class="table-wrap"><table class="data list"><thead><tr><th>Place</th><th>Player</th><th>Points</th><th>Best race</th><th class="wide-only">Marked</th><th class="wide-only">Right first time</th><th><span class="sr">Remove</span></th></tr></thead><tbody>
-    ${all.map((p, i) => `<tr class="${p.me ? 'mine' : ''}"><td><b class="place p${i + 1}">${i + 1}</b></td><td><b>${esc(nickname(p.nick))}</b>${p.me ? ' (you)' : ''}</td><td>${(+p.points || 0).toLocaleString('en-GB')}</td><td>${p.best ? `${+p.best.score}/${N} in ${secs(+p.best.ms)}` : '–'}</td><td class="wide-only">${+p.marked || 0}</td><td class="wide-only">${+p.accuracy || 0}%</td><td>${p.me ? '' : `<button type="button" class="close" data-out="${p.nick.map(Number).join()}" aria-label="Remove ${esc(nickname(p.nick))}">&times;</button>`}</td></tr>`).join('')}</tbody></table></div>
-    ${all.length === 1 ? '<p class="muted">Only you so far. Challenge a friend to a race, or add their code below.</p>' : ''}`;
-  $$('input[name=sort]', el).forEach((i) => { i.onchange = () => { sort = i.value; redraw(); $(`input[value=${sort}]`, el).focus(); }; });
-  el.onclick = (e) => { const b = e.target.closest('[data-out]'); if (b) { saveRivals(rivals().filter((r) => r.nick.map(Number).join() !== b.dataset.out)); redraw(); } };
+  if (!me()) {
+    const bars = [82, 64, 71, 55, 60].map((w, i) => `<li><b class="place p${i + 1}">${i + 1}</b><i style="width:${w / 2}%"></i><i style="width:56px"></i></li>`).join('');
+    el.innerHTML = `<div class="locked"><ol aria-hidden="true">${bars}</ol><div class="locked-card"><h2>See where you rank</h2>${canJoin() ? `<p>Sign in to see the leaderboard and get your username on it.${stats().points ? ` Your ${stats().points.toLocaleString('en-GB')} points come with you.` : ''}</p><button type="button" class="btn cta big" data-join>Sign in to join</button><p class="muted">It’s free, and takes about a minute.</p>` : state.asked ? '<p>The leaderboard can’t be reached right now. Your points are safe in this browser.</p>' : '<p>The leaderboard is at <a href="https://ohmworklab.pages.dev/#/leaderboard">ohmworklab.pages.dev</a>.</p>'}</div></div>`;
+    const b = $('[data-join]', el); if (b) b.onclick = () => joinFirst();
+    return;
+  }
+  const asked = `${by}${only}`;
+  if (!$('.ranks-top', el)) el.innerHTML = '<p class="muted">Loading the leaderboard…</p>';
+  const b = await board(by, only ? rivals() : null); if (!live() || !me() || asked !== `${by}${only}`) return;
+  if (!b) { el.innerHTML = '<h2>The board</h2><p>We couldn’t load the leaderboard. Check your connection and try again.</p><button type="button" class="btn" data-again>Try again</button>'; $('[data-again]', el).onclick = () => drawRanks(page, live); return; }
+  const my = b.me, same = (n) => n.toLowerCase() === my.name.toLowerCase(), has = by === 'race' ? (p) => p.race > 0 : (p) => p.points > 0;
+  let rows = b.rows.map((p, i) => ({ ...p, place: i + 1, mine: same(p.name) }));
+  if (only) { rows = [...b.rows, my].sort(by === 'race' ? (x, y) => (!x.race ? 1 : !y.race ? -1 : y.race - x.race || x.ms - y.ms) : (x, y) => y.points - x.points).map((p, i) => ({ ...p, place: i + 1, mine: same(p.name) })); }
+  else if (my.place && !rows.some((p) => p.mine)) rows.push({ ...my, mine: true, gap: true });
+  if (my.place) drawMe(page, `${nth(my.place)} ${by === 'race' ? 'in the scale race' : 'overall'}`); else drawMe(page);
+  const stars = new Set(rivals().map((n) => n.toLowerCase())), seg = (name, label, list, on) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}" ${on === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  el.innerHTML = `<div class="row ranks-top"><h2>${only ? 'You and your rivals' : 'Top 50'}</h2><div class="row">${seg('only', 'Who to show', [['all', 'Everyone'], ['rivals', 'Rivals']], only ? 'rivals' : 'all')}${seg('by', 'Rank by', [['points', 'Points'], ['race', 'Scale race']], by)}</div></div>
+    ${my.hidden ? '<p class="notice">You’re hidden, so only you can see your row.</p>' : !has(my) ? `<p class="notice">${by === 'race' ? 'Finish a scale race with at least one right to get on this board.' : 'Get a write-up marked, or finish a scale race, to get on the board.'}</p>` : ''}
+    ${rows.length ? `<div class="table-wrap"><table class="data list"><thead><tr><th>Place</th><th>Player</th><th>Points</th><th>Best race</th><th class="wide-only">Marked</th><th class="wide-only">Right first time</th><th><span class="sr">Rival</span></th></tr></thead><tbody>
+    ${rows.map((p) => `<tr class="${p.mine ? 'mine' : ''}${p.gap ? ' gap' : ''}"><td><b class="place p${+p.place}">${+p.place}</b></td><td><b>${esc(p.name)}</b>${p.mine ? ' (you)' : ''}</td><td>${(+p.points).toLocaleString('en-GB')}</td><td>${p.race ? `${+p.race}/${N} in ${secs(+p.ms)}` : '–'}</td><td class="wide-only">${+p.marked}</td><td class="wide-only">${p.accuracy === null ? '–' : `${+p.accuracy}%`}</td><td>${p.mine ? '' : `<button type="button" class="star" data-star="${esc(p.name)}" aria-pressed="${stars.has(p.name.toLowerCase())}" aria-label="${esc(p.name)} is a rival" title="Rival">★</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">Nobody is on this board yet. ${my.hidden ? '' : 'You could be first.'}</p>`}
+    ${only && rows.length < 2 ? '<p class="muted">No rivals yet. Star someone on the Everyone board, or add a friend’s username.</p>' : ''}
+    <form class="row add-rival"><label for="rv">Add a rival</label><input id="rv" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Their username"><button class="btn">Add</button></form>
+    <label class="tick show-me"><input type="checkbox" ${my.hidden ? '' : 'checked'}><span>Show me on the leaderboard</span></label>`;
+  $$('input[name=by], input[name=only]', el).forEach((i) => { i.onchange = async () => { if (i.name === 'by') by = i.value; else only = i.value === 'rivals'; const { name, value } = i; await drawRanks(page, live); $(`input[name=${name}][value=${value}]`, el)?.focus(); }; });
+  $$('[data-star]', el).forEach((x) => { x.onclick = () => { const on = x.getAttribute('aria-pressed') !== 'true'; setRival(x.dataset.star, on); x.setAttribute('aria-pressed', on); toast(on ? `${x.dataset.star} is now a rival.` : `${x.dataset.star} isn’t a rival any more.`); if (only) drawRanks(page, live); }; });
+  $('.show-me input', el).onchange = async (e) => { const t = e.target; t.disabled = true; if (!await setHidden(!t.checked)) toast('That didn’t save. Check your connection and try again.'); else toast(t.checked ? 'You’re on the leaderboard.' : 'You’re hidden from everyone else.'); drawRanks(page, live); };
+  $('.add-rival', el).onsubmit = async (e) => {
+    e.preventDefault(); const n = $('#rv', el).value.trim(); if (!n) return;
+    if (!NAME.test(n) || same(n)) { toast(same(n) ? 'That’s you. Add someone else.' : 'That doesn’t look like a username.'); return; }
+    const found = (await board('points', [n]))?.rows[0]; if (!found) { toast('We can’t find them. They might not have any points yet, or they might be hidden.'); return; }
+    setRival(found.name, true); only = true; toast(`${found.name} is now a rival.`); drawRanks(page, live);
+  };
 }
 
 // -------------------------------------------------------------------- race
 function ready(page, dare, redraw) {
   const box = $('.race', page), by = dare?.by;
-  box.innerHTML = `<h2>${by ? `${nickname(by.nick)} challenged you` : dare ? 'You’ve been challenged' : 'Scale race'}</h2><p>${by ? `They got <b>${by.score} out of ${N}</b> in <b>${secs(by.ms)}</b>. You get the same ten scales.` : 'Read ten scales as fast as you can. You get one go at each. Most right wins, then the quickest time.'}</p><button type="button" class="btn cta big">${by ? 'Beat them' : 'Start the race'}</button>`;
+  box.innerHTML = `<h2>${by ? `${esc(by.name)} challenged you` : dare ? 'You’ve been challenged' : 'Scale race'}</h2><p>${by ? `They got <b>${by.score} out of ${N}</b> in <b>${secs(by.ms)}</b>. You get the same ten scales.` : 'Read ten scales as fast as you can. You get one go at each. Most right wins, then the quickest time.'}</p><button type="button" class="btn cta big">${by ? 'Beat them' : 'Start the race'}</button>`;
   $('.btn', box).onclick = () => run(page, dare?.seed ?? Math.floor(Math.random() * SEEDS), by, redraw);
 }
 
@@ -124,9 +143,10 @@ function run(page, seed, by, redraw) {
     clearInterval(tick);
     const right = set.map((s, i) => Math.abs(given[i] - s.v) < s.tol), result = { score: right.filter(Boolean).length, ms: Math.min(999999, Math.round(performance.now() - t0)) };
     const won = !!by && quicker(result, by), record = raced(result, won), f = (s, v) => `${s.dp ? v.toFixed(s.dp) : v} ${s.unit}`;
-    box.innerHTML = `<h2 tabindex="-1">${by ? (won ? `You beat ${nickname(by.nick)}` : `${nickname(by.nick)} wins this one`) : record ? 'Your best yet' : 'Finished'}</h2><p class="pts"><b>${result.score}/${N}</b> in ${secs(result.ms)}</p>${by ? `<p>They got ${by.score}/${N} in ${secs(by.ms)}.</p>` : ''}
+    box.innerHTML = `<h2 tabindex="-1">${by ? (won ? `You beat ${esc(by.name)}` : `${esc(by.name)} wins this one`) : record ? 'Your best yet' : 'Finished'}</h2><p class="pts"><b>${result.score}/${N}</b> in ${secs(result.ms)}</p>${by ? `<p>They got ${by.score}/${N} in ${secs(by.ms)}.</p>` : ''}
       ${right.includes(false) ? `<details><summary>See what you missed</summary><div class="missed">${set.map((s, i) => (right[i] ? '' : `<figure>${s.pic}<figcaption>You put ${given[i]} ${s.unit}. It reads <b>${f(s, s.v)}</b>.</figcaption></figure>`)).join('')}</div></details>` : ''}
-      <div class="row"><button type="button" class="btn cta" id="dare">Challenge a friend</button><button type="button" class="btn ghost" id="again">Race again</button></div>`;
+      <div class="row">${me() || !canJoin() ? "" : `<button type="button" class="btn cta" id="join">Sign in to get on the board</button>`}<button type="button" class="btn ${me() || !canJoin() ? "cta" : "ghost"}" id="dare">Challenge a friend</button><button type="button" class="btn ghost" id="again">Race again</button></div>`;
+    const j = $('#join', box); if (j) j.onclick = () => joinFirst();
     $('#dare', box).onclick = () => copy(challengeLink(seed, result), 'Link copied. They’ll get the same ten scales.', box);
     $('#again', box).onclick = () => run(page, Math.floor(Math.random() * SEEDS), null, redraw);
     redraw(); $('h2', box).focus();

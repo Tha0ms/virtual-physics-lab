@@ -144,8 +144,9 @@ escaped before they are shown.
 
 ## Leaderboard and stats
 
-`js/stats.js` keeps points, accuracy and streaks in the browser. `js/compete.js` is the leaderboard page and the scale race.
-Rivals swap codes or challenge links, which hold a nickname from a fixed list and scores. They are easy to fake, so treat them as fun.
+`js/stats.js` keeps the tallies and `js/points.js` turns them into points, both on the page and on the server. `js/compete.js` is the
+leaderboard page and the scale race. `functions/board.js` sends the top 50 to people who are signed in, and `functions/account.js`
+works out each score from saved marks. A determined student could still fake a saved mark, so treat it as fun.
 
 ## Feedback inbox
 

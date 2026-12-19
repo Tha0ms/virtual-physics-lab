@@ -8,7 +8,7 @@
 //   #/sandbox                          the lab, free build
 // The 3D engine is only loaded when someone opens the lab, and stops when they leave it.
 import { $, $$, store, MODES } from './ui.js';
-import { returning, start, refresh } from './online.js';
+import { returning, start, refresh, me, joinFirst } from './online.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
 const PAGES = { account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
@@ -127,6 +127,7 @@ function closeHelp(remember = true) {
 $$('[data-help]').forEach((b) => { b.onclick = openHelp; });
 help.addEventListener('click', (e) => { if (e.target === help || e.target.closest('[data-close]')) closeHelp(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHelp(); });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-join-first], #lab-who') && !me()) { e.preventDefault(); joinFirst(); } });
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('[data-feedback]')) return;
   closeHelp();

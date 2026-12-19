@@ -2,6 +2,7 @@
 //   Watch       – a finished risk assessment and a model write-up, marked so you can see why it scores
 //   Guided      – choose from sensible options, sentence starters, and help with what is missing
 //   Independent – blank pages, marked when you hand it in
+import { me, canJoin } from './online.js';
 import { esc, sci, store } from './ui.js';
 import { HAZARDS, hazardsFor, needsSpecs, needsClamp, rating, LIKELY, SERIOUS } from './practicals/safety.js';
 import { mark, model, readRisks, plain } from './marking.js';
@@ -129,6 +130,7 @@ export class Report {
     const A = x.level === 'A-level', { q } = x, watching = this.s.watching, told = watching || this.mode === 'guided' || this.reveal, secure = x.skills.filter((k) => k.st === 2).length;
     const next = q.mark >= 6 ? '' : x.missing.length ? (told ? `<p><b>To score more, add:</b> ${x.missing.slice(0, 4).map((t) => lc(esc(t))).join(', ')}.</p>` : `<p>${x.missing.length} key step${x.missing.length === 1 ? ' is' : 's are'} missing from your method. <button type="button" class="link" data-rep="reveal">Show me which</button></p>`) : '';
     return `<section class="marks"><div class="score"><b>${q.mark}<span>/${q.out}</span></b><p>${watching ? 'This method' : 'Your method'}, marked as a 6-mark question for <b>${esc(x.board)} ${esc(x.level)}</b>${q.level ? ` (Level ${q.level})` : ''}</p></div>
+      ${watching ? '' : me() ? `<p class="notice good">Saving to your account as <b>${esc(me())}</b>. <a href="#/leaderboard">See the leaderboard</a></p>` : canJoin() ? '<p class="notice"><b>Keep this grade.</b> It’s only saved in this browser. <button type="button" class="link" data-join-first>Sign in</button> to save it online and get on the leaderboard.</p>' : ''}
       <p>${q.says}</p>${q.notes.length && (told || x.board === 'OCR') ? `<ul class="plain">${q.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${next}
       <h3>Practical skills: ${secure} of ${x.skills.length} secure</h3>
       <ul class="skills">${x.skills.map((k) => `<li>${TICK[k.st]}<span><b>${k.label}</b>${k.why}</span></li>`).join('')}</ul>
@@ -154,7 +156,7 @@ export class Report {
     const c = this.course, lab = this.lab();
     this.result = mark(this.p, c.board, c.level, this.r, lab);
     this.r.best = { at: Date.now(), board: c.board, level: c.level, mark: this.result.q.mark, skills: this.result.skills.filter((k) => k.st === 2).length, of: this.result.skills.length, mode: this.mode };
-    this.s.dirty = true; this.s.save(true); this.s.render();
+    this.s.dirty = true; this.s.save(true); this.s.render(); dispatchEvent(new Event('marked'));
     const m = this.s.panel.querySelector('#marks'); m?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); m?.focus({ preventScroll: true });
   }
   start(id) { const t = this.sections().find((x) => x[0] === id)[4], box = this.s.panel.querySelector(`#w-${id}`); this.r[id] = t; box.value = t; this.s.dirty = true; this.s.render(); box.focus(); }

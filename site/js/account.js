@@ -23,7 +23,7 @@ export async function accountPage(page, _q, live) {
 }
 
 const logo = '<img class="door-logo" src="img/icon.svg" alt="" width="56" height="56">';
-const nameField = (v = '') => `<div class="field"><label for="un">Username</label><input id="un" maxlength="20" required autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(v)}" aria-describedby="un-tip"><small id="un-tip">3 to 20 letters, numbers or _. Not your real name.</small></div>`;
+const nameField = (v = '') => `<div class="field"><label for="un">Username</label><input id="un" maxlength="20" required autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(v)}" aria-describedby="un-tip"><small id="un-tip">3 to 20 letters, numbers or _. Others can see it on the leaderboard, so don’t use your real name.</small></div>`;
 const oldTick = (on) => `<label class="tick"><input type="checkbox" id="old" ${on ? 'checked' : ''} required><span>I’m 13 or over, and I agree to the <a href="#/terms" target="_blank">terms</a> and <a href="#/privacy" target="_blank">privacy notice</a></span></label>`;
 const password = (label, fresh) => `<div class="field"><label for="pw">${label}</label><div class="peek"><input id="pw" type="password" required minlength="${fresh ? 8 : 1}" maxlength="200" autocomplete="${fresh ? 'new-password' : 'current-password'}" ${fresh ? 'aria-describedby="pw-tip"' : ''}><button type="button" data-peek aria-pressed="false">Show</button></div>${fresh ? '<small id="pw-tip">At least 8 characters. Three random words work well.</small>' : ''}</div>`;
 const emailField = '<div class="field"><label for="em">Email</label><input id="em" type="email" required maxlength="200" autocomplete="username" autocapitalize="off" spellcheck="false"></div>';
