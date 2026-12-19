@@ -7,7 +7,7 @@ const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const send = (path, data, extra) => fetch(path, { method: 'POST', body: JSON.stringify(data), referrerPolicy: 'same-origin', ...extra });
-export const state = { here: 0, google: null, trouble: '', step: null, asked: false };
+export const state = { here: 0, google: null, email: false, trouble: '', step: null, asked: false };
 const tell = () => dispatchEvent(new Event('status'));
 
 // -------------------------------------------------------------- who is here
@@ -17,7 +17,7 @@ async function beat() {
   clearTimeout(beating);
   if (document.hidden) return;
   beating = setTimeout(beat, 120000);
-  try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; } catch { /* offline */ } finally { if (!state.asked || state.here) { state.asked = true; tell(); } }
+  try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; state.email = b.email; } catch { /* offline */ } finally { if (!state.asked || state.here) { state.asked = true; tell(); } }
 }
 const leave = () => { clearTimeout(beating); try { navigator.sendBeacon('/live', JSON.stringify({ id: page, bye: true })); } catch { /* it will time out */ } };
 
@@ -106,17 +106,41 @@ export function returning() {
   if (!was || was.st !== q.get('state')) { state.step = { say: 'That sign-in didn’t start in this tab, so it was ignored. Please try again.' }; return; }
   state.step = { busy: true, token: q.get('id_token'), raw: was.raw }; finish();
 }
-const WHY = { age: 'You need to be 13 or over to have an account.', shape: 'Use 3 to 20 letters, numbers or _, starting with a letter, and no long numbers.', choose: 'Please choose a different username.', taken: 'Someone already has that username.', busy: 'Lots of people are joining today. Please try again tomorrow.' };
+const WHY = { age: 'You need to be 13 or over to have an account.', shape: 'Use 3 to 20 letters, numbers or _, starting with a letter, and no long numbers.', choose: 'Please choose a different username.', taken: 'Someone already has that username.', busy: 'Lots of people are joining today. Please try again tomorrow.', exists: 'That email already has an account. Sign in instead.', wait: 'Too many tries. Wait 15 minutes, then try again.' };
 export async function finish(name, old) {
   const { token, raw } = state.step; let r, b;
   try { r = await send('/account', { do: 'signin', token, raw, name, old }); b = await r.json(); } catch { state.step = { say: 'That didn’t go through. Check your connection and try again.' }; tell(); return; }
   if (b.fresh) state.step = { token, raw, choose: true };
   else if (b.why) state.step = { token, raw, choose: true, say: WHY[b.why] || WHY.choose, name };
   else if (!r.ok) state.step = { say: 'That sign-in has run out. Please try again.' };
-  else if (owner() && owner() !== b.name) state.step = { ask: 'other', name: b.name, was: owner() };
-  else if (!owner() && mineHere().some((k) => /prac-|stats/.test(k))) state.step = { ask: 'join', name: b.name };
-  else { await settle(b.name); return; }
+  else { await arrive(b.name); return; }
   tell();
+}
+/** Signed in. Work already in this browser might be someone else's, so ask before mixing it in. */
+export async function arrive(name) {
+  if (owner() && owner() !== name) state.step = { ask: 'other', name, was: owner() };
+  else if (!owner() && mineHere().some((k) => /prac-|stats/.test(k))) state.step = { ask: 'join', name };
+  else { await settle(name); return; }
+  tell();
+}
+
+/**
+ * Scramble an email address and password here, so neither ever leaves this browser as it was typed.
+ * The password takes 600,000 rounds, which makes guessing from a stolen copy very slow.
+ */
+async function scramble(email, password) {
+  const e = email.trim().toLowerCase(), x = (t) => new TextEncoder().encode(t);
+  const base = await crypto.subtle.importKey('raw', x(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const [who, key] = await Promise.all([crypto.subtle.digest('SHA-256', x(`ohmwork-email:${e}`)), crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: x(`ohmwork:${e}`), iterations: 600000 }, base, 256)]);
+  return { who: hex(who), key: hex(key) };
+}
+/** what: 'join', 'login' or 'reset'. Returns what went wrong, or nothing if it worked. */
+export async function withEmail(what, f) {
+  let r, b;
+  try { r = await send('/account', { do: what, ...await scramble(f.email, f.password), name: f.name, old: f.old, code: f.code }); b = await r.json(); } catch { return 'That didn’t go through. Check your connection and try again.'; }
+  if (!r.ok) return b.why === 'wrong' ? (what === 'reset' ? 'That email and recovery code don’t match an account.' : 'That email and password don’t match an account.') : WHY[b.why] || 'Something went wrong. Please try again.';
+  if (b.code) { state.step = { code: b.code, name: b.name }; tell(); } else await arrive(b.name);
+  return '';
 }
 const clear = () => { mineHere().forEach((k) => store.remove(k, true)); store.remove('vpl-times'); store.remove('vpl-account'); signedIn = false; state.trouble = ''; };
 /** Signed in: use this browser for them. fresh: first clear out the work of whoever used it before. */
@@ -144,12 +168,13 @@ export async function start() {
 }
 
 const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+export const canJoin = () => !!(state.google || state.email);
 export const googleButton = `<button type="button" class="btn google" data-google>${G}<span>Continue with Google</span></button>`;
 
 /** The small places that change by themselves: the count on the home page and the link in the menu. */
 export function refresh() {
   const n = state.here, el = $('#here'); if (el) { el.hidden = !n; el.lastChild.textContent = n === 1 ? 'Just you here right now' : `${n.toLocaleString('en-GB')} people here right now`; }
-  const k = $('#kept'); if (k) k.innerHTML = me() ? `<span class="${state.trouble ? 'bad' : ''}">${esc(state.trouble) || `Saved online as <b>${esc(me())}</b>.`}</span> <a href="#/account">Your account</a>` : state.google ? `<a class="btn" href="#/account">Sign in to keep your grades</a><span>${esc(state.trouble) || 'They’ll follow you to any device.'}</span>` : '';
-  const a = $('#who'); a.hidden = !(state.google || me()); a.textContent = me() || 'Sign in';
+  const k = $('#kept'); if (k) k.innerHTML = me() ? `<span class="${state.trouble ? 'bad' : ''}">${esc(state.trouble) || `Saved online as <b>${esc(me())}</b>.`}</span> <a href="#/account">Your account</a>` : canJoin() ? `<a class="btn" href="#/account">Sign in to keep your grades</a><span>${esc(state.trouble) || 'They’ll follow you to any device.'}</span>` : '';
+  const a = $('#who'); a.hidden = !(canJoin() || me()); a.textContent = me() || 'Sign in';
 }
 addEventListener('status', refresh);

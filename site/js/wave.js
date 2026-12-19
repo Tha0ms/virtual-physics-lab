@@ -2,7 +2,8 @@
 // chosen from T = 2π√(L/g) so that they drift apart into patterns and all line up again every 48 seconds.
 const ROUND = 48, FIRST = 22, COLOURS = ['#ff5a4d', '#ff7a3d', '#ffa02e', '#f2c230', '#c9d13f', '#7fcf5c', '#3fc58a', '#35bdbd', '#3fa4ea', '#5b86f2', '#7d70ee', '#9b63df', '#b85acb', '#d6559f', '#e8566f'];
 
-export function pendulumWave(canvas) {
+/** span: where the first and last strings hang, as fractions of the width. */
+export function pendulumWave(canvas, span) {
   const g = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, bobs = [], t = calm ? 7.3 : 0, amp = 0.5, pull = null, last = 0, raf = 0, seen = true;
 
@@ -19,7 +20,7 @@ export function pendulumWave(canvas) {
     const r = canvas.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1);
     if (!r.width || (r.width === W && r.height === H)) return;
     W = r.width; H = r.height; canvas.width = W * k; canvas.height = H * k; g.setTransform(k, 0, 0, k, 0, 0);
-    const wide = W > 760, n = wide ? 15 : 11, x0 = W * (wide ? 0.5 : 0.17), x1 = W * (wide ? 0.9 : 0.86), long = H * (wide ? 0.74 : 0.8), R = wide ? 17 : 11;
+    const wide = W > 760, n = wide ? 15 : 11, [x0, x1] = (span || (wide ? [0.5, 0.9] : [0.17, 0.86])).map((f) => f * W), long = H * (wide ? 0.74 : 0.8), R = wide ? 17 : 11;
     bobs = Array.from({ length: n }, (_, i) => {
       const f = i / (n - 1), T = ROUND / (FIRST + i), near = 1 - f * 0.42;
       return { x: x0 + (x1 - x0) * f, T, L: long * (T / (ROUND / FIRST)) ** 2, r: R * near, pic: sprite(COLOURS[Math.round(f * (COLOURS.length - 1))], R * near), a: 0, trail: [] };

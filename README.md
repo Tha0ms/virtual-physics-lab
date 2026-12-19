@@ -157,8 +157,11 @@ npx wrangler@4 d1 execute ohmwork-notes --remote --command "SELECT * FROM notes 
 
 ## Accounts and the live count
 
-`functions/live.js` counts open pages. `functions/account.js` handles accounts: Google sign-in (asking for an anonymous id only),
-a username, and saved work. It switches on when `GOOGLE_CLIENT_ID` is set in `wrangler.toml`. The tables are in `db/schema.sql`:
+`functions/live.js` counts open pages. `functions/account.js` handles accounts: Google (asking for an anonymous id only) or
+an email address and password, a username, and saved work. Google sign-in switches on when `GOOGLE_CLIENT_ID` is set in `wrangler.toml`.
+Email sign-in switches on when the project has a secret called `PEPPER`. Never change that secret: everyone who joined with an
+email address would be locked out. Addresses and passwords are scrambled in the browser (`site/js/online.js`) and again on the
+server, and no emails are sent. The tables are in `db/schema.sql`:
 
 ```bash
 npx wrangler@4 d1 execute ohmwork-notes --remote --file db/schema.sql
