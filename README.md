@@ -1,4 +1,6 @@
-# Virtual Physics Lab
+# Ohmwork
+
+*Do your Ohmwork.* Formerly Virtual Physics Lab.
 
 A free, browser-based 3D physics lab for GCSE and A-level students who don't have access to a real lab.
 
@@ -68,6 +70,8 @@ site/
     stage.js              acting out a demo: things flying in, leads being drawn, pinned labels
     board.js              the whiteboard where Watch plots the graph
     ui.js                 shared helpers
+    feedback.js           the feedback box: makes a GitHub issue, or text to copy
+    wave.js               the pendulum wave on the home page
     lab.js, room.js       renderer, camera and the room
     graph.js              scatter graph with best-fit line
     apparatus/            3D models (models*.js) and the catalogue of names and descriptions

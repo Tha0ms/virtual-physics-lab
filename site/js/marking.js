@@ -212,7 +212,7 @@ export function model(p, level, { headline = '', result = '', rows = [] } = {}) 
     analysis: `${g ? `I plotted a graph of ${lower(name(g.yLabel))} against ${lower(name(g.xLabel))}${g.fit === false ? ' and joined the points with a smooth curve' : ' and drew a line of best fit'}. ` : ''}${g ? `${text.replace(/\.?$/, '.')}` : `My results: ${rows.slice(0, 3).map((r) => p.table.columns.filter((c) => !c.calc).slice(0, 3).map((c) => r[c.key]).join(', ')).join('; ')}.`}${unc}`,
     conclusion: TRENDS[p.id],
     evaluation: `${lis.join(' ') || plain(p.evaluation)}${HAS.error.test(lis.join(' ')) ? '' : ' The main source of error is judging each reading by eye.'}${HAS.better.test(lis.join(' ')) ? '' : ' To improve it, I would take more readings over a wider range and repeat each one.'}`,
-    refs: A ? 'Exam board practical handbook for A-level physics. Virtual Physics Lab, method for this practical, accessed 2026.' : '',
+    refs: A ? 'Exam board practical handbook for A-level physics. Ohmwork, method for this practical, accessed 2026.' : '',
     ra: hazardsFor(p.id).map((h) => ({ key: h.key, risk: h.risk, control: h.control, l: h.l, s: h.s })),
     headline,
   };

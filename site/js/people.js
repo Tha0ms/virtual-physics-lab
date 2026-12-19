@@ -33,14 +33,14 @@ export async function progressPage(page, _q, live) {
     const n = form.n.value.trim(), g = form.g.value.trim(), w = form.w.checked; if (!n) return;
     store.set('vpl-me', n); store.set('vpl-class', g);
     const code = await pack(n, g, w);
-    if (e.submitter?.value === 'file' || code.length > 12000) { download(`physics-lab-${n.replace(/[^\w-]+/g, '-').slice(0, 30)}.vpl.txt`, code); toast(e.submitter?.value === 'file' ? 'Saved. Send the file to your teacher.' : 'That’s too long to paste, so it was saved as a file instead.'); return; }
+    if (e.submitter?.value === 'file' || code.length > 12000) { download(`ohmwork-${n.replace(/[^\w-]+/g, '-').slice(0, 30)}.vpl.txt`, code); toast(e.submitter?.value === 'file' ? 'Saved. Send the file to your teacher.' : 'That’s too long to paste, so it was saved as a file instead.'); return; }
     try { await navigator.clipboard.writeText(code); toast('Code copied. Paste it wherever your teacher asked for it.'); } catch { const t = Object.assign(document.createElement('textarea'), { value: code, className: 'code-box', readOnly: true }); form.append(t); t.select(); toast('Copy the code in the box.'); }
   };
   return 'My progress';
 }
 
 function ownData(page) {
-  $('#dl', page).onclick = () => download('virtual-physics-lab-my-data.json', everything(), 'application/json');
+  $('#dl', page).onclick = () => download('ohmwork-my-data.json', everything(), 'application/json');
   $('#wipe', page).onclick = (e) => {
     const b = e.currentTarget;
     if (b.dataset.sure) { erase(); toast('Everything saved on this device has been deleted.'); location.hash = '#/'; return; }
@@ -103,7 +103,7 @@ export async function classPage(page, _q, live) {
   if (!all.length) return 'For teachers';
   $('#grp', page)?.addEventListener('change', (e) => { group = e.target.value; open = null; again(); });
   $$('[data-open]', page).forEach((b) => { b.onclick = () => { open = open === b.dataset.open ? null : b.dataset.open; again().then(() => $('.student', page)?.scrollIntoView({ block: 'nearest' })); }; });
-  $('#csv', page).onclick = () => download('physics-lab-class.csv', `\ufeff${[['Class', 'Student', 'Practical', 'Method mark (out of 6)', 'Skills secure', 'Skills checked', 'Marked for', 'How', 'Readings', 'Last opened'], ...shown.flatMap((s) => s.work.map((w) => [s.group, s.name, by[w.id].title, w.best?.mark, w.best?.skills, w.best?.of, w.best ? `${w.best.board} ${w.best.level}` : '', HOW[w.best?.mode || w.mode], w.rows, new Date(w.day * 864e5).toISOString().slice(0, 10)]))].map((r) => r.map(cell).join(',')).join('\r\n')}`, 'text/csv');
+  $('#csv', page).onclick = () => download('ohmwork-class.csv', `\ufeff${[['Class', 'Student', 'Practical', 'Method mark (out of 6)', 'Skills secure', 'Skills checked', 'Marked for', 'How', 'Readings', 'Last opened'], ...shown.flatMap((s) => s.work.map((w) => [s.group, s.name, by[w.id].title, w.best?.mark, w.best?.skills, w.best?.of, w.best ? `${w.best.board} ${w.best.level}` : '', HOW[w.best?.mode || w.mode], w.rows, new Date(w.day * 864e5).toISOString().slice(0, 10)]))].map((r) => r.map(cell).join(',')).join('\r\n')}`, 'text/csv');
   const undo = (next, msg) => { const was = classes(); keep(next); open = null; again(); toast(msg, { action: { label: 'Undo', run: () => { keep(was); again(); } } }); };
   $('#del', page).onclick = () => undo(group ? all.filter((s) => s.group !== group) : [], group ? `${group} deleted.` : 'All classes deleted.');
   $('#delone', page)?.addEventListener('click', () => undo(all.filter((s) => s !== one), `${one.name} deleted.`));
@@ -121,14 +121,15 @@ const doc = (title, body) => `<article class="wrap doc"><h1>${title}</h1>${body}
 
 export async function privacyPage(page) {
   page.innerHTML = doc('Privacy', `<p class="lead">The short version: you don’t need an account, we don’t track you, and your work stays on your own device.</p>
-    <h2>What gets saved, and where</h2><p>Your browser saves your work on the device you’re using, so it’s there when you come back. That includes your experiments, results, risk assessments, write-ups and marks, your exam board, and the name and class you type if you send work to a teacher. This is called local storage. It isn’t sent to us, and we can’t see it.</p>
+    <h2>What gets saved, and where</h2><p>Your browser saves your work on the device you’re using, so it’s there when you come back. That includes your experiments, results, risk assessments, write-ups and marks, your exam board, the name and class you type if you send work to a teacher, and any feedback notes you write. This is called local storage. It isn’t sent to us, and we can’t see it.</p>
     <h2>What we don’t do</h2><ul class="plain"><li>No accounts, passwords or email addresses.</li><li>No adverts, analytics, tracking or cookies.</li><li>No messages between users, and no public profiles.</li><li>We don’t sell or share information about you, because we don’t have any.</li></ul>
     <h2>Sending work to a teacher</h2><p>If you choose to, you can make a code or file with your marks in it, and your write-ups if you tick that box. It only goes where you send it. Use initials if that’s all your teacher needs. The code isn’t encrypted, so only give it to your teacher.</p>
+    <h2>Giving feedback</h2><p>The feedback box doesn’t send anything by itself. If you choose to post, it opens GitHub, where your post is public and shows your GitHub username. You can see everything it will include first.</p>
     <h2>For teachers and schools</h2><p>Codes you add are saved only in your browser. We never receive them. Once you collect them, your school decides how they’re used and is responsible for them under UK data protection law. Use a device only you log in to, and delete classes you no longer need.</p>
     <h2>The company that hosts this site</h2><p>The site is hosted by GitHub. Like any web host, it receives your IP address when your browser loads a page, and it keeps logs for security. GitHub is based in the United States. Its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">privacy statement</a> explains how it uses them.</p>
     <h2>Your choices</h2><p>You can download a copy of everything saved here, or delete it, whenever you like. It also goes if you clear your browser’s data. On a shared computer, delete it when you’ve finished.</p>
     <div class="row"><button type="button" class="btn" id="dl">Download a copy</button><button type="button" class="btn danger" id="wipe">Delete everything</button></div>
-    <h2>Questions</h2><p>Ask on the <a href="${ISSUES}" rel="noopener noreferrer">project page</a>. Anyone can read what’s posted there, so don’t include personal details. If you’re under 18, ask an adult to help. In the UK you can also contact the <a href="https://ico.org.uk/" rel="noopener noreferrer">Information Commissioner’s Office</a>.</p>`);
+    <h2>Questions</h2><p>Use the <button type="button" class="link" data-feedback>feedback box</button>, which posts to our <a href="${ISSUES}" rel="noopener noreferrer">project page</a>. Anyone can read what’s posted there, so don’t include personal details. If you’re under 18, ask an adult to help. In the UK you can also contact the <a href="https://ico.org.uk/" rel="noopener noreferrer">Information Commissioner’s Office</a>.</p>`);
   ownData(page);
   return 'Privacy';
 }
@@ -146,7 +147,7 @@ export async function termsPage(page) {
   page.innerHTML = doc('Terms of use', `<p class="lead">Free to use, for learning. Please read the parts about marks and safety.</p>
     <h2>Marks</h2><p>Marks and feedback are worked out by a program that looks for key ideas. They’re practice, not official marks, and they can be wrong. Only your teacher or exam board can give you a real mark or a practical endorsement.</p>
     <h2>Exam boards</h2><p>This site isn’t connected with, or approved by, AQA, Pearson Edexcel or OCR. Their names are used only to say which course a practical matches. Check your own specification for the official requirements, as they can change.</p>
-    <h2>Accuracy</h2><p>We try to get the physics right, but the apparatus is simplified and some readings are calculated. If you find a mistake, please tell us on the <a href="${ISSUES}" rel="noopener noreferrer">project page</a>.</p>
+    <h2>Accuracy</h2><p>We try to get the physics right, but the apparatus is simplified and some readings are calculated. If you find a mistake, please <button type="button" class="link" data-feedback>tell us</button>.</p>
     <h2>Your work</h2><p>What you write is yours. It’s only saved in your browser, so keep a copy of anything important. We can’t get it back if it’s lost.</p>
     <h2>Fair use</h2><p>Don’t use the site to break the law, to upset anyone, or to pass off someone else’s work as your own.</p>
     <h2>Responsibility</h2><p>The site is provided free and as it is, and it may sometimes be unavailable. Nothing here limits any rights you have by law.</p>

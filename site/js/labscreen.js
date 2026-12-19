@@ -46,7 +46,7 @@ export class LabScreen {
     this.inspector.writable = (it) => { const m = this.mode === 'practical' && showing(it); return m ? this.session.columnsFor(m[0]) : []; };
     this.inspector.onWrite = (it, key) => { const m = showing(it); if (m) toast(this.session.enter(key, m[1], m[0])); };
     this.inspector.onUse = (it) => { this.closeStock(); this.interact.select(null); this.instruments.show(it); };
-    lab.controls.busy = () => !$('#help').hidden || this.instruments.open;
+    lab.controls.busy = () => !$('#help').hidden || !$('#feedback').hidden || this.instruments.open;
     this.session = new Session({ instruments: this.instruments, world, lab, panel: $('#panel'), play: $('#play'), pins: $('#pins'), onAim: () => this.topDown(false, false), onRewind: () => this.setSpeed(1), onChange: () => this.tray(), onLayout: () => this.layout() });
     lab.onResize = () => this.layout(false);
     window.__lab = lab; window.__world = world; window.__session = this.session; // for debugging

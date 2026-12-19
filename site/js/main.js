@@ -102,7 +102,7 @@ async function route() {
     window.scrollTo(0, places.get(here) || 0);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) page.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
   }
-  document.title = title ? `${title} · Virtual Physics Lab` : 'Virtual Physics Lab';
+  document.title = title ? `${title} · Ohmwork` : 'Ohmwork: physics practicals in 3D';
   $$('[data-nav]').forEach((a) => {
     const on = a.dataset.nav === (section === 'practical' ? 'practicals' : section);
     a.toggleAttribute('aria-current', on);
@@ -124,6 +124,13 @@ function closeHelp(remember = true) {
 $$('[data-help]').forEach((b) => { b.onclick = openHelp; });
 help.addEventListener('click', (e) => { if (e.target === help || e.target.closest('[data-close]')) closeHelp(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHelp(); });
+document.addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-feedback]')) return;
+  closeHelp();
+  (await import('./feedback.js')).openFeedback();
+});
+document.addEventListener('keydown', async (e) => { if (e.key === 'Escape' && !$('#feedback').hidden) (await import('./feedback.js')).closeFeedback(); });
+import('./feedback.js').catch(() => {}); // early, so it can note any errors
 $('.skip').onclick = (e) => { e.preventDefault(); (page.hidden ? $('#panel') : page).focus(); };
 
 route();
