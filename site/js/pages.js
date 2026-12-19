@@ -1,6 +1,8 @@
 // The screens outside the lab: home, practicals library and the start page for a practical.
-import { $, $$, esc, store, savedWork, started, picture, MODES } from './ui.js';
+import { $, esc, store, savedWork, started, picture, MODES } from './ui.js';
 import { BOARDS, LEVELS, TOPICS, ALL_IDS, countFor } from './practicals/specs.js';
+
+const WAYS = { demo: 'Watch it done', guided: 'Do it with help', independent: 'Do it on your own' };
 
 const loadPracticals = () => import('./practicals/index.js');
 const href = (o) => `#/practicals?${new URLSearchParams(Object.entries(o).filter(([, v]) => v && v !== 'all'))}`;
@@ -13,7 +15,7 @@ export async function homePage(page, _params, live) {
     <section class="hero">
       <div class="hero-text">
         <h1>A physics lab that’s always open</h1>
-        <p>Set up real experiments on a 3D bench, take your own readings and plot your results. Free, in your browser, for GCSE and A-level.</p>
+        <p>Watch any physics practical done step by step in 3D, then do it yourself and plot your own results. Free, in your browser, for GCSE and A-level.</p>
         <div class="hero-actions">
           <a class="btn cta" href="#/practicals">Choose a practical</a>
           <a class="btn ghost" href="#/sandbox">Open the sandbox</a>
@@ -34,8 +36,8 @@ export async function homePage(page, _params, live) {
     </section>
 
     <section class="wrap">
-      <h2>As much help as you need</h2>
-      <div class="ways">${MODES.map((m) => `<div><h3>${m.name}</h3><p>${m.text}</p></div>`).join('')}</div>
+      <h2>Watch it, then do it</h2>
+      <div class="ways">${MODES.map((m) => `<div><h3>${WAYS[m.id]}</h3><p>${m.text}</p></div>`).join('')}</div>
     </section>
 
     <section class="wrap split sandbox-strip">
@@ -130,7 +132,7 @@ export async function startPage(page, id, live) {
   if (!p) return notFoundPage(page);
   const work = savedWork(id);
   const going = started(work);
-  let mode = going ? work.mode || 'guided' : 'guided';
+  const mode = (going && work.mode) || 'guided';
   const codes = p.specs.length
     ? `<ul class="codes">${p.specs.map((s) => `<li>${esc(s.board)} ${esc(s.level)} <b>${esc(s.code)}</b></li>`).join('')}</ul>`
     : `<ul class="codes"><li>Extra practice · ${p.levels.join(' and ')}</li></ul>`;
@@ -142,13 +144,10 @@ export async function startPage(page, id, live) {
           <h1>${esc(p.title)}</h1>
           ${codes}
           <p class="aim">${p.aim}</p>
-          <form class="choose">
-            <fieldset><legend>How much help do you want?</legend>
-              ${MODES.map((m) => `<label class="choice"><input type="radio" name="mode" value="${m.id}" ${m.id === mode ? 'checked' : ''}><span><b>${m.name}</b>${m.text}</span></label>`).join('')}
-            </fieldset>
-            <div class="row"><button class="btn primary big">${going ? 'Carry on' : 'Start the practical'}</button>
-            ${going ? `<button type="button" class="btn quiet" id="restart">Start again</button><span class="muted">${esc(progressText(p, work))}</span>` : ''}</div>
-          </form>
+          <div class="choose">
+            ${going ? `<div class="row"><a class="btn primary big" href="#/practical/${id}/${mode}">Carry on</a><button type="button" class="btn quiet" id="restart">Start again</button><span class="muted">${esc(progressText(p, work))}</span></div>` : ''}
+            ${MODES.map((m) => `<a class="choice" href="#/practical/${id}/${m.id}" data-mode="${m.id}"><span><b>${WAYS[m.id]}</b>${m.text}</span><i aria-hidden="true">${m.id === 'demo' ? '&#9654;&#xFE0E;' : '&rsaquo;'}</i></a>`).join('')}
+          </div>
         </div>
         <div class="start-pic">${picture(p.id, 'p', `The finished set-up for ${p.title}`)}</div>
       </div>
@@ -164,8 +163,6 @@ export async function startPage(page, id, live) {
       </div>
       <section class="physics"><h2>The physics</h2>${p.theory}</section>
     </article>`;
-  $$('input[name=mode]', page).forEach((r) => { r.onchange = () => { mode = r.value; }; });
-  $('.choose', page).onsubmit = (e) => { e.preventDefault(); location.hash = `#/practical/${id}/${mode}`; };
   $('#restart', page)?.addEventListener('click', () => { store.remove(`vpl-prac-${id}`); location.hash = `#/practical/${id}/${mode}`; });
   // fetch the 3D engine while they read this page, so the lab opens straight away
   (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => import('./labscreen.js').catch(() => {}));

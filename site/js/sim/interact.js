@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { LEAD_COLOURS } from './world.js';
 import { Hand } from '../hand.js';
+import { DOOR } from '../room.js';
 
 export class Interact {
-  constructor(lab, world, { onSelect, onHover, toast, onWiring, onHold, stock }) {
-    Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring, onHold, stock });
+  constructor(lab, world, { onSelect, onHover, toast, onWiring, onHold, onDoor, stock }) {
+    Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring, onHold, onDoor, stock });
     this.selection = null;
     this.wiring = null;
     this.wireColour = 'red';
@@ -26,6 +27,10 @@ export class Interact {
     // a yellow outline on the bench round the selected item, so its own colours stay true
     this.outline = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xf2c230, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }));
     this.outline.visible = false;
+    // something to click on over the door
+    this.door = new THREE.Mesh(new THREE.BoxGeometry(0.16, DOOR.h, DOOR.w), new THREE.MeshBasicMaterial({ visible: false }));
+    this.door.position.set(DOOR.x - 0.06, DOOR.h / 2, DOOR.z); this.door.userData.door = true;
+    lab.scene.add(this.door);
     lab.scene.add(this.marker, this.termRing, this.band, this.outline);
 
     this.hand = new Hand(lab);
@@ -51,12 +56,13 @@ export class Interact {
 
   pick(e, { skip } = {}) {
     this.setNdc(e);
-    const hits = this.raycaster.intersectObjects([this.lab.workspace, this.world.leadGroup, this.stock.pickers], true);
+    const hits = this.raycaster.intersectObjects([this.lab.workspace, this.world.leadGroup, this.stock.pickers, this.door], true);
     let first = null;
     for (const h of hits) {
       let o = h.object;
       if (skip && isInside(o, skip)) continue;
       if (o.userData.hull) continue;
+      if (o.userData.door) return first || { door: true, point: h.point };
       if (o.userData.stock) return first || { stock: o.userData.stock, point: h.point };
       if (o.userData.terminal) return { terminal: o.userData.terminal, point: h.point };
       if (o.userData.leadId) { if (!first) first = { lead: this.world.leads.find((l) => l.id === o.userData.leadId), dist: h.distance, point: h.point }; continue; }
@@ -92,7 +98,7 @@ export class Interact {
 
   // -------------------------------------------------------------- events
   down(e) {
-    if (!this.enabled || e.button !== 0) return;
+    if (!this.enabled || e.button !== 0 || this.watching) return; // watching: a drag just looks around
     const held = this.drag?.held ? this.drag : null;
     const hit = this.pick(e, { skip: held?.item.obj });
     this.downAt = { x: e.clientX, y: e.clientY, hit };
@@ -283,6 +289,7 @@ export class Interact {
       return;
     }
     if (moved > 6) return;
+    if (hit?.door) { this.onDoor?.(); return; }
     if (hit?.stock) { this.stock.toggle(hit.stock.unit); return; }
     if (hit?.terminal) return this.clickTerminal(hit.terminal);
     if (this.wiring) { this.cancelWiring(); return; }
@@ -292,7 +299,7 @@ export class Interact {
   }
 
   key(e) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.watching) return;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.key === 'Escape') { if (this.drag?.held) this.putBack(); else if (this.wiring) this.cancelWiring(); else this.select(null); }
@@ -330,7 +337,7 @@ export class Interact {
     this.wireColour = name;
     const it = this.wiring && this.world.get(this.wiring.uid);
     const kind = (it && this.world.termDef(it, this.wiring.id)?.kind) || 'elec';
-    this.band.material.color.setHex(kind === 'mech' ? 0xf6f3ea : kind === 'signal' ? 0xf2c230 : LEAD_COLOURS[name]);
+    this.band.material.color.setHex(kind === 'mech' ? 0x2b3a4d : kind === 'signal' ? 0xf2c230 : LEAD_COLOURS[name]);
     this.lab.invalidate();
   }
 
@@ -354,13 +361,13 @@ export class Interact {
     const item = hit?.item || null;
     this.lab._setHover(item ? item.obj : null);
     this.hoverTerm = hit?.terminal || null;
-    this.hoverAt = hit?.item || hit?.lead || hit?.stock ? (hit.point || null) : null;
+    this.hoverAt = hit?.item || hit?.lead || hit?.stock || hit?.door ? (hit.point || null) : null;
     this.onHover?.(hit, e);
   }
 
   frame(dt) {
     this.moveHand(dt);
-    const t = this.hoverTerm || this.wiring;
+    const t = this.watching ? null : this.hoverTerm || this.wiring;
     const ringWas = this.termRing.visible;
     if (t && this.world.get(t.uid)) {
       const it = this.world.get(t.uid);
@@ -377,6 +384,7 @@ export class Interact {
   /** Decide what the hand is doing. */
   moveHand(dt) {
     const { hand, world, drag } = this;
+    if (this.watching) { if (hand.group.visible) { hand.group.visible = false; this.lab.invalidate(); } return; }
     const idle = performance.now() - this.lastMove > 1600; // step aside so the student can see what they're reading
     if (drag?.started) hand.set({ kind: 'grip', at: drag.item.obj.localToWorld(drag.grab.clone()) });
     else if (this.hoverTerm && world.get(this.hoverTerm.uid) && (this.wiring || !idle)) hand.set({ kind: this.wiring ? 'pinch' : 'point', at: world.termWorld(world.get(this.hoverTerm.uid), this.hoverTerm.id) });

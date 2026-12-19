@@ -777,7 +777,7 @@ function forceOnYoke(w, yoke) {
 
 function beamMesh(color, width = 0.0018) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(width, width, 1, 8, 1, true),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
   m.userData.picker = true;
   return m;
 }
@@ -878,7 +878,7 @@ function clearScreens(it, screens) {
 }
 
 function traceRay(it, w) {
-  if (!it.state.on) { pool(it, w, 0, 0xfff0a0); it.rt.hit = null; it.rt.segs = []; return; }
+  if (!it.state.on) { pool(it, w, 0, 0xffc21a); it.rt.hit = null; it.rt.segs = []; return; }
   const y = w.Y + 0.004;
   it.rt.hitsTmp = null;
   let O = it.obj.localToWorld(V(0.066, 0, 0)); O.y = y;
@@ -941,7 +941,7 @@ function traceRay(it, w) {
     else { D = D.clone().multiplyScalar(eta).addScaledVector(n, eta * cosi - Math.sqrt(k2)).normalize(); inside = entering ? best.b : null; }
     O = P.clone().addScaledVector(D, 1e-4);
   }
-  const beams = pool(it, w, segs.length, 0xfff0a0, 0.0012);
+  const beams = pool(it, w, segs.length, 0xffc21a, 0.0014);
   segs.forEach(([a, b], i) => setSegment(beams[i], a, b));
   const k = segs.map(([a, b]) => `${b.x.toFixed(4)},${b.z.toFixed(4)}`).join('|');
   if (k !== it.rt.segKey) { it.rt.segKey = k; markDirty(); }

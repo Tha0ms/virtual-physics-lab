@@ -19,6 +19,7 @@ export class Lab {
     this.onHover = () => {};
     this.onPick = () => {};
     this.tickers = new Set();
+    this.beforeDraw = new Set(); this.afterDraw = new Set(); // run round every picture of the scene
     this.highlighted = new Set();
     this.hovered = null;
     this.tween = null;
@@ -27,9 +28,9 @@ export class Lab {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' }));
     r.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.NeutralToneMapping; // keeps colours as bright as they were painted
+    r.toneMappingExposure = 1;
     r.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(r.domElement);
     r.domElement.setAttribute('tabindex', '0');
@@ -41,19 +42,19 @@ export class Lab {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environmentIntensity = 0.45;
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9aab, 0.9));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(2.5, 5, 3);
+    scene.add(new THREE.HemisphereLight(0xeaf4ff, 0xc9a67c, 1.15)); // daylight above, light off the wooden floor below
+    const sun = new THREE.DirectionalLight(0xffedd0, 2.1);
+    sun.position.set(-3.4, 5, 2.6); // through the windows
     sun.target.position.set(0, BENCH_Y, 0);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
     sc.left = -2.6; sc.right = 2.6; sc.top = 2.6; sc.bottom = -2.6; sc.near = 1; sc.far = 12;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
     scene.add(sun, sun.target);
 
-    buildRoom(scene);
+    this.room = buildRoom(scene);
     this.workspace = new THREE.Group();
     this.workspace.name = 'workspace';
     scene.add(this.workspace);
@@ -95,7 +96,7 @@ export class Lab {
     this.size = { w, h, pr };
     this.renderer.setSize(w, h, false);
     this._applyInset();
-    this.renderer.render(this.scene, this.camera);
+    this._draw();
     return true;
   }
 
@@ -296,6 +297,13 @@ export class Lab {
   /** Standing at the front of the bench, ready to work. */
   benchView() { return { position: [0, EYE, 1.3], target: [0, BENCH_Y, 0.02], fitted: true }; }
 
+  /** Straight down on the whole bench, or on these objects. */
+  topView(objs = []) {
+    const v = objs.length ? this.viewOf(objs, { dir: [0, 1, 0.02], min: 1 }) : { position: [0, 2.9, 0.03], target: [0, BENCH_Y, 0], fitted: true };
+    v.position[1] = Math.min(v.position[1], 3);
+    return v;
+  }
+
   /** The spot on the bench you are looking at, within easy reach: where new things should go. */
   lookPoint() {
     const p = this.camera.position, d = this.controls.look, m = MAIN_BENCH;
@@ -328,6 +336,17 @@ export class Lab {
     const { vw, vh, fh } = this._visible(this.goal);
     cam.setViewOffset(vw, fh, 0, (fh - vh) / 2, vw, vh);
     return cam;
+  }
+
+  /** Would every one of these lists of points have at least one clearly on screen from this view? */
+  wouldSee(view, lists, boxes = []) {
+    const cam = this._plainCamera();
+    cam.position.set(...view.position); cam.lookAt(...view.target); cam.updateMatrixWorld();
+    if (!view.fitted) cam.position.sub(new THREE.Vector3(...view.target)).multiplyScalar(LENS).add(new THREE.Vector3(...view.target));
+    cam.updateMatrixWorld();
+    if (boxes.some((b) => b.containsPoint(cam.position))) return false; // standing inside something
+    const ahead = cam.getWorldDirection(new THREE.Vector3());
+    return lists.every((l) => l.some((c) => { const p = c.clone().project(cam); return c.clone().sub(cam.position).dot(ahead) > 0.12 && Math.abs(p.x) < 0.9 && p.y < 0.78 && p.y > -0.5; }));
   }
 
   /** Are all these objects comfortably on screen (allowing for the tray along the bottom)? */
@@ -381,13 +400,13 @@ export class Lab {
     r.setPixelRatio(this.quality >= 1 ? 1 : Math.min(window.devicePixelRatio, 1.5));
     const sun = this.scene.children.find((o) => o.isDirectionalLight);
     if (sun) {
-      const size = this.quality >= 2 ? 512 : 1024;
+      const size = [2048, 1024, 512, 512][this.quality];
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     }
-    r.shadowMap.type = this.quality >= 2 ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    r.shadowMap.type = [THREE.PCFSoftShadowMap, THREE.PCFShadowMap, THREE.BasicShadowMap, THREE.BasicShadowMap][this.quality];
     r.shadowMap.enabled = this.quality < 3;
     // only rebuild the materials when the kind of shadow changes: it causes a visible hitch
-    const kind = this.quality >= 3 ? 2 : this.quality >= 2 ? 1 : 0;
+    const kind = this.quality;
     if (kind !== (this._shadowKind || 0)) this.scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
     this._shadowKind = kind;
     this.resize();
@@ -412,6 +431,7 @@ export class Lab {
     const raw = this.clock.getDelta();
     const dt = Math.min(raw, 0.05);
     const t = this.clock.elapsedTime;
+    if (this.elsewhere) { this.elsewhere.frame(dt); return; } // the lab waits while you are out of it
 
     if (this.tween) {
       const tw = this.tween;
@@ -451,6 +471,21 @@ export class Lab {
     this.needsRender = Math.max(0, this.needsRender - 1);
     this.lastRender = now;
     this.renderCount = (this.renderCount || 0) + 1;
+    this._draw();
+  }
+
+  /** Show another place instead of the lab (see purgatory.js), or null to come back. */
+  goTo(place) {
+    this.elsewhere = place;
+    this.controls.active = !place; this.controls.held.clear();
+    if (place) this.renderer.setScissorTest(false); else this._applyInset();
+    this.invalidate(4);
+  }
+
+  _draw() {
+    if (this.elsewhere) { this.elsewhere.draw(); return; }
+    for (const fn of this.beforeDraw) fn();
     this.renderer.render(this.scene, this.camera);
+    for (const fn of this.afterDraw) fn();
   }
 }

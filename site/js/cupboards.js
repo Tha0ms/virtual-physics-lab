@@ -1,10 +1,10 @@
-// The apparatus cupboards: one for each kind of kit, along the left of the room. Click the doors to open one,
+// The apparatus cupboards: one for each kind of kit, along the wall by the door. Click the doors to open one,
 // then click something on a shelf to pick it up. What's inside only exists while the doors are open.
 import * as THREE from 'three';
 import { box, at, canvasTexture, labelTexture } from './apparatus/kit.js';
 import { APPARATUS, CATEGORIES, createApparatus } from './apparatus/catalogue.js';
 import { BEHAVIOURS } from './sim/behaviours.js';
-import { CUPBOARDS } from './room.js';
+import { CUPBOARDS, woodTexture, lit } from './room.js';
 
 const W = 0.86, D = CUPBOARDS.d, H = 2.04, FOOT = 0.1, HEAD = 0.2, ROWS = 5, COLS = 4, T = 0.018;
 const SHELF = (H - FOOT - HEAD) / ROWS, CELL = (W - 2 * T) / COLS;
@@ -14,6 +14,8 @@ const CARD = new Set(['pendulum', 'youngModulusRig', 'benchPulley', 'resistanceW
 const loader = new THREE.TextureLoader();
 const invisible = new THREE.MeshBasicMaterial({ visible: false });
 
+const upright = (t) => { t.rotation = Math.PI / 2; t.repeat.set(1, 0.6); return t; }; // grain running up the doors
+
 export class Cupboards {
   constructor(lab) {
     this.lab = lab;
@@ -21,8 +23,8 @@ export class Cupboards {
     this.group.name = 'cupboards';
     this.pickers = new THREE.Group();   // the only part that gets hit-tested
     this.group.add(this.pickers);
-    this.group.position.set(CUPBOARDS.front - D, 0, CUPBOARDS.z);
-    this.group.rotation.y = Math.PI / 2; // doors face the bench
+    this.group.position.set(CUPBOARDS.front + D, 0, CUPBOARDS.z);
+    this.group.rotation.y = -Math.PI / 2; // doors face the bench
     const cats = CATEGORIES.filter((c) => c !== 'Safety');
     this.units = cats.map((cat, i) => this.build(cat, (i - (cats.length - 1) / 2) * W, COLOURS[i % COLOURS.length]));
     lab.scene.add(this.group);
@@ -31,7 +33,7 @@ export class Cupboards {
   }
 
   build(cat, x, colour) {
-    const wood = new THREE.MeshLambertMaterial({ color: 0xe6e9ec }), inner = new THREE.MeshLambertMaterial({ color: 0xf4f1ea }), dark = new THREE.MeshLambertMaterial({ color: 0x39434e });
+    const wood = (this.wood ||= lit({ map: upright(woodTexture('#e2c69a', { seed: 29 })) })), inner = lit({ color: new THREE.Color(0xf4f1ea) }), dark = lit({ color: new THREE.Color(0x39434e) });
     const g = new THREE.Group(); g.position.x = x;
     const flat = (m) => { m.castShadow = m.receiveShadow = false; return m; };
     const mid = FOOT + (H - FOOT - HEAD) / 2, tall = H - FOOT - HEAD;
@@ -47,7 +49,7 @@ export class Cupboards {
     g.add(sign);
     const doors = [-1, 1].map((side) => {
       const hinge = new THREE.Group(); hinge.position.set((side * W) / 2, mid, D + 0.001);
-      hinge.add(flat(at(box(W / 2 - 0.004, tall - 0.006, 0.018, wood), (-side * W) / 4, 0, 0.009)));
+      hinge.add(flat(at(box(W / 2 - 0.007, tall - 0.01, 0.018, wood), (-side * W) / 4, 0, 0.009)));
       hinge.add(flat(at(box(0.012, 0.16, 0.022, dark), -side * (W / 2 - 0.045), 0, 0.028)));
       g.add(hinge);
       return { hinge, side };
@@ -66,8 +68,8 @@ export class Cupboards {
 
   /** Where to stand, and look, to see into a cupboard. */
   viewOf(unit) {
-    const z = CUPBOARDS.z - unit.x;
-    return { position: [CUPBOARDS.front + 1.72, 1.5, z], target: [CUPBOARDS.front - 0.2, 0.98, z], fitted: true };
+    const z = CUPBOARDS.z + unit.x;
+    return { position: [CUPBOARDS.front - 1.72, 1.5, z], target: [CUPBOARDS.front + 0.2, 0.98, z], fitted: true };
   }
 
   toggle(unit, open = !unit.open) {

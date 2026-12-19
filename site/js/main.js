@@ -12,7 +12,7 @@ const page = $('#page'), labEl = $('#lab');
 let lab = null;
 
 /** Show the lab, loading the 3D engine the first time. Returns null if it couldn't load or the student has moved on. */
-async function openLab(current) {
+async function openLab(current, watching = false) {
   document.body.dataset.screen = 'lab';
   page.hidden = true; page.innerHTML = '';
   labEl.hidden = false;
@@ -30,7 +30,7 @@ async function openLab(current) {
     window.__labscreen = lab; // handy for debugging in the console
   }
   lab.enter();
-  if (store.get('vpl-seen-help') !== '3') openHelp();
+  if (!watching && store.get('vpl-seen-help') !== '3') openHelp(); // nothing to learn before just watching
   return lab;
 }
 
@@ -72,7 +72,7 @@ async function route() {
     if (!l || mine !== token) return;
     l.sandbox();
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {
-    const l = await openLab(() => mine === token);
+    const l = await openLab(() => mine === token, mode === 'demo');
     if (!l || mine !== token) return;
     const p = await l.practical(id, mode);
     if (!p) { location.replace('#/practicals'); return; }

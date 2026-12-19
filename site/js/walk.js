@@ -8,9 +8,9 @@ export const EYE = 1.62;
 const BODY = 0.24;          // how close your middle gets to a bench
 const WALK = 1.5, RUN = 2.6, TURN = 1.7;
 const clamp = THREE.MathUtils.clamp;
-const SHELVES = { x: CUPBOARDS.front - CUPBOARDS.d / 2, z: CUPBOARDS.z, w: CUPBOARDS.d, d: CUPBOARDS.length };
+const SHELVES = { x: CUPBOARDS.front + CUPBOARDS.d / 2, z: CUPBOARDS.z, w: CUPBOARDS.d, d: CUPBOARDS.length };
 const solid = [MAIN_BENCH, BACK_BENCH, SHELVES].map((b) => ({ x0: b.x - b.w / 2 - BODY, x1: b.x + b.w / 2 + BODY, z0: b.z - b.d / 2 - BODY, z1: b.z + b.d / 2 + BODY }));
-solid[2].x1 = CUPBOARDS.front + 1; // room for the doors to open
+solid[2].x0 = CUPBOARDS.front - 1; // room for the doors to open
 const inside = (x, z) => solid.find((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1);
 
 const KEYS = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ArrowUp: 'f', ArrowDown: 'b', ArrowLeft: 'tl', ArrowRight: 'tr', ShiftLeft: 'run', ShiftRight: 'run' };
@@ -176,7 +176,7 @@ export class Walk extends THREE.EventDispatcher {
 
     const p = camera.position.set(this.feet.x + this.lean.x, EYE + this.lean.y, this.feet.y + this.lean.z);
     p.x = clamp(p.x, B.minX, B.maxX); p.z = clamp(p.z, B.minZ, B.maxZ);
-    if (p.x < CUPBOARDS.front + 0.55 && p.x > CUPBOARDS.front - CUPBOARDS.d && Math.abs(p.z - CUPBOARDS.z) < CUPBOARDS.length / 2) p.x = CUPBOARDS.front + 0.55; // don't put your head in the cupboard
+    if (p.x > CUPBOARDS.front - 0.55 && Math.abs(p.z - CUPBOARDS.z) < CUPBOARDS.length / 2) p.x = CUPBOARDS.front - 0.55; // don't put your head in the cupboard
     const low = solid.slice(0, 2).some((b) => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) ? BENCH_Y + 0.1 : 0.4;
     p.y = clamp(p.y, low, B.maxY);
     this.lean.set(p.x - this.feet.x, p.y - EYE, p.z - this.feet.y);

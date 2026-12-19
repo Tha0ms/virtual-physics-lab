@@ -414,7 +414,7 @@ export class World {
       const idx = [];
       for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       geo.setIndex(idx);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xf6f3ea, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2b3a4d, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
       m.userData.leadId = lead.id;
       m.frustumCulled = false;
       lead.mesh = m;
@@ -438,7 +438,7 @@ export class World {
     pos.needsUpdate = true;
     lead.mesh.geometry.computeBoundingSphere();
     lead.mesh.material.opacity = lead.selected ? 1 : 0.85;
-    lead.mesh.material.color.setHex(lead.selected ? 0x9fc0ff : 0xf6f3ea);
+    lead.mesh.material.color.setHex(lead.selected ? 0x9fc0ff : 0x2b3a4d);
   }
 
   // -------------------------------------------------------------------- nets

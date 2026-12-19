@@ -2,6 +2,8 @@
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** 4.86e-7 as 4.86 × 10⁻⁷. */
+export const sci = (html) => String(html ?? '').replace(/(\d)e([+-]?)(\d+)/g, (_, d, s, n) => `${d} × 10<sup>${s === '-' ? '−' : ''}${n}</sup>`);
 export const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
 export const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -60,12 +62,12 @@ export function toast(msg, { ms = 3600, action } = {}) {
 /** Saved work on a practical, or null. */
 export const savedWork = (id) => parse(store.get(`vpl-prac-${id}`));
 /** Has the student actually done anything in it? */
-export const started = (s) => !!s && (s.index > 0 || (s.bench?.items?.length || 0) > 0 || (s.rows || []).some((r) => Object.keys(r).length));
+export const started = (s) => !!s && s.mode !== 'demo' && (s.index > 0 || (s.bench?.items?.length || 0) > 0 || (s.rows || []).some((r) => Object.keys(r).length));
 
 export const picture = (id, kind = 'p', alt = '') => `<img src="img/${kind}/${id}.webp" alt="${esc(alt)}" loading="lazy" decoding="async" onerror="this.remove()">`;
 
 export const MODES = [
-  { id: 'demo', name: 'Demo', text: 'Watch the lab set everything up and take the readings.' },
-  { id: 'guided', name: 'Guided', text: 'Do it yourself, one step at a time. Each step is checked as you go, with hints if you get stuck.' },
+  { id: 'demo', name: 'Watch', text: 'See it done one step at a time, from setting up to working out the answer.' },
+  { id: 'guided', name: 'Guided', text: 'Do it yourself, with each step checked as you go and hints if you get stuck.' },
   { id: 'independent', name: 'Independent', text: 'Just the aim, the kit and a results table. Check your set-up when you are ready.' },
 ];

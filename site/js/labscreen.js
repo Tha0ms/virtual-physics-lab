@@ -8,6 +8,7 @@ import { byPracticalId } from './practicals/index.js';
 import { Session } from './practical.js';
 import { Instruments } from './instruments.js';
 import { Cupboards } from './cupboards.js';
+import { DOOR } from './room.js';
 import { $, $$, esc, parse, store, toast, picture } from './ui.js';
 
 const SANDBOX_KEY = 'vpl-bench-sandbox';
@@ -35,17 +36,19 @@ export class LabScreen {
       onHover: (hit, e) => this.tooltip(hit, e),
       toast,
       onWiring: (w) => this.wireBar(w),
+      onDoor: () => this.tryDoor(),
     });
     this.instruments = new Instruments({ world, el: $('#instrument'), mode: () => (this.mode === 'practical' ? this.session.mode : 'guided'), onChange: () => this.session.liveChecks() });
     this.inspector.onUse = (it) => { this.closeStock(); this.interact.select(null); this.instruments.show(it); };
     lab.controls.busy = () => !$('#help').hidden || this.instruments.open;
-    this.session = new Session({ instruments: this.instruments, world, lab, panel: $('#panel'), onChange: () => this.tray(), onLayout: () => this.layout() });
+    this.session = new Session({ instruments: this.instruments, world, lab, panel: $('#panel'), play: $('#play'), pins: $('#pins'), onAim: () => this.topDown(false, false), onRewind: () => this.setSpeed(1), onChange: () => this.tray(), onLayout: () => this.layout() });
     lab.onResize = () => this.layout(false);
     window.__lab = lab; window.__world = world; window.__session = this.session; // for debugging
 
     world.on((kind, msg) => {
-      if (kind === 'warn') toast(msg, { ms: 6500 });
-      if (kind === 'info') toast(msg, { ms: 5000 });
+      const told = !(this.mode === 'practical' && this.session.watching); // advice for someone doing it themselves
+      if (kind === 'warn' && told) toast(msg, { ms: 6500 });
+      if (kind === 'info' && told) toast(msg, { ms: 5000 });
       if (kind === 'items') { clearTimeout(this.trayTimer); this.trayTimer = setTimeout(() => this.tray(), 40); }
       if (this.mode === 'sandbox' && kind !== 'warn') { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveSandbox(), 800); }
     });
@@ -54,9 +57,10 @@ export class LabScreen {
 
     this.tools();
     this.quality();
+    $('#purgatory button').onclick = () => this.comeBack();
     this.walking();
     $('#btn-guide').onclick = () => this.guide(!$('#lab').classList.contains('with-guide'));
-    $('#mode-select').onchange = (e) => { history.replaceState(history.state, '', `#/practical/${this.session.p.id}/${e.target.value}`); this.session.setMode(e.target.value); this.tray(); if (!this.lab.inView(this.world.all().map((i) => i.obj))) this.lab.focus(this.session.wholeView()); };
+    $('#mode-select').onchange = (e) => { this.interact.putBack(); this.interact.select(null); this.instruments.close(); history.replaceState(history.state, '', `#/practical/${this.session.p.id}/${e.target.value}`); this.session.setMode(e.target.value); this.tray(); if (this.world.items.size && !this.lab.inView(this.world.all().map((i) => i.obj))) this.lab.focus(this.session.wholeView()); };
     $('#stage').addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu')) this.closeMenus(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.closeMenus(); this.closeStock(); } });
     setTimeout(() => $('#loading').classList.add('gone'), 250);
@@ -65,7 +69,49 @@ export class LabScreen {
   // ------------------------------------------------------------- lifecycle
   enter() { this.interact.enabled = true; this.lab.setActive(true); }
 
+  // -------------------------------------------------------------- the door
+  /** Nobody leaves before writing a conclusion. */
+  async tryDoor() {
+    if (this.away) return;
+    const lab = this.lab, door = lab.room.userData.door, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mine = (this.away = {}), wait = (ms) => new Promise((r) => setTimeout(r, ms)), gone = () => this.away !== mine;
+    this.closeStock(); this.closeMenus(); this.interact.select(null); this.interact.cancelWiring(); this.interact.enabled = false;
+    $('#tooltip').hidden = true;
+    const load = import('./purgatory.js').catch(() => null);
+    lab.focus({ position: [DOOR.x - 1.5, 1.6, DOOR.z - 0.05], target: [DOOR.x, 1.35, DOOR.z], fitted: true }, { duration: calm ? 0 : 1200 });
+    await wait(calm ? 100 : 1250);
+    if (gone()) return;
+    const stop = lab.tick((dt) => { door.rotation.y = Math.max(-1.25, door.rotation.y - dt * 0.75); lab.invalidate(); if (door.rotation.y === -1.25) stop(); }, { workspace: false });
+    await wait(calm ? 300 : 900);
+    if (gone()) { stop(); door.rotation.y = 0; return; }
+    const fade = $('#fade'); fade.classList.add('on');
+    const [place] = await Promise.all([load, wait(800)]);
+    stop();
+    if (gone()) { door.rotation.y = 0; return; }
+    door.rotation.y = 0;
+    if (!place) { this.comeBack(); toast('The door is locked.'); return; } // no connection
+    this.hell = new place.Purgatory(lab, () => this.comeBack());
+    $('#lab').classList.add('elsewhere');
+    $('#purgatory').hidden = false;
+    lab.goTo(this.hell);
+    fade.classList.remove('on');
+    $('#purgatory button').focus({ preventScroll: true });
+  }
+
+  /** Back to the bench, with everything as it was left. */
+  comeBack() {
+    if (!this.away) return;
+    this.away = null;
+    this.hell?.dispose(); this.hell = null;
+    $('#lab').classList.remove('elsewhere'); $('#purgatory').hidden = true; $('#fade').classList.remove('on');
+    this.lab.room.userData.door.rotation.y = 0;
+    this.lab.goTo(null);
+    this.interact.enabled = true;
+    this.lab.focus(this.lab.homeView(), { duration: 0 });
+  }
+
   leave() {
+    this.comeBack();
     this.interact.putBack();
     this.save();
     this.instruments.close();
@@ -84,6 +130,7 @@ export class LabScreen {
   saveSandbox() { if (this.mode === 'sandbox') store.set(SANDBOX_KEY, JSON.stringify(this.world.serialize())); }
 
   sandbox() {
+    this.comeBack();
     if (this.mode === 'sandbox') return;
     this.interact.putBack();
     if (this.mode) { this.save(); this.session.stop(); }
@@ -96,6 +143,7 @@ export class LabScreen {
     this.world.load(parse(store.get(SANDBOX_KEY)));
     this.mode = 'sandbox';
     this.guide(false, false);
+    this.topDown(false, false);
     this.lab.focus(this.lab.homeView(), { duration: 0 });
     $('#crumbs').innerHTML = '<a href="#/" class="up">Back</a><b aria-current="page">Sandbox</b>';
     $('#help-level').hidden = true;
@@ -106,7 +154,8 @@ export class LabScreen {
   async practical(id, mode) {
     const p = byPracticalId[id];
     if (!p) return null;
-    if (this.mode === 'practical' && this.session.p === p) { if (mode !== this.session.mode) this.session.setMode(mode); $('#mode-select').value = mode; this.tray(); return p; }
+    this.comeBack();
+    if (this.mode === 'practical' && this.session.p === p) { if (mode !== this.session.mode) { this.interact.putBack(); this.interact.select(null); this.instruments.close(); this.setSpeed(1); this.session.setMode(mode); } $('#mode-select').value = mode; this.tray(); return p; }
     this.interact.putBack();
     this.save();
     this.interact.select(null);
@@ -142,7 +191,7 @@ export class LabScreen {
   /** Tell the camera and the floating controls how much of the bench the guide covers. */
   layout(animate = true) {
     const el = $('#lab'), panel = $('#panel'), on = el.classList.contains('with-guide');
-    const sheet = matchMedia('(max-width: 900px)').matches;
+    const sheet = matchMedia('(max-width: 900px) and (max-aspect-ratio: 11/10)').matches;
     const r = on && !sheet ? panel.offsetWidth : 0, b = on && sheet ? panel.offsetHeight : 0;
     el.style.setProperty('--ir', `${r}px`);
     el.style.setProperty('--ib', `${b}px`);
@@ -195,9 +244,21 @@ export class LabScreen {
     list.innerHTML = opts.map(([s, t]) => `<button type="button" role="menuitemradio" data-speed="${s}">${t}</button>`).join('');
     btn.onclick = () => { const open = list.hidden; this.closeMenus(); list.hidden = !open; btn.setAttribute('aria-expanded', open); };
     $$('[data-speed]', list).forEach((b) => { b.onclick = () => { this.setSpeed(+b.dataset.speed); this.closeMenus(); btn.focus(); }; });
-    $('#btn-reset-view').onclick = () => this.lab.focus(this.lab.homeView());
+    $('#btn-reset-view').onclick = () => { this.topDown(false, false); this.lab.focus(this.session.watching && this.world.items.size ? this.session.wholeView() : this.lab.homeView()); };
+    $('#btn-top').onclick = () => this.topDown(!this.above);
     $('#btn-clear').onclick = () => this.clearBench();
     this.setSpeed(1);
+  }
+
+  /** Look straight down on the bench, or go back to where the action is. */
+  topDown(on, move = true) {
+    this.above = on;
+    $('#btn-top').setAttribute('aria-pressed', on);
+    $('#btn-top').classList.toggle('on', on);
+    if (!move) return;
+    const lab = this.lab, objs = this.world.all().map((i) => i.obj);
+    if (on) lab.focus(lab.topView(objs), { duration: 800 });
+    else if (this.session.p && this.session.watching) { this.session.looked = false; this.session.aim(); } else lab.focus(objs.length ? this.session.wholeView() : lab.benchView(), { duration: 800 });
   }
 
   setSpeed(s) {
@@ -235,8 +296,10 @@ export class LabScreen {
   tray() {
     if (!this.mode) return;
     const el = $('#tray'), p = this.session.p, empty = $('#empty-bench');
-    const demo = p && this.session.mode === 'demo';
-    el.hidden = !!demo;
+    const demo = !!p && this.session.watching;
+    el.hidden = demo;
+    this.interact.watching = demo;
+    $('#lab').classList.toggle('watching', demo);
     // build it once for each practical, then only touch the ticks: the pictures stay put
     const kind = p ? p.id : 'sandbox';
     if (this.trayFor !== kind) {
@@ -260,7 +323,7 @@ export class LabScreen {
     const bare = !this.world.items.size && !demo;
     this.bare = bare;
     empty.hidden = !bare || !this.lab.controls.benchSpot();
-    if (bare) empty.innerHTML = p ? '<b>The bench is empty</b><span>Fetch your kit from the cupboards on the left. Click something below and you’ll walk to it.</span>' : '<b>An empty bench</b><span>The cupboards on the left have everything you need.</span>';
+    if (bare) empty.innerHTML = p ? '<b>The bench is empty</b><span>Fetch your kit from the cupboards by the door. Click something below and you’ll walk to it.</span>' : '<b>An empty bench</b><span>The cupboards by the door have everything you need.</span>';
   }
 
   /** Walk to the cupboard that something lives in, open it and point it out. The student picks it up. */
@@ -351,6 +414,7 @@ export class LabScreen {
       const it = this.world.get(hit.terminal.uid), t = this.world.termDef(it, hit.terminal.id);
       text = `${it.def.name}: ${t?.label || hit.terminal.id}`;
     } else if (hit.stock) text = hit.stock.id ? byId[hit.stock.id].name : `${hit.stock.unit.cat} cupboard`;
+    else if (hit.door) text = 'Door';
     else if (hit.item) text = hit.item.def.name;
     else if (hit.lead) text = hit.lead.kind === 'mech' ? 'String' : 'Lead';
     if (!text) { tip.hidden = true; return; }

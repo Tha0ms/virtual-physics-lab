@@ -596,9 +596,9 @@ export function rayBox({ beam = false, beamLength = 0.25 } = {}) {
 
 export function glassBlock() {
   const geo = new THREE.BoxGeometry(0.11, 0.03, 0.065);
-  const m = mesh(geo, glass(0xbfe6ff, { opacity: 0.3 }));
+  const m = mesh(geo, glass(0x8fd0f5, { opacity: 0.42 }));
   m.position.y = 0.015;
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x8fbfdc }));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x2f6f95 }));
   edges.position.y = 0.015;
   const frosted = mesh(new THREE.PlaneGeometry(0.11, 0.03), std(0xeef6fb, { transparent: true, opacity: 0.6, roughness: 1 }), { shadow: false });
   frosted.position.set(0, 0.015, -0.0326); frosted.rotation.y = PI;

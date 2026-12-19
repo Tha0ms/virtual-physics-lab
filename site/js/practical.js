@@ -1,18 +1,30 @@
 // Runs a practical on top of the sandbox, at three levels of guidance:
-//   demo        – the lab sets up and runs the practical step by step while you watch
+//   demo        – "Watch": the lab acts out the practical a step at a time, then plots the graph on the whiteboard
 //   guided      – you do each step; it ticks off when your set-up is right; hints and "Show me"
 //   independent – just the aim, the kit and the results table; "Check my set-up" gives feedback
+import * as THREE from 'three';
 import { drawGraph, linearFit } from './graph.js';
 import { hangingMass } from './sim/behaviours.js';
 
-import { esc, toast, store, savedWork, morph } from './ui.js';
+import { esc, sci, toast, store, savedWork, morph } from './ui.js';
+import { WATCH } from './practicals/watch.js';
+import { Stage, Pins } from './stage.js';
+import { Board, plain, headline } from './board.js';
 
 /** Thrown to abandon a demo when the student leaves or starts again. */
 class Cancelled extends Error {}
 
+const filled = (r) => Object.values(r).some((x) => x !== '' && x !== undefined);
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// each step is seen from a slightly different side, so the bench feels solid and the eye is drawn to what changed
+const ROUND = [0.26, -0.2, 0.1, -0.3, 0.18];
+
 export class Session {
-  constructor({ world, lab, panel, onChange, onLayout, instruments }) {
-    Object.assign(this, { world, lab, panel, onChange, onLayout, instruments });
+  constructor({ world, lab, panel, play, pins, onChange, onLayout, onAim, onRewind, instruments }) {
+    Object.assign(this, { world, lab, panel, play, onChange, onLayout, onAim, onRewind, instruments });
+    this.stage = new Stage(lab);
+    this.pins = new Pins(lab, pins);
+    this.board = new Board(lab);
     this.p = null;
     this.run = 0;
     this.tab = 'method';
@@ -31,21 +43,97 @@ export class Session {
     this.stop();
     this.instruments?.close();
     this.p = p;
-    const saved = savedWork(p.id);
-    this.mode = mode || saved?.mode || 'guided';
+    this.mode = mode || 'guided';
+    const work = savedWork(p.id), saved = this.watching || work?.mode === 'demo' ? null : work; // watching starts afresh and leaves the student's own work alone
     this.index = saved?.index ?? 0;
     this.rows = saved?.rows || [];
     this.roles = saved?.roles || {};
     this.revealed = new Set();
     this.memo = {};
-    this.played = new Set();
     this.tab = 'method';
-    this.busy = false;
+    this.rewind();
     if (saved?.bench) this.world.load(saved.bench); else this.world.clear();
     while (this.rows.length < (p.table.rows || 6)) this.rows.push({});
     this.lab.focus(this.lab.homeView(), { duration: 0 });
     this.render();
     this.onChange?.();
+    if (this.watching) this.begin(700);
+  }
+
+  get watching() { return this.mode === 'demo'; }
+
+  /** Forget everything about the performance so far. */
+  rewind() {
+    Object.assign(this, { played: new Set(), opened: new Set(), touched: new Set(), before: {}, busy: false, playing: false, queued: false, rush: false, nextLook: null });
+    this.stage.finish(); this.pins.clear(); this.readPin = null; this.board.show(false);
+    this.onRewind?.(); // a step that was speeding time up may have been cut short
+  }
+
+  /** Play the first step once the lab is on screen. */
+  begin(ms) {
+    const run = this.run;
+    setTimeout(() => { if (this.run === run && this.p && this.index === 0 && !this.busy && !this.played.size) this.showMe(0); }, ms);
+  }
+
+  /** The steps on show. Watching has its own shorter wording, and ends with the graph and the answer. */
+  get steps() {
+    const p = this.p;
+    if (!this.watching) return p.steps;
+    if (this.scriptFor !== p) {
+      this.scriptFor = p;
+      this.script = [...p.steps.map((st, i) => { const [title, say, pins] = WATCH[p.id][i]; return { ...st, title, text: `<p>${say}</p>`, pins }; }), ...this.finale(p)];
+    }
+    return this.script;
+  }
+
+  /** The last steps of a demo happen at the whiteboard. */
+  finale(p) {
+    const g = p.graph, name = (l) => l.replace(/\(([^()]*) \/ [^()]*\)/, '$1').split(' / ')[0].replace(/^[A-Z](?=[a-z]{3})/, (c) => c.toLowerCase());
+    const rows = () => this.rows.filter(filled).length;
+    if (!g) {
+      const shown = () => {
+        const cols = p.table.columns, d = this.derivedRows();
+        return { head: cols.map((c) => c.label), rows: this.rows.slice(0, rows()).map((r, i) => cols.map((c) => (c.calc ? fmtNum(d[i][c.key], c.dp) : r[c.key] ?? ''))) };
+      };
+      return [{ title: 'Compare the results', board: true, text: () => p.analysis || '', demo: async (c) => {
+        const table = shown();
+        this.board.draw({ title: p.title, table: { ...table, rows: [] } }); this.board.show(true);
+        c.look(this.board.view(), { duration: 1300 }); await c.wait(1300);
+        for (let n = 1; n <= table.rows.length; n++) { this.board.draw({ title: p.title, table: { ...table, rows: table.rows.slice(0, n) } }); await c.wait(260); }
+      } }];
+    }
+    const sheet = (o = {}) => ({ points: this.points(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : this.fit(), curve: g.fit === false, fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate, ...o });
+    const result = () => sci(g.describe?.(this.fit(), this.ctx()));
+    const line = g.fit === false ? 'Join the points with a <b>smooth curve</b>.' : g.extrapolate ? 'Draw the <b>line of best fit</b> and carry it on past the points.' : 'Draw a straight <b>line of best fit</b>.';
+    return [
+      { title: 'Plot the graph', board: true, text: `<p>Plot <b>${name(g.yLabel)}</b> against <b>${name(g.xLabel)}</b>. ${line}</p>`, demo: async (c) => {
+        const title = `${name(g.yLabel)} against ${name(g.xLabel)}`, n = this.points().length;
+        this.board.draw({ title, graph: sheet({ shown: 0, line: 0 }) }); this.board.show(true);
+        c.look(this.board.view(), { duration: 1300 }); await c.wait(1400);
+        for (let k = 1; k <= n; k++) { this.board.draw({ title, graph: sheet({ shown: k, line: 0 }) }); await c.wait(n > 9 ? 90 : 170); }
+        await c.wait(250);
+        await this.animate(900, (k) => this.board.draw({ title, graph: sheet({ line: k }) }));
+      } },
+      { title: g.fit === false ? 'Read the graph' : 'Work out the answer', board: true, text: () => `<p class="answer">${result()}</p>${p.analysis || ''}`, demo: async (c) => {
+        const html = result(), notes = plain(html).split(' · ');
+        this.board.show(true); c.look(this.board.view(), { duration: 700 });
+        const draw = (k) => this.board.draw({ title: p.title, graph: sheet(), notes: notes.slice(0, k) });
+        draw(0); await c.wait(500);
+        for (let k = 1; k <= notes.length; k++) { draw(k); await c.wait(700); }
+        this.pins.show([{ on: this.board.top, text: headline(html), main: true }]);
+      } },
+    ];
+  }
+
+  /** Call fn with 0 to 1 over ms. */
+  async animate(ms, fn) {
+    const run = this.run, t0 = performance.now();
+    for (let k = 0; k < 1;) {
+      k = this.stage.rush || calm() ? 1 : Math.min(1, (performance.now() - t0) / ms);
+      fn(1 - (1 - k) ** 2);
+      await new Promise((r) => requestAnimationFrame(r));
+      if (this.run !== run) throw new Cancelled();
+    }
   }
 
   /** Everything on the bench, seen from this practical's usual direction. */
@@ -57,14 +145,14 @@ export class Session {
 
   stop() {
     if (this.p) this.save(true);
-    this.p = null;
     this.run++; // abandons any demo that is still running
-    this.playing = false;
-    this.busy = false;
+    this.rewind();
+    this.p = null;
+    this.play.hidden = true;
   }
 
   save(force) {
-    if (!this.p || (!this.dirty && !force)) return;
+    if (!this.p || this.watching || (!this.dirty && !force)) return;
     const bench = this.world.serialize();
     if (force && !this.dirty && !bench.items.length) return;
     this.dirty = false;
@@ -76,15 +164,17 @@ export class Session {
   /** Clear the bench, the table and the progress for this practical. */
   reset() {
     this.run++;
-    this.playing = this.busy = false;
-    store.remove(`vpl-prac-${this.p.id}`);
+    this.instruments.close();
+    if (!this.watching) store.remove(`vpl-prac-${this.p.id}`);
     this.world.clear();
-    Object.assign(this, { rows: [], roles: {}, memo: {}, index: 0, played: new Set() });
+    this.rewind();
+    Object.assign(this, { rows: [], roles: {}, memo: {}, index: 0 });
     while (this.rows.length < (this.p.table.rows || 6)) this.rows.push({});
     this.render();
   }
 
   setMode(m) {
+    if ((m === 'demo') !== this.watching) { this.start(this.p, m); return; }
     if (this.busy) { this.run++; this.busy = this.playing = false; }
     this.mode = m;
     this.dirty = true;
@@ -108,36 +198,48 @@ export class Session {
           const taken = new Set(Object.values(s.roles));
           it = w.all(type).find((i) => !taken.has(i.uid)) || null;
         }
-        if (!it) it = w.spawn(type, { x, z, yaw, state });
-        else {
+        if (!it) { it = w.spawn(type, { x, z, yaw, state }); s.stage.item(it); } else {
+          const was = it.obj.getWorldPosition(new THREE.Vector3());
           if (state) { Object.assign(it.state, state); w.B(it).apply?.(it, w); }
-          if (move && x !== undefined) { if (it.parent) w.detach(it, { drop: false }); it.yaw = yaw; w.place(it, x, z); }
+          if (move && x !== undefined) { if (it.parent) w.detach(it, { drop: false }); it.yaw = yaw; w.place(it, x, z); s.stage.item(it, was); }
         }
+        s.touched.add(it);
         s.roles[name] = it.uid;
         return it;
       },
-      attach(child, parent, socket) { const ch = typeof child === 'string' ? c.item(child) : child, pa = typeof parent === 'string' ? c.item(parent) : parent; if (ch && pa && ch.parent?.uid !== pa.uid) w.attach(ch, pa, socket); },
+      attach(child, parent, socket) { const ch = typeof child === 'string' ? c.item(child) : child, pa = typeof parent === 'string' ? c.item(parent) : parent; if (!ch || !pa) return;
+        s.touched.add(ch).add(pa);
+        if (ch.parent?.uid === pa.uid) return;
+        const was = ch.obj.getWorldPosition(new THREE.Vector3());
+        w.attach(ch, pa, socket);
+        if (w.get(ch.uid)) s.stage.item(ch, was);
+      },
       wire(a, ta, b, tb, color = 'red') {
         const A = typeof a === 'string' ? c.item(a) : a, B = typeof b === 'string' ? c.item(b) : b;
         if (!A || !B) return;
+        s.touched.add(A).add(B);
         if (w.joined(A, ta, B, tb) && w.leads.some((l) => (l.a.uid === A.uid && l.a.id === ta) || (l.b.uid === A.uid && l.b.id === ta))) return;
-        w.addLead({ uid: A.uid, id: ta }, { uid: B.uid, id: tb }, color);
+        s.stage.lead(w.addLead({ uid: A.uid, id: ta }, { uid: B.uid, id: tb }, color));
       },
-      set(role, key, value) { live(); const it = typeof role === 'string' ? c.item(role) : role; if (!it) return; it.state[key] = value; w.B(it).apply?.(it, w); w.changed('state'); },
+      set(role, key, value) { live(); const it = typeof role === 'string' ? c.item(role) : role; if (!it) return; s.touched.add(it); it.state[key] = value; w.B(it).apply?.(it, w); w.changed('state'); },
       wait: async (ms) => {
-        await new Promise((r) => setTimeout(r, ms * (s.fast ? 0.35 : 1)));
+        await s.arrive();
+        live();
+        await new Promise((r) => setTimeout(r, ms * (s.fast ? 0.35 : s.rush ? 0.3 : 1)));
         // on a slow device the time can pass without a redraw, so make sure the meters have caught up before anything reads them
         for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
         live();
       },
-      look(v, opts) { live(); const it = typeof v === 'string' ? c.item(v) : v; s.lab.focus(it?.obj || v, opts); },
+      look(v, opts) { live(); const it = typeof v === 'string' ? c.item(v) : v; if (Array.isArray(v?.target) && !s.suits(v)) return; const to = [it?.obj || v, { duration: 900, ...opts }]; if (s.stage.busy) s.nextLook = to; else { s.looked = true; s.lab.focus(...to); } },
       /** Demo: measure something with the micrometer in front of the student. */
-      measure: async (role, key, times = 3) => { live(); await s.instruments.demoMic(c.item(role), key, times, c.wait); live(); },
+      measure: async (role, key, times = 3) => { live(); await s.arrive(); live(); await s.instruments.demoMic(c.item(role), key, times, c.wait); live(); },
       record(row) {
         live();
-        const empty = s.rows.find((r) => !Object.values(r).some((x) => x !== '' && x !== undefined));
+        for (const k in row) if (typeof row[k] === 'number') row[k] = +row[k].toPrecision(8); // no 0.30000000000000004
+        const empty = s.rows.find((r) => !filled(r));
         if (empty) Object.assign(empty, row); else s.rows.push({ ...row });
         s.dirty = true;
+        s.reading(row);
         s.renderResultsOnly();
       },
       lcd: (it) => (typeof it === 'string' ? c.item(it) : it)?.rt.lastText,
@@ -181,7 +283,7 @@ export class Session {
   }
 
   liveChecks() {
-    if (!this.p || this.tab !== 'method') return;
+    if (!this.p || this.tab !== 'method' || this.watching) return;
     this.panel.querySelectorAll('[data-status]').forEach((el) => {
       const i = +el.dataset.status;
       el.classList.toggle('ok', this.stepStatus(i) === 'ok');
@@ -198,45 +300,129 @@ export class Session {
 
   // ---------------------------------------------------------------- actions
   async showMe(i = this.index) {
-    const st = this.p?.steps[i];
+    const st = this.p && this.steps[i];
     if (!st || this.busy) return;
-    const run = this.run;
-    this.busy = true; this.render();
-    try { if (st.demo) await st.demo(this.ctx()); } catch (e) { if (!(e instanceof Cancelled)) console.error(e); }
+    const run = this.run, t0 = performance.now();
+    Object.assign(this, { busy: true, rush: false, looked: false, nextLook: null, touched: new Set() });
+    this.stage.rush = !!this.fast;
+    if (this.watching) {
+      // to play a step again, first put the bench and the table back to how they were before it
+      const was = this.before[i];
+      if (!was) this.before[i] = structuredClone({ rows: this.rows, roles: this.roles, bench: this.world.serialize() });
+      else {
+        this.rows = structuredClone(was.rows);
+        if (!st.board) { this.roles = { ...was.roles }; this.world.load(structuredClone(was.bench)); }
+      }
+      this.count = this.rows.filter(filled).length;
+    }
+    this.pins.clear(); this.readPin = null;
+    if (!st.board) this.board.show(false);
+    this.render();
+    try {
+      const doing = st.demo?.(this.ctx()); // everything up to its first pause has now been put in place
+      this.aim(i);
+      if (!st.board) this.stage.settle().then(() => { if (this.run === run && this.busy) this.label(i); });
+      await doing;
+      await this.arrive();
+    } catch (e) { if (!(e instanceof Cancelled)) console.error(e); }
     if (this.run !== run) return;
-    this.busy = false;
+    if (!st.board && !this.pins.list.length) this.label(i);
+    this.busy = this.rush = false;
+    this.stage.rush = !!this.fast;
     this.dirty = true;
     this.played.add(i);
     this.render();
-    // after a set-up step, make sure the new apparatus is actually in the picture
-    if (st.phase !== 'do' && !this.lab.inView(this.world.all().map((x) => x.obj))) this.lab.focus(this.wholeView());
+    if (!this.watching) {
+      // make sure the new apparatus is actually in the picture
+      if (st.phase !== 'do' && !this.lab.inView(this.world.all().map((x) => x.obj))) this.lab.focus(this.wholeView());
+      return;
+    }
+    if (this.queued) { this.queued = false; this.next(); return; }
+    if (!this.playing) return;
+    if (i === this.steps.length - 1) { this.playing = false; this.render(); return; }
+    // leave long enough to read the step
+    const words = this.words(st).replace(/<[^>]+>/g, ' ').split(/\s+/).length;
+    await new Promise((r) => setTimeout(r, Math.max(1100, 700 + words * 240 - (performance.now() - t0))));
+    if (this.run === run && this.playing && !this.busy && this.index === i) this.next();
   }
 
-  /** Demo: play every remaining step. */
-  async playAll() {
-    if (this.playing) { this.playing = false; this.render(); return; }
-    const run = this.run;
-    this.playing = true;
-    for (let i = this.played.has(this.index) ? this.index + 1 : this.index; i < this.p.steps.length; i++) {
-      this.go(i);
-      await this.showMe(i);
-      if (this.run !== run) return;
-      if (!this.playing) break;
-      await new Promise((r) => setTimeout(r, 1100));
-      if (this.run !== run || !this.playing) break;
-    }
-    if (this.run !== run) return;
-    const finished = this.played.has(this.p.steps.length - 1);
-    this.playing = false;
-    if (finished) this.tab = 'results';
+  words(st) { return typeof st.text === 'function' ? st.text() : st.text; }
+
+  /** Wait for everything on its way to arrive, then look wherever the demo asked to. */
+  async arrive() {
+    await this.stage.settle();
+    if (!this.nextLook) return;
+    const to = this.nextLook;
+    this.nextLook = null; this.looked = true;
+    if (!this.rush && !this.fast) await new Promise((r) => setTimeout(r, 450));
+    this.lab.focus(...to);
+  }
+
+  /** Point the camera at what this step is about. */
+  aim(i = this.index) {
+    const st = this.steps[i];
+    this.onAim?.();
+    if (st.board) { this.lab.focus(this.board.view(), { duration: 900 }); return; }
+    if (this.looked) return;
+    const set = WATCH[this.p.id]?.[i]?.[3];
+    if (set?.position) { this.lab.focus(set, { duration: 1000 }); return; }
+    const view = typeof st.view === 'function' ? st.view(this.ctx()) : st.view;
+    if (view && view !== this.p.view && this.suits(view, i)) { this.lab.focus(view, { duration: 1000 }); return; }
+    const here = new Set([...this.touched].filter((it) => this.world.get(it.uid)).map((it) => it.obj).concat(this.labelled(i)));
+    const wide = set === 'wide'; // something moves, or the whole set-up matters
+    const objs = here.size && !wide ? [...here] : this.world.all().map((it) => it.obj);
+    if (!objs.length) return;
+    const v = this.p.view, d = v.position.map((x, k) => x - v.target[k]), over = objs.some((o) => o.getWorldPosition(new THREE.Vector3()).x > this.world.edges.x1);
+    const a = over ? 0.6 : ROUND[i % ROUND.length]; // something hangs off the end of the bench: look from that side
+    const dir = [d[0] * Math.cos(a) + d[2] * Math.sin(a), d[1], d[2] * Math.cos(a) - d[0] * Math.sin(a)];
+    this.lab.focus(this.lab.viewOf(objs, { dir, min: 0.62, top: 0.62, bottom: 0.6, side: 0.84 }), { duration: 1000 });
+  }
+
+  /** The thing a label belongs to: a role in this practical, or the first one of that type. */
+  who(name) { const key = name.split('@')[0], uid = this.roles[key]; return (uid !== undefined && this.world.get(uid)) || this.world.find(key); }
+
+  labelled(i) { return Object.keys(WATCH[this.p.id]?.[i]?.[2] || {}).map((k) => this.who(k)?.obj).filter(Boolean); }
+
+  /** Does this view show everything the step has labels on? */
+  suits(view, i = this.index) { return this.steps[i].board || (!WATCH[this.p.id]?.[i]?.[3] && this.lab.wouldSee(view, this.labelled(i).map((o) => Pins.spots(o)), this.world.all().map((it) => this.world.ownBox(it)))); }
+
+  label(i) {
+    const pins = WATCH[this.p.id]?.[i]?.[2] || {};
+    this.pins.show(Object.entries(pins).map(([k, text]) => ({ on: () => this.who(k)?.obj, text, low: k.endsWith('@low') })));
+  }
+
+  /** Show the latest reading on the apparatus it came from. */
+  reading(row) {
+    const key = Object.keys(WATCH[this.p.id]?.[this.index]?.[2] || {})[0], on = key && (() => this.who(key)?.obj);
+    const text = this.p.table.columns.filter((c) => !c.calc && row[c.key] !== undefined && row[c.key] !== '').slice(0, 3).map((c) => {
+      const [, name, unit] = c.label.match(/^(.*?)(?:\s*\(([^()]*)\).*)?$/), sym = name.match(/(?:^|\s)(\S{1,2})$/)?.[1];
+      return `${sym && !c.text ? `${sym} = ` : ''}${row[c.key]}${unit && !c.text ? ` ${unit}` : ''}`;
+    }).join(',  ');
+    if (this.readPin && this.pins.list.includes(this.readPin)) this.pins.text(this.readPin, text);
+    else if (on) this.readPin = this.pins.add({ on, text, main: true });
+  }
+
+  /** The big button: on to the next step, hurrying the current one along if it is still playing. */
+  next() {
+    if (!this.watching) { this.go(this.index + 1); return; }
+    if (this.busy) { this.queued = this.index < this.steps.length - 1; this.rush = this.stage.rush = true; if (this.world.timeScale > 1) this.world.timeScale = Math.min(150, this.world.timeScale * 3); this.render(); return; }
+    if (!this.played.has(this.index)) { this.showMe(); return; }
+    if (this.index >= this.steps.length - 1) { location.hash = `#/practical/${this.p.id}/guided`; return; }
+    this.go(this.index + 1);
+    this.showMe();
+  }
+
+  /** Play every remaining step, or stop after this one. */
+  playAll() {
+    this.playing = !this.playing;
     this.render();
+    if (this.playing && !this.busy) this.next();
   }
 
   go(i) {
-    this.index = Math.max(0, Math.min(i, this.p.steps.length - 1));
-    const st = this.p.steps[this.index];
-    // in a demo the camera goes where the action is; otherwise the student does the walking
-    if (st.view && this.mode === 'demo') this.lab.focus(typeof st.view === 'function' ? st.view(this.ctx()) : st.view);
+    this.index = Math.max(0, Math.min(i, this.steps.length - 1));
+    this.opened.clear();
+    if (!this.busy) this.pins.clear();
     this.dirty = true;
     this.render();
   }
@@ -250,7 +436,7 @@ export class Session {
         <button role="tab" aria-selected="${method}" data-tab="method">${this.mode === 'independent' ? 'Task' : 'Method'}</button>
         <button role="tab" aria-selected="${!method}" data-tab="results">Results</button>
       </div>
-      <div class="panel-body" id="prac-body">${!method ? this.resultsHTML() : this.mode === 'independent' ? this.taskHTML() : this.stepHTML()}</div>
+      <div class="panel-body" id="prac-body">${!method ? this.resultsHTML() : this.mode === 'independent' ? this.taskHTML() : this.stepsHTML()}</div>
       <div class="panel-foot">${method ? this.footHTML() : ''}</div>`;
     // a new tab or step gets fresh contents and a quick fade; anything else is updated in place
     const view = `${this.p.id}|${this.mode}|${this.tab}`, page = `${view}|${this.index}`;
@@ -258,10 +444,9 @@ export class Session {
     if (view !== this.shownView) { panel.querySelector('#prac-body')?.replaceChildren(); panel.querySelector('#prac-body')?.scrollTo(0, 0); }
     morph(panel, html);
     if (turned) {
-      const body = panel.querySelector('#prac-body');
-      panel.querySelector('.all-steps')?.removeAttribute('open');
-      body.scrollTop = 0;
-      if (this.shownPage && !matchMedia('(prefers-reduced-motion: reduce)').matches) body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+      const body = panel.querySelector('#prac-body'), cur = method && panel.querySelector('.step.cur');
+      if (cur) this.bringUp(body, cur); else body.scrollTop = 0;
+      if (this.shownPage && view !== this.shownView && !calm()) body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
     }
     this.shownView = view; this.shownPage = page;
     // use the wider panel only if this table doesn't fit the normal one
@@ -279,12 +464,30 @@ export class Session {
       this.onLayout?.();
     }
     if (!method) this.drawGraph();
+    this.renderPlay();
     this.liveChecks();
     this.onChange?.();
   }
 
+  /** Keep the current step in sight, with the one before it just showing. */
+  bringUp(body, cur) {
+    const top = cur.offsetTop - body.offsetTop, at = Math.max(0, top - 52);
+    if (top - 52 < body.scrollTop || top + cur.offsetHeight > body.scrollTop + body.clientHeight) body.scrollTo({ top: at, behavior: calm() ? 'auto' : 'smooth' });
+  }
+
+  /** The controls under the bench while watching. */
+  renderPlay() {
+    const el = this.play, steps = this.steps, last = this.index >= steps.length - 1, done = this.played.has(this.index);
+    el.hidden = !this.watching;
+    if (el.hidden) return;
+    const label = this.busy ? (last ? 'Finishing' : 'Skip ahead') : !done ? (this.index ? 'Play this step' : 'Start') : last ? 'Now do it yourself' : steps[this.index + 1].title;
+    morph(el, `<button type="button" class="play-side" data-act="replay" ${this.busy || !done ? 'disabled' : ''}>Replay</button>
+      <button type="button" class="play-main${this.busy ? ' busy' : ''}" data-act="next" ${this.busy && (this.rush || last) ? 'disabled' : ''}><span class="sr">${this.busy || last ? '' : 'Next step: '}</span>${esc(label)}</button>
+      <button type="button" class="play-side" data-act="play" ${last && done ? 'disabled' : ''}>${this.playing ? 'Pause' : 'Play all'}</button>`);
+  }
+
   renderResultsOnly() {
-    if (this.tab !== 'results') return;
+    if (this.tab !== 'results') { if (this.watching) { this.render(); const t = this.panel.querySelector('.live'); if (t) { t.scrollTop = t.scrollHeight; this.bringUp(this.panel.querySelector('#prac-body'), t.closest('.step')); } } return; }
     const body = this.panel.querySelector('#prac-body');
     if (body) { morph(body, this.resultsHTML()); this.drawGraph(); }
   }
@@ -298,22 +501,43 @@ export class Session {
       ${p.theory}</details>`;
   }
 
-  stepHTML() {
-    const p = this.p, i = this.index, st = p.steps[i], guided = this.mode === 'guided';
+  /** The method as a list that gets ticked off, with the current step open. */
+  stepsHTML() {
+    const p = this.p, steps = this.steps, w = this.watching, i = this.index;
+    const codes = p.specs.slice(0, 2).map((s) => `${s.board} ${s.level} ${s.code}`).join(' · ') || 'Extra practice';
+    const done = w ? this.played.size : i;
     return `
-      <details class="all-steps"><summary>Step ${i + 1} of ${p.steps.length}</summary>
-        <ol>${p.steps.map((x, k) => `<li><button data-go="${k}" data-status="${k}">${esc(x.title)}</button></li>`).join('')}</ol></details>
-      <div class="dots" aria-hidden="true">${p.steps.map((_, k) => `<i data-status="${k}"></i>`).join('')}</div>
-      <h2>${esc(st.title)}</h2>
-      <div class="step-text">${st.text}</div>
+      <header class="m-head"><p>${esc(codes)}</p><h2>${esc(p.title)}</h2></header>
+      <div class="m-count"><b>Method</b><span>${w ? `${done} of ${steps.length}` : `Step ${i + 1} of ${steps.length}`}</span><i style="--k:${done / steps.length}"></i></div>
+      <ol class="steps">${steps.map((st, k) => {
+        const open = k === i || this.opened.has(k);
+        return `<li class="step${k === i ? ' cur' : ''}${w && this.played.has(k) ? ' ok' : ''}"${w ? '' : ` data-status="${k}"`}${k === i ? ' aria-current="step"' : ''}>
+          <button type="button" class="step-h" data-go="${k}" aria-expanded="${open}"><span class="n">${k + 1}</span><span class="t">${esc(st.title)}</span></button>
+          ${open ? `<div class="step-b">${k === i ? this.stepHTML(st, k) : `<div class="step-text">${this.words(st)}</div>`}</div>` : ''}</li>`;
+      }).join('')}</ol>
+      ${this.briefHTML()}`;
+  }
+
+  stepHTML(st, i) {
+    const w = this.watching, guided = this.mode === 'guided';
+    return `<div class="step-text">${this.words(st)}</div>
+      ${w && !st.board ? this.liveHTML() : ''}
       ${guided && st.hint && this.revealed.has(i) ? `<p class="hint">${st.hint}</p>` : ''}
       ${guided ? '<p class="checkmsg" data-checkmsg data-keep aria-live="polite"></p>' : ''}
       ${guided ? `<div class="actions">
-        ${st.hint && !this.revealed.has(i) ? '<button class="btn quiet" data-act="hint">Give me a hint</button>' : ''}
-        ${st.demo ? `<button class="btn quiet" data-act="show" ${this.busy ? 'disabled' : ''}>${this.busy ? 'Showing you…' : 'Show me'}</button>` : ''}
-      </div>` : ''}
-      ${st.results && i < p.steps.length - 1 ? '<p><button class="btn" data-act="results">Open the results table</button></p>' : ''}
-      ${this.briefHTML()}`;
+        ${st.demo ? `<button type="button" class="btn quiet" data-act="show" ${this.busy ? 'disabled' : ''}>${this.busy ? 'Showing you…' : 'Show me'}</button>` : ''}
+        ${st.hint && !this.revealed.has(i) ? '<button type="button" class="btn quiet" data-act="hint">Give me a hint</button>' : ''}
+        ${st.results && i < this.steps.length - 1 ? '<button type="button" class="btn quiet" data-act="results">Open the results table</button>' : ''}
+      </div>` : ''}`;
+  }
+
+  /** Readings as the demo takes them. */
+  liveHTML() {
+    const n = this.rows.filter(filled).length;
+    if (n <= (this.count ?? 0)) return '';
+    const cols = this.p.table.columns, d = this.derivedRows();
+    return `<div class="live"><table class="data"><thead><tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead>
+      <tbody>${this.rows.slice(0, n).map((r, i) => `<tr>${cols.map((c) => `<td${c.calc ? ' class="calc"' : ''}>${c.calc ? fmtNum(d[i][c.key], c.dp) : esc(r[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
 
   taskHTML() {
@@ -324,15 +548,12 @@ export class Session {
   }
 
   footHTML() {
-    const last = this.index >= this.p.steps.length - 1;
-    if (this.mode === 'independent') return '<nav class="foot-nav"><button class="btn primary grow" data-act="check">Check my set-up</button></nav>';
-    const back = `<button class="btn" data-act="prev" ${this.index === 0 || this.playing ? 'disabled' : ''}>Back</button>`;
-    const next = last ? '<button class="btn primary grow" data-act="results">See the results</button>' : '<button class="btn grow" data-act="next">Next step</button>';
-    if (this.mode !== 'demo') return `<nav class="foot-nav" aria-label="Steps">${back}${next}</nav>`;
-    if (this.playing) return `<nav class="foot-nav" aria-label="Steps">${back}<button class="btn grow" data-act="play">Pause after this step</button></nav>`;
-    const main = this.busy ? '<button class="btn primary grow" disabled>Playing…</button>'
-      : this.played.has(this.index) ? next.replace('btn grow', 'btn primary grow') : '<button class="btn primary grow" data-act="show">Play this step</button>';
-    return `<nav class="foot-nav" aria-label="Steps">${back}${main}${last && this.played.has(this.index) ? '' : `<button class="btn" data-act="play" ${this.busy ? 'disabled' : ''}>Play all</button>`}</nav>`;
+    const last = this.index >= this.steps.length - 1;
+    if (this.mode === 'independent') return '<nav class="foot-nav"><button type="button" class="btn primary grow" data-act="check">Check my set-up</button></nav>';
+    if (this.watching) return '<nav class="foot-nav ends"><button type="button" class="btn quiet" data-act="again">Start again</button><button type="button" class="btn quiet" data-act="mine">Do it yourself</button></nav>';
+    const back = `<button type="button" class="btn" data-act="prev" ${this.index === 0 ? 'disabled' : ''}>Back</button>`;
+    const next = last ? '<button type="button" class="btn primary grow" data-act="results">See the results</button>' : '<button type="button" class="btn grow" data-act="next">Next step</button>';
+    return `<nav class="foot-nav" aria-label="Steps">${back}${next}</nav>`;
   }
 
   resultsHTML() {
@@ -347,7 +568,7 @@ export class Session {
       <p class="muted">${this.mode === 'demo' ? 'The demo fills this in as it takes each reading.' : 'Type in your readings. The shaded columns are worked out for you.'}</p>
       <div class="table-wrap"><table class="data edit"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
       <div class="actions"><button class="btn quiet" data-act="addrow">Add a row</button><button class="btn quiet" data-act="clearrows">Clear the table</button></div>
-      ${p.graph ? `<div class="graph-wrap"><canvas id="graph"></canvas><div class="fit-result">${p.graph.describe ? p.graph.describe(fit, this.ctx()) : ''}</div></div>` : ''}
+      ${p.graph ? `<div class="graph-wrap"><canvas id="graph"></canvas><div class="fit-result">${sci(p.graph.describe?.(fit, this.ctx()))}</div></div>` : ''}
       ${p.analysis ? `<details class="brief"><summary>What the results show</summary>${p.analysis}</details>` : ''}
       ${p.evaluation ? `<details class="brief"><summary>Errors and improvements</summary>${p.evaluation}</details>` : ''}`;
   }
@@ -385,7 +606,10 @@ export class Session {
   /** One set of listeners for the whole panel, so its contents can be updated in place. */
   listen() {
     const acts = {
-      next: () => this.go(this.index + 1),
+      next: () => this.next(),
+      replay: () => { this.playing = false; this.showMe(); },
+      again: () => { this.reset(); this.lab.focus(this.lab.homeView(), { duration: 700 }); this.begin(800); },
+      mine: () => { location.hash = `#/practical/${this.p.id}/guided`; },
       prev: () => this.go(this.index - 1),
       hint: () => { this.revealed.add(this.index); this.render(); },
       show: () => this.showMe(),
@@ -400,12 +624,21 @@ export class Session {
         toast('Table cleared.', { action: { label: 'Undo', run: () => put(before) } });
       },
     };
-    this.panel.addEventListener('click', (e) => {
+    const click = (e) => {
       const b = e.target.closest('button');
       if (!b || b.disabled || !this.p) return;
       if (b.dataset.tab) this.show(b.dataset.tab);
-      else if (b.dataset.go) this.go(+b.dataset.go);
-      else acts[b.dataset.act]?.();
+      else if (b.dataset.go) {
+        const k = +b.dataset.go;
+        if (!this.watching) this.go(k); else if (k !== this.index) { if (!this.opened.delete(k)) this.opened.add(k); this.render(); }
+      } else acts[b.dataset.act]?.();
+    };
+    this.panel.addEventListener('click', click);
+    this.play.addEventListener('click', click);
+    document.addEventListener('keydown', (e) => {
+      const a = document.activeElement;
+      if (e.code !== 'Space' || e.repeat || !this.watching || !this.p || !document.querySelector('#help').hidden || (a && a !== document.body && a.tagName !== 'CANVAS')) return;
+      e.preventDefault(); this.next();
     });
     this.panel.addEventListener('input', (e) => { if (e.target.dataset.r) this.typed(e.target); });
     this.panel.addEventListener('keydown', (e) => {
@@ -424,7 +657,7 @@ export class Session {
     const derived = this.derivedRows(), cols = this.p.table.columns;
     this.panel.querySelectorAll('table.data tbody tr').forEach((row, ri) => cols.forEach((c, ci) => { if (c.calc) row.children[ci].textContent = fmtNum(derived[ri][c.key], c.dp); }));
     const fr = this.panel.querySelector('.fit-result');
-    if (fr && this.p.graph?.describe) fr.innerHTML = this.p.graph.describe(this.fit(), this.ctx());
+    if (fr && this.p.graph?.describe) fr.innerHTML = sci(this.p.graph.describe(this.fit(), this.ctx()));
     this.drawGraph();
   }
 

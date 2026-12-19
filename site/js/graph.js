@@ -19,18 +19,25 @@ function niceStep(range, target = 5) {
 }
 
 const trim = (v) => Number(v.toPrecision(6)).toString();
+const UP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+/** Very large or small scales are labelled in powers of ten. */
+const power = (a, b) => { const m = Math.max(Math.abs(a), Math.abs(b)); return m && (m < 0.005 || m >= 1e5) ? Math.floor(Math.log10(m)) : 0; };
+const times = (n) => `×10${[...String(n)].map((c) => UP[c]).join('')}`;
 
-/** Draw points with an optional best-fit line. Axes include the origin unless fromOrigin is false. */
-export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = true, extrapolate = false }) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const W = canvas.clientWidth, H = canvas.clientHeight;
+/**
+ * Draw points with an optional best-fit line. Axes include the origin unless fromOrigin is false.
+ * For a canvas that isn't on the page, give its size. `shown` draws only the first few points and `line` (0 to 1)
+ * only part of the line, so it can be plotted a bit at a time; `curve` joins the points smoothly instead.
+ */
+export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = true, extrapolate = false, size, dpr = Math.min(window.devicePixelRatio || 1, 2), big = false, shown = points.length, line = 1, curve = false }) {
+  const [W, H] = size || [canvas.clientWidth, canvas.clientHeight];
   if (!W || !H) return;
   canvas.width = W * dpr; canvas.height = H * dpr;
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
 
-  const pad = { l: 56, r: 14, t: 12, b: 42 };
+  const pad = big ? { l: 78, r: 18, t: 12, b: 58 } : { l: 56, r: 14, t: 12, b: 42 };
   const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
   let x0 = Math.min(...xs, fromOrigin ? 0 : Infinity), x1 = Math.max(...xs, fromOrigin ? 0 : -Infinity);
   let y0 = Math.min(...ys, fromOrigin ? 0 : Infinity), y1 = Math.max(...ys, fromOrigin ? 0 : -Infinity);
@@ -48,24 +55,27 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = tr
   const px = (x) => pad.l + ((x - X0) / (X1 - X0)) * (W - pad.l - pad.r);
   const py = (y) => H - pad.b - ((y - Y0) / (Y1 - Y0)) * (H - pad.t - pad.b);
 
+  const ex = power(X0, X1), ey = power(Y0, Y1);
   ctx.strokeStyle = '#e8edf3'; ctx.lineWidth = 1;
-  ctx.fillStyle = '#5b6878'; ctx.font = '11px system-ui, sans-serif';
+  ctx.fillStyle = '#5b6878'; ctx.font = `${big ? 16 : 11}px system-ui, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (let x = X0; x <= X1 + 1e-9 * xStep; x += xStep) {
     ctx.beginPath(); ctx.moveTo(px(x), pad.t); ctx.lineTo(px(x), H - pad.b); ctx.stroke();
-    ctx.fillText(trim(x), px(x), H - pad.b + 5);
+    ctx.fillText(trim(x / 10 ** ex), px(x), H - pad.b + 5);
   }
   ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (let y = Y0; y <= Y1 + 1e-9 * yStep; y += yStep) {
     ctx.beginPath(); ctx.moveTo(pad.l, py(y)); ctx.lineTo(W - pad.r, py(y)); ctx.stroke();
-    ctx.fillText(trim(y), pad.l - 6, py(y));
+    ctx.fillText(trim(y / 10 ** ey), pad.l - 6, py(y));
   }
+  if (ex) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(times(ex), W - pad.r, H - 4); }
+  if (ey) { ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(times(ey), pad.l + 6, pad.t); }
   // axes (through zero where visible)
   ctx.strokeStyle = '#33404f'; ctx.lineWidth = 1.5;
   const ax = X0 <= 0 && X1 >= 0 ? px(0) : pad.l;
   const ay = Y0 <= 0 && Y1 >= 0 ? py(0) : H - pad.b;
   ctx.beginPath(); ctx.moveTo(ax, pad.t); ctx.lineTo(ax, H - pad.b); ctx.moveTo(pad.l, ay); ctx.lineTo(W - pad.r, ay); ctx.stroke();
-  ctx.fillStyle = '#18222f'; ctx.font = '600 12px system-ui, sans-serif';
+  ctx.fillStyle = '#18222f'; ctx.font = `600 ${big ? 19 : 12}px system-ui, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
   ctx.fillText(xLabel, (pad.l + W - pad.r) / 2, H - 4);
   ctx.save(); ctx.translate(13, (pad.t + H - pad.b) / 2); ctx.rotate(-Math.PI / 2);
@@ -76,17 +86,30 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = tr
     ctx.fillText('Fill in the table to plot the graph', (pad.l + W) / 2, (pad.t + H - pad.b) / 2);
     return;
   }
-  if (fit && points.length >= 2) {
+  if (fit && points.length >= 2 && line > 0) {
     ctx.save();
     ctx.beginPath(); ctx.rect(pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b); ctx.clip();
-    ctx.strokeStyle = '#2f6fde'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#2f6fde'; ctx.lineWidth = big ? 3 : 2;
     if (extrapolate) ctx.setLineDash([]);
-    ctx.beginPath(); ctx.moveTo(px(X0), py(fit.intercept + fit.gradient * X0)); ctx.lineTo(px(X1), py(fit.intercept + fit.gradient * X1)); ctx.stroke();
+    ctx.beginPath(); const Xe = X0 + (X1 - X0) * line; ctx.moveTo(px(X0), py(fit.intercept + fit.gradient * X0)); ctx.lineTo(px(Xe), py(fit.intercept + fit.gradient * Xe)); ctx.stroke();
     ctx.restore();
   }
-  ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2;
-  for (const [x, y] of points) {
+  if (curve && points.length > 2 && line > 0) {
+    const p = points.map(([x, y]) => [px(x), py(y)]);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, pad.l + (W - pad.l) * line, H); ctx.clip();
+    ctx.strokeStyle = '#2f6fde'; ctx.lineWidth = big ? 3 : 2;
+    ctx.beginPath(); ctx.moveTo(...p[0]);
+    for (let i = 0; i < p.length - 1; i++) {
+      const [a, b, c, d] = [p[i - 1] || p[i], p[i], p[i + 1], p[i + 2] || p[i + 1]];
+      ctx.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  const arm = big ? 7 : 5;
+  ctx.strokeStyle = '#c0392b'; ctx.lineWidth = big ? 3 : 2;
+  for (const [x, y] of points.slice(0, shown)) {
     const cx = px(x), cy = py(y);
-    ctx.beginPath(); ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5); ctx.moveTo(cx + 5, cy - 5); ctx.lineTo(cx - 5, cy + 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - arm, cy - arm); ctx.lineTo(cx + arm, cy + arm); ctx.moveTo(cx + arm, cy - arm); ctx.lineTo(cx - arm, cy + arm); ctx.stroke();
   }
 }

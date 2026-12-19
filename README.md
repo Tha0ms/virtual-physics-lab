@@ -3,8 +3,9 @@
 A free, browser-based 3D physics lab for GCSE and A-level students who don't have access to a real lab.
 
 - **Practicals** — 54 of them, covering the AQA, Edexcel and OCR specifications at GCSE and A-level, plus extra
-  practice. Students set up the apparatus and take the readings themselves, with three levels of help:
-  - **Demo** – the lab sets up and runs each step while the student watches.
+  practice. There are three ways to do each one:
+  - **Watch** – the practical is acted out a step at a time: apparatus flies into place, leads draw themselves, labels are
+    pinned to what matters, readings fill a table, then the graph is plotted and the answer worked out on a whiteboard.
   - **Guided** – one step at a time, checked as they go, with hints and a "Show me" button.
   - **Independent** – just the aim, the kit and a results table; "Check my set-up" gives feedback.
 - **First person** — students walk round the lab (WASD, arrow keys or a touch stick), open labelled cupboards, pick up
@@ -31,7 +32,7 @@ Live site: https://tha0ms.github.io/virtual-physics-lab/
 | `#/` | Home |
 | `#/practicals?board=OCR&level=GCSE&topic=Waves` | Library, with any filters |
 | `#/practical/<id>` | Start page: aim, kit, variables, safety, choice of help |
-| `#/practical/<id>/guided` (or `demo`, `independent`) | The lab, running that practical |
+| `#/practical/<id>/guided` (or `demo` for Watch, `independent`) | The lab, running that practical |
 | `#/sandbox` | Free build |
 
 ## Project layout
@@ -47,8 +48,11 @@ site/
     walk.js               first-person walking, looking and leaning over the bench
     hand.js               the gloved hand and its poses
     cupboards.js          the apparatus cupboards and what is on the shelves
+    purgatory.js          what is behind the door
     instruments.js        close-up instruments the student operates and reads
-    practical.js          the guide and results table, demos and live checks
+    practical.js          the guide and results table, Watch mode and live checks
+    stage.js              acting out a demo: things flying in, leads being drawn, pinned labels
+    board.js              the whiteboard where Watch plots the graph
     ui.js                 shared helpers
     lab.js, room.js       renderer, camera and the room
     graph.js              scatter graph with best-fit line
@@ -62,6 +66,7 @@ site/
     practicals/
       specs.js            exam-board codes and topics
       index.js            the list of practicals
+      watch.js            what Watch says and labels at each step
       alevel1.js, alevel2.js, gcse.js, boards.js, more.js
 ```
 
@@ -92,12 +97,15 @@ in `specs.js`. Save a 640 × 400 picture as `site/img/p/<id>.webp`. A practical 
 
 - `kit` – apparatus the student will need (shown at the top of their list)
 - `steps` – each with `title`, `text`, optional `hint`, `check(c)` (return `true`, or a short message saying
-  what's wrong) and `demo(c)` (performs the step: used by Demo mode and the "Show me" button).
+  what's wrong) and `demo(c)` (performs the step: used by Watch and the "Show me" button).
   Steps with `phase: 'do'` are about taking readings rather than set-up.
 - `task` – the brief shown in Independent mode
 - `table` – columns; `calc(row, rows)` makes a calculated column
 - `graph` – `x`, `y`, labels, and `describe(fit, c)` to explain the gradient
 - `analysis`, `evaluation`
+
+Then add its script to `watch.js`: one line per step with a short title, a sentence or two, and the labels to pin on. Watch
+adds the graph and answer steps itself.
 
 The check/demo context `c` has helpers such as `c.find(type)`, `c.role(name, type, {x, z, state})`,
 `c.attach(child, parent, socket)`, `c.wire(a, terminal, b, terminal, colour)`, `c.set(item, key, value)`,
