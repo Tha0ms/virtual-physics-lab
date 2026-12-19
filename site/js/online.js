@@ -7,7 +7,7 @@ const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const send = (path, data, extra) => fetch(path, { method: 'POST', body: JSON.stringify(data), referrerPolicy: 'same-origin', ...extra });
-export const state = { here: 0, google: null, trouble: '', step: null };
+export const state = { here: 0, google: null, trouble: '', step: null, asked: false };
 const tell = () => dispatchEvent(new Event('status'));
 
 // -------------------------------------------------------------- who is here
@@ -16,8 +16,8 @@ let beating = 0;
 async function beat() {
   clearTimeout(beating);
   if (document.hidden) return;
-  beating = setTimeout(beat, 60000);
-  try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; tell(); } catch { /* offline */ }
+  beating = setTimeout(beat, 120000);
+  try { const r = await send('/live', { id: page }); if (!r.ok) return; const b = await r.json(); state.here = b.here; state.google = b.google; } catch { /* offline */ } finally { if (!state.asked || state.here) { state.asked = true; tell(); } }
 }
 const leave = () => { clearTimeout(beating); try { navigator.sendBeacon('/live', JSON.stringify({ id: page, bye: true })); } catch { /* it will time out */ } };
 
@@ -36,16 +36,16 @@ const expired = () => { remember(owner(), true); state.trouble = 'You’ve been 
 store.changed = (k) => {
   if (!owner() || !KEY.test(k)) return;
   const t = times(); t[k] = { at: Date.now() + skew, d: 1 }; keepTimes(t);
-  if (signedIn) { clearTimeout(timer); timer = setTimeout(push, 6000); }
+  if (signedIn && !timer) timer = setTimeout(push, 45000); // gathered up, to go easy on the free plan. Leaving the page sends it at once
 };
 
 /** Send whatever has changed. True if everything is safely saved. */
 export async function push(closing = false) {
-  clearTimeout(timer); if (!signedIn) return false;
+  clearTimeout(timer); timer = 0; if (!signedIn) return false;
   const t = times(), due = Object.keys(t).filter((k) => t[k].d && KEY.test(k)).map((k) => [k, store.get(k) ?? '', t[k].at]).filter((i) => i[1].length <= 2e5);
   let ok = true;
   while (due.length) {
-    const some = []; let size = 0; while (due.length && some.length < 60 && (!some.length || size + due[0][1].length < 5e5)) { size += due[0][1].length; some.push(due.shift()); }
+    const some = []; let size = 0; while (due.length && some.length < 40 && (!some.length || size + due[0][1].length < 5e5)) { size += due[0][1].length; some.push(due.shift()); }
     try {
       const r = await send('/account', { do: 'save', items: some }, { keepalive: closing && size < 5e4 });
       if (r.status === 401) { expired(); return false; }

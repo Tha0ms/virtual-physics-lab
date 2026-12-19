@@ -1,7 +1,7 @@
-// How many people are on the site. Each open page checks in once a minute with a random number that it forgets when it closes.
+// How many people are on the site. Each open page checks in every two minutes with a random number that it forgets when it closes.
 // Nothing else is kept, and a number that stops checking in is deleted.
 import { reply, ours, body } from '../lib/server.js';
-const WINDOW = 150e3;
+const WINDOW = 270e3;
 
 export async function onRequest({ request: req, env }) {
   if (req.method !== 'POST' || !ours(req)) return reply(404, { ok: false });

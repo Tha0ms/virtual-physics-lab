@@ -30,6 +30,7 @@ function view() {
       <div class="row"><a class="btn primary" href="#/progress">See my grades</a><button type="button" class="btn" data-out>Sign out</button></div><p class="muted">Signing out clears your work from this device. It stays in your account.</p>
       <section><h2>Delete your account</h2><p>This permanently deletes your username and everything saved online. Work in this browser stays until you delete it from <a href="#/progress">My progress</a>.</p><button type="button" class="btn danger" data-delete>Delete my account</button></section>`;
   }
+  if (!state.asked) return '<h1>Account</h1><p class="muted">Checking…</p>';
   if (!state.google) return '<h1>Accounts aren’t available here yet</h1><p class="lead">Your work is still saved in this browser, so you can carry on as normal.</p><p><a class="btn primary" href="#/practicals">Choose a practical</a></p>';
   return `<h1>Keep your grades</h1><p class="lead">Sign in and your marks, write-ups and points are saved online, so you can carry on from any device.</p>${say || state.trouble ? `<p class="bad" role="alert">${esc(say || state.trouble)}</p>` : ''}${googleButton}
     <ul class="plain"><li>We never see your name, email address or photo. Google only tells us it’s you.</li><li>You choose a username. There’s no new password to remember.</li><li>You need to be 13 or over. You don’t need an account to use the lab.</li></ul>`;

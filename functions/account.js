@@ -4,7 +4,8 @@ import { reply, ours, body, sha, random, googleId } from '../lib/server.js';
 
 const DAY = 864e5, STAY = 60 * DAY, UNUSED = 548 * DAY; // signed in for 60 days; unused accounts go after 18 months
 const KEY = /^vpl-(prac-[a-z0-9-]{1,40}|stats|nick|rivals|board|level|lefty)$/; // never a name, a class or a teacher's lists
-const VALUE = 200e3, TOTAL = 6e6, NEW_A_DAY = 500;
+const VALUE = 200e3, TOTAL = 3e6, ITEMS = 40, // Cloudflare's free plan allows 50 queries a request
+  NEW_A_DAY = 500;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{2,19}$/, TAKEN = /^(admin|administrator|moderator|mod|staff|support|teacher|ohmwork\w*|official|google|aqa|ocr|edexcel|pearson)$/i;
 const RUDE = /fuck|shit|cunt|bitch|wank|twat|bollock|bastard|slut|whore|nigg|faggot|paki|retard|rapist|nazi|hitler|penis|vagina|porn|dildo/;
 const plain = (t) => t.toLowerCase().replace(/[01345_7]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' }[c] || ''));
@@ -58,7 +59,7 @@ export async function onRequest({ request: req, env }) {
   const me = await who(req, env); if (!me) return reply(401, { ok: false });
   if (b.do === 'save') {
     const items = Array.isArray(b.items) ? b.items : [];
-    if (!items.length || items.length > 80 || !items.every((i) => Array.isArray(i) && KEY.test(i[0]) && typeof i[1] === 'string' && i[1].length <= VALUE && Number.isFinite(i[2]))) return reply(400, { ok: false });
+    if (!items.length || items.length > ITEMS || !items.every((i) => Array.isArray(i) && KEY.test(i[0]) && typeof i[1] === 'string' && i[1].length <= VALUE && Number.isFinite(i[2]))) return reply(400, { ok: false });
     const { n, size } = await db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(value)), 0) AS size FROM saves WHERE user = ?').bind(me.id).first();
     if (n > 120 || size + items.reduce((t, i) => t + i[1].length, 0) > TOTAL) return reply(413, { ok: false });
     await db.batch(items.map(([k, v, at]) => db.prepare('INSERT INTO saves (user, key, value, at) VALUES (?, ?, ?, ?) ON CONFLICT (user, key) DO UPDATE SET value = excluded.value, at = excluded.at WHERE excluded.at >= saves.at').bind(me.id, k, v, Math.min(now, Math.max(0, Math.round(at))))));
