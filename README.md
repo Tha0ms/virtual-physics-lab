@@ -188,6 +188,13 @@ Sharing with everyone on that page needs `COMMUNITY = "on"` in `wrangler.toml` (
 labs at once. Letting people share with each other brings in the UK's Online Safety Act, so keep Ofcom's risk and children's access
 assessments up to date.
 
+## Challenges, exams and seeing the invisible
+
+- `js/sim/unseen.js`: the Invisible button. It only reads the experiment, never changes it.
+- `js/faults.js`: Find the fault. Each has `done()`, which is true only when the experiment really works. Points are in `js/points.js`.
+- `js/mystery.js` and `functions/mystery.js`: the weekly mystery. The value comes from `PEPPER`, so nobody can work out next week's from this code.
+- `js/exam.js`: timed papers made from a student's own readings, or from `js/samples.js`, which `tools/build-pages.mjs` writes.
+
 ## Pages for search engines
 
 Everything after `#` in an address is invisible to Google, so each practical and course also has a plain page in `site/practicals/` and

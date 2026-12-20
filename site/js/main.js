@@ -16,7 +16,7 @@ import { returning, start, refresh, me, joinFirst, tally } from './online.js';
 import { TOPIC_LOOK, TOPIC_OF } from './practicals/specs.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
-const PAGES = { challenges: async (...a) => (await import('./challenges.js')).challengesPage(...a), admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, labs: async (...a) => (await import('./labs.js')).labsPage(...a), community: async (...a) => (await import('./labs.js')).communityPage(...a), revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
+const PAGES = { exam: async (...a) => (await import('./exam.js')).examPage(...a), challenges: async (...a) => (await import('./challenges.js')).challengesPage(...a), admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, labs: async (...a) => (await import('./labs.js')).labsPage(...a), community: async (...a) => (await import('./labs.js')).communityPage(...a), revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -79,7 +79,7 @@ let here = null;
 
 let token = 0;
 /** Every page has its own colour; a practical has its topic's. */
-const TONES = { practicals: 'green', revise: 'red', leaderboard: 'violet', progress: 'blue', class: 'green', labs: 'magenta', community: 'magenta', challenges: 'orange', privacy: 'blue', safety: 'orange', terms: 'blue', admin: 'blue' };
+const TONES = { practicals: 'green', revise: 'red', leaderboard: 'violet', progress: 'blue', class: 'green', labs: 'magenta', community: 'magenta', challenges: 'orange', exam: 'red', privacy: 'blue', safety: 'orange', terms: 'blue', admin: 'blue' };
 function paint(section, id) {
   const tone = (section === 'practical' && TOPIC_LOOK[TOPIC_OF[id]]?.[1]) || (Object.hasOwn(TONES, section) && TONES[section]) || 'yellow';
   document.body.dataset.tone = tone; $('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--band').trim();
@@ -125,9 +125,9 @@ async function route() {
     title = p.title; tally({ open: id, watch: mode === 'demo' });
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: true });
   } else {
-    paint(section, id); leaveLab(['practicals', 'leaderboard', 'revise', 'labs', 'community', 'challenges'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
+    paint(section, id); leaveLab(['practicals', 'leaderboard', 'revise', 'labs', 'community', 'challenges', 'exam'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
     const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
-    title = await render(page, section === 'practical' ? id : params, () => mine === token);
+    title = await render(page, section === 'practical' || section === 'exam' ? id : params, () => mine === token);
     if (mine !== token) return;
     if (section === 'leaderboard' || section === 'account') tally({ see: section });
     window.scrollTo(0, places.get(here) || 0);

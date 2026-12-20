@@ -10,6 +10,9 @@ const { byPracticalId } = await import(at('js/practicals/index.js')), { byId } =
 const { sci } = await import(at('js/ui.js'));
 const results = JSON.parse(fs.readFileSync(path.join(root, 'tools/results.json'), 'utf8'));
 
+// one set of readings for each practical, for exam papers when somebody hasn't taken their own
+fs.writeFileSync(path.join(site, 'js/samples.js'), `// Made by tools/build-pages.mjs from tools/results.json. Readings from the lab, one set for each practical.\nexport const SAMPLES = ${JSON.stringify(Object.fromEntries(ALL_IDS.map((id) => { const keys = byPracticalId[id].table.columns.filter((c) => !c.calc).map((c) => c.key); return [id, results[id].data.map((r) => Object.fromEntries(keys.filter((k) => r[k] != null).map((k) => [k, String(r[k])])))]; }))).replace(/\],"/g, '],\n  "')};\n`);
+
 const HOME = 'https://ohmworklab.pages.dev', DAY = new Date().toISOString().slice(0, 10);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), bare = (h) => String(h ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const cut = (s, n) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/[\s,;:]+\S*$/, '')}…`), low = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
