@@ -181,7 +181,10 @@ appears until the owner approves it on `#/admin`, there are no comments, message
 down until it is checked. `js/bench.js` rebuilds every shared lab from known apparatus and plain settings; a new apparatus must be added
 to its list.
 
-Sharing is off unless `COMMUNITY = "on"` in `wrangler.toml`. Letting people share with each other brings in the UK's Online Safety Act,
+The community page always shows the labs in `js/ready.js`, which we built (pictures in `img/labs/`). "Copy link" puts a whole lab into the
+address after the `#`, so it never reaches the server; `cleanBench` checks it when it is opened.
+
+Sharing with everyone on that page is off unless `COMMUNITY = "on"` in `wrangler.toml`. Letting people share with each other brings in the UK's Online Safety Act,
 so do Ofcom's risk and children's access assessments first.
 
 ## Pages for search engines

@@ -241,7 +241,7 @@ export const BEHAVIOURS = {
       const powered = Math.abs(it.elec?.main?.I || 0) > 0.1;
       if (s.ball === 'held' && !powered && it.parent) {
         // residual magnetism: a short delay before the ball actually falls
-        s.ball = 'falling'; s.fallStart = (w.releaseAt ?? w.t - dt) + 0.004 + Math.random() * 0.005; s.drop = 0;
+        s.ball = 'falling'; it.rt.floor = null; s.fallStart = (w.releaseAt ?? w.t - dt) + 0.004 + Math.random() * 0.005; s.drop = 0;
         w.releaseAt = null;
       }
       if (s.ball === 'falling') {
@@ -250,10 +250,10 @@ export const BEHAVIOURS = {
         s.drop = 0.5 * G * tf * tf;
         const ball = it.obj.userData.ball;
         const rest = it.obj.localToWorld(V(0, it.obj.userData.ballRest, 0));
-        let floor = w.Y + 0.0095, door = null;
+        let floor = (it.rt.floor ??= w.solid.under(rest.x, rest.z, rest.y - 0.0095)) + 0.0095, door = null; // the bench, or the base of the stand
         for (const td of w.all('trapdoor')) {
           const c = td.obj.localToWorld(V(0, td.obj.userData.top, 0));
-          if (!td.state.open && Math.hypot(c.x - rest.x, c.z - rest.z) < 0.035 && c.y + 0.0095 > floor) { floor = c.y + 0.0095; door = td; }
+          if (!td.state.open && Math.hypot(c.x - rest.x, c.z - rest.z) < 0.035 && c.y + 0.0095 > floor - 0.004) { floor = c.y + 0.0095; door = td; }
         }
         const maxDrop = rest.y - floor;
         if (s.drop >= maxDrop) {
@@ -279,7 +279,6 @@ export const BEHAVIOURS = {
   },
 
   trapdoor: {
-    fits: ['clampStand', 'electromagnet'],
     terminals: [{ id: '+', pos: [0.045, 0.036, -0.035] }, { id: '-', pos: [0.045, 0.036, 0.035] }],
     init: () => ({ open: false }),
     apply(it) { it.obj.userData.setOpen(it.state.open); },

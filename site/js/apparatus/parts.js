@@ -1,14 +1,13 @@
 // Pieces that many models share: castings, rods, glassware, wood, coils and labels. It also joins a model's fixed
 // pieces together, so that a detailed model costs the graphics card no more than a plain one.
-import { THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, rodZ, at, group, canvasTexture, panel } from './kit.js';
+import { THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, rodZ, at, group, live, canvasTexture, panel } from './kit.js';
+export { live };
 import { SANS, ridgeGeo } from './panels.js';
 
 export const PI = Math.PI;
 export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // --------------------------------------------------------------- joining
-/** Mark something that moves, changes colour or is hidden later on, so it is left as it is. */
-export const live = (o) => { o.userData.live = true; return o; };
 const loose = (o) => o.userData.live || o.userData.ctl || o.userData.picker || o.userData.noPick || o.userData.soft || o.userData.hull;
 function kindOf(n) {
   const m = n.material, tint = !m.map && !m.transparent; // plain colours are painted onto the corners, so different colours can share one piece

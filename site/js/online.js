@@ -213,7 +213,6 @@ export function refresh() {
   const n = state.here, el = $('#here'); if (el) { el.hidden = !n; el.lastChild.textContent = n === 1 ? 'Just you here right now' : `${n.toLocaleString('en-GB')} people here right now`; }
   const k = $('#kept'); if (k) k.innerHTML = me() ? `<span class="${state.trouble ? 'bad' : ''}">${esc(state.trouble) || `Saved online as <b>${esc(me())}</b>.`}</span> <a href="#/account">Your account</a>` : canJoin() ? `<a class="btn" href="#/account">Sign in to keep your grades</a><span>${esc(state.trouble) || 'They’ll follow you to any device.'}</span>` : '';
   const l = $('#lab-who'); l.hidden = !(canJoin() || me()); l.textContent = me() ? `Saving as ${me()}` : 'Sign in to save'; l.classList.toggle('on', !!me());
-  const c = $('[data-nav=community]'), tch = $('[data-nav=class]'); if (c) { c.hidden = !state.community; tch.hidden = state.community; }
   const a = $('#who'); a.hidden = !(canJoin() || me()); a.textContent = me() || 'Sign in';
 }
 addEventListener('status', refresh);

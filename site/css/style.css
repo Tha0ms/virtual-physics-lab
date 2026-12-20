@@ -510,7 +510,9 @@ table.mini td:not(:first-child) { text-align: right; }
 .insp-write { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: .92rem; font-weight: 600; } .insp-write span { flex: 1 1 100%; }
 #lab.specs .stage::after { content: ""; position: absolute; z-index: 2; pointer-events: none; left: 0; top: 0; right: var(--ir); bottom: var(--ib); border: 5px solid rgba(242,194,48,.75); border-radius: 56px; box-shadow: 0 0 0 60px rgba(21,33,47,.2); }
 #print { display: none; }
-@media (max-width: 1180px) { .site-nav [data-nav="class"], .site-nav [data-feedback] { display: none; } } /* both are in the footer too */
+.labs section > h2 { margin-bottom: 14px; }
+@media (min-width: 1000px) { .lab-grid.ready { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1320px) { .site-nav [data-nav="class"], .site-nav [data-feedback] { display: none; } } /* both are in the footer too */
 @media (max-width: 1000px) { .site-nav [data-nav="leaderboard"] { display: none; } }
 @media (max-width: 880px) { .site-nav #who { display: none; } } /* My progress links to it */
 @media (max-width: 620px) { .site-nav [data-nav="sandbox"] { display: none; } } /* on the home page instead */

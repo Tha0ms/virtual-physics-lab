@@ -28,6 +28,9 @@ export function mesh(geo, material, { shadow = true } = {}) {
   return m;
 }
 
+/** Mark something that moves, changes colour or is hidden later on, so it is left as it is. */
+export const live = (o) => { o.userData.live = true; return o; };
+
 export function box(w, h, d, material, radius = 0) {
   const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, radius > 0.004 ? 4 : 2, Math.min(radius, w / 2, h / 2, d / 2))
                        : new THREE.BoxGeometry(w, h, d);

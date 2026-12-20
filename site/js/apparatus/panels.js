@@ -1,6 +1,6 @@
 // Bench instruments with real controls. Every knob, switch and button you can see does something.
 // A control carries userData.ctl, which interact.js reads: { key, kind: 'knob' | 'toggle' | 'button' | 'slide', label, … }.
-import { THREE, std, metal, plastic, rubber, mesh, box, cyl, rodZ, sphere, at, group, canvasTexture, panel, SHARP } from './kit.js';
+import { THREE, std, metal, plastic, rubber, mesh, box, cyl, rodZ, sphere, at, group, live, canvasTexture, panel, SHARP } from './kit.js';
 
 const PI = Math.PI, SWEEP = 1.5 * PI, MM = 0.001, S = SHARP * 5; // S: pixels for each millimetre of a printed panel
 export const SANS = '"Atkinson Next", "Helvetica Neue", Arial, sans-serif';
@@ -33,19 +33,19 @@ export function ridgeGeo(r, h, n) {
 /** A ridged knob on a skirt, with a spun metal cap and a white line. r in metres. */
 export function dial(ctl, r = 0.014, { colour = 0x1c1f24, cap = 0xc9ced4, capMat = metal(cap, { roughness: 0.28 }) } = {}) {
   const top = r * 0.95, turn = group(mesh(ridgeGeo(r, top, Math.round(18 + r * 900)), plastic(colour, { roughness: 0.5 })), at(rodZ(r * 0.8, 0.0006, capMat, 48), 0, 0, top + 0.0002), at(box(r * 0.11, r * 0.62, 0.0005, std(0xffffff)), 0, r * 0.55, top + 0.0007), at(box(r * 0.11, 0.0008, top * 0.8, std(0xffffff)), 0, r * 1.0, top * 0.5));
-  const g = group(at(rodZ(r * 1.16, 0.0022, plastic(0x2a2e35), 48), 0, 0, 0.0011), turn); turn.position.z = 0.0022;
-  g.userData.ctl = { kind: 'knob', ...ctl }; g.userData.turn = (a) => { turn.rotation.z = a; }; return g;
+  const g = group(at(rodZ(r * 1.16, 0.0022, plastic(0x2a2e35), 48), 0, 0, 0.0011), live(turn)); turn.position.z = 0.0022;
+  g.userData.ctl = { kind: 'knob', r, sweep: 1.5 * Math.PI, ...ctl }; g.userData.turn = (a) => { turn.rotation.z = a; }; return g;
 }
 /** A lit rocker switch. */
 export function rocker(ctl, { w = 0.013, h = 0.021, colour = 0xd2322a } = {}) {
   const m = plastic(colour, { roughness: 0.35, emissive: colour, emissiveIntensity: 0 }), key = group(box(w * 0.8, h * 0.86, 0.006, m, 0.0012), at(box(w * 0.07, h * 0.2, 0.0003, std(0xffffff)), 0, h * 0.24, 0.0031), at(mesh(new THREE.TorusGeometry(w * 0.14, w * 0.035, 8, 28), std(0xffffff)), 0, -h * 0.24, 0.0031));
-  key.position.z = 0.0035; const g = group(box(w, h, 0.003, plastic(0x14161a), 0.001), key);
+  key.position.z = 0.0035; const g = group(box(w, h, 0.003, plastic(0x14161a), 0.001), live(key));
   g.userData.ctl = { kind: 'toggle', ...ctl }; g.userData.set = (on) => { key.rotation.x = on ? -0.2 : 0.2; m.emissiveIntensity = on ? 0.75 : 0; }; g.userData.set(false); return g;
 }
 /** A push button that dips when it is pressed. */
 export function button(ctl, r = 0.0055, colour = 0xd2322a) {
   const cap = group(at(rodZ(r, 0.005, plastic(colour, { roughness: 0.35 }), 40), 0, 0, 0.0025), at(rodZ(r * 0.8, 0.0006, plastic(colour, { roughness: 0.5 }), 40), 0, 0, 0.0053));
-  const g = group(at(rodZ(r * 1.28, 0.0024, metal(0xb4bac2), 48), 0, 0, 0.0012), cap); cap.position.z = 0.0012;
+  const g = group(at(rodZ(r * 1.28, 0.0024, metal(0xb4bac2), 48), 0, 0, 0.0012), live(cap)); cap.position.z = 0.0012;
   g.userData.ctl = { kind: 'button', ...ctl }; g.userData.dip = (k) => { cap.position.z = 0.0012 - 0.0026 * k; }; return g;
 }
 export function lamp(colour, r = 0.0022) { const m = std(colour, { emissive: colour, emissiveIntensity: 0, roughness: 0.2 }), g = group(at(rodZ(r * 1.4, 0.0014, plastic(0x14161a), 28), 0, 0, 0.0007), at(sphere(r, m, 24), 0, 0, 0.0012)); g.userData.live = true; g.userData.set = (on) => { m.emissiveIntensity = on ? 2.2 : 0; m.color.setHex(colour).multiplyScalar(on ? 1 : 0.28); }; g.userData.set(false); return g; }
@@ -114,7 +114,7 @@ export function powerSupply() {
   });
   g.add(at(face, 0, mid, Z)); corners(g, 0.228, 0.106, mid, Z);
   const volts = digits(0.07, 0.022, { places: 4 }), amps = digits(0.07, 0.022, { led: '#37e07a', places: 4 }); g.add(at(volts, -0.069, mid + 0.023, Z), at(amps, -0.069, mid - 0.0095, Z));
-  const V = dial({ key: 'V', label: 'Voltage' }, 0.015), fine = dial({ key: 'V', label: 'Fine voltage', fine: true }, 0.0085), sw = rocker({ key: 'on', label: 'Power' }), over = lamp(0xff3020), on = lamp(0x2fe070);
+  const V = dial({ key: 'V', label: 'Voltage' }, 0.015), fine = dial({ key: 'V', label: 'Fine voltage', fine: true, per: 2.4 }, 0.0085), sw = rocker({ key: 'on', label: 'Power' }), over = lamp(0xff3020), on = lamp(0x2fe070);
   g.add(at(V, 0.006, mid + 0.013, Z), at(fine, 0.052, mid + 0.0085, Z), at(sw, 0.092, mid + 0.017, Z + 0.0015), at(over, -0.094, mid - 0.0285, Z), at(on, -0.094, mid - 0.038, Z), at(jack(0xd2322a), 0.03, 0.028, 0.0895), at(jack(0x17191c), 0.075, 0.028, 0.0895));
   g.userData.setText = (t) => volts.userData.setText(t);
   let last = ''; g.userData.sync = (s, it) => { V.userData.turn((0.75 - (1.5 * s.V) / 12) * PI); fine.userData.turn(-s.V * 2.4); sw.userData.set(s.on); over.userData.set(s.on && s.tripped); on.userData.set(s.on && !s.tripped); const I = Math.abs(it?.elec?.main?.I || 0), a = !s.on ? '' : s.tripped ? 'OL' : `${I.toFixed(2)} A`; if (a !== last) { last = a; amps.userData.setText(a); return true; } return false; };
@@ -131,7 +131,7 @@ export function signalGenerator() {
     frame(c, 72.5, -27, 46, 17, 2.5, '#7b8794'); text(c, 'OUTPUT', 35, -27, 3.4, { colour: ink });
   });
   g.add(at(face, 0, mid, Z)); corners(g, 0.208, 0.077, mid, Z);
-  const d = digits(0.066, 0.021, { places: 5 }), F = dial({ key: 'f', label: 'Frequency', log: true }, 0.0125), fine = dial({ key: 'f', label: 'Fine frequency', fine: true }, 0.008), A = dial({ key: 'amp', label: 'Amplitude' }, 0.009), sw = rocker({ key: 'on', label: 'Output' }, { w: 0.011, h: 0.018 });
+  const d = digits(0.066, 0.021, { places: 5 }), F = dial({ key: 'f', label: 'Frequency', log: true }, 0.0125), fine = dial({ key: 'f', label: 'Fine frequency', fine: true, per: 0.35 }, 0.008), A = dial({ key: 'amp', label: 'Amplitude' }, 0.009), sw = rocker({ key: 'on', label: 'Output' }, { w: 0.011, h: 0.018 });
   g.add(at(d, -0.063, mid + 0.011, Z), at(F, 0.002, mid + 0.008, Z), at(fine, 0.039, mid + 0.006, Z), at(A, 0.07, mid + 0.008, Z), at(sw, 0.095, mid + 0.01, Z + 0.0015), at(jack(0xd2322a), 0.06, 0.018, 0.0995), at(jack(0x17191c), 0.085, 0.018, 0.0995));
   g.userData.setText = d.userData.setText; g.userData.setFreq = (f) => d.userData.setText(`${f.toFixed(1)} Hz`);
   g.userData.sync = (s) => { F.userData.turn((0.75 - 1.5 * (Math.log(s.f) / Math.log(5000))) * PI); fine.userData.turn(-s.f * 0.35); A.userData.turn((0.75 - 0.15 * s.amp) * PI); sw.userData.set(s.on); };

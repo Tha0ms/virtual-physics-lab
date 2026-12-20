@@ -103,10 +103,10 @@ async function route() {
     const l = await openLab(() => mine === token);
     if (!l || mine !== token) return;
     l.sandbox(); tally({ see: 'sandbox' });
-    if (params.lab || params.post) {
+    if (params.lab || params.post || params.ready || params.bench) {
       const b = await (await import('./labs.js')).fetchLab(params); if (mine !== token) return;
       history.replaceState(history.state, '', '#/sandbox'); // so reloading doesn't undo any changes
-      if (b.gone) toast('That lab isn’t there any more.'); else { l.openBench(b); title = b.name; }
+      if (b.gone) toast(b.why || 'That lab isn’t there any more.'); else { l.openBench(b); title = b.name; }
     }
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: false });
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {

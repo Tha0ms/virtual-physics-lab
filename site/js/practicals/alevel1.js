@@ -312,7 +312,7 @@ export const rp3 = {
     },
     {
       title: 'Put the trapdoor directly under the ball',
-      text: '<p>Place the <b>trapdoor</b> on the bench so its flap is directly below the ball.</p>',
+      text: '<p>Stand the <b>trapdoor</b> on the base of the clamp stand, so its flap is directly below the ball.</p>',
       hint: 'Look from the front and from the side to check it is directly underneath.',
       check: (c) => {
         const em = c.find('electromagnet'), td = c.find('trapdoor');
@@ -351,8 +351,9 @@ export const rp3 = {
       demo: async (c) => {
         const st = c.item('stand'), em = c.item('em'), t = c.item('timer'), d = c.item('door');
         for (const h of [0.72, 0.62, 0.52, 0.42, 0.32]) {
-          c.set(st, 'h', h);
-          const row = { h: round(h - 0.103 + gauss() * 0.001, 0.001) };
+          c.set(st, 'h', h); await c.wait(150); // the magnet has to get there first
+          const drop = em.obj.localToWorld(V(0, em.obj.userData.ballRest, 0)).y - 0.0095 - d.obj.localToWorld(V(0, d.obj.userData.top, 0)).y; // from the bottom of the ball to the flap
+          const row = { h: round(drop + gauss() * 0.001, 0.001) };
           for (const k of ['t1', 't2', 't3']) {
             c.set(t, 'magnet', true); await c.wait(150);
             em.state.ball = 'held'; em.state.drop = 0; c.set(d, 'open', false);

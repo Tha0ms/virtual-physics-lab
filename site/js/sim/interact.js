@@ -4,6 +4,7 @@ import { LEAD_COLOURS } from './world.js';
 import { Hand } from '../hand.js';
 import { DOOR } from '../room.js';
 
+const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); // the short way round
 const findControls = (o) => { const l = []; o.traverse((n) => { if (n.userData.ctl && n.userData.ctl.kind !== 'slide') l.push(n); }); return l; };
 
 export class Interact {
@@ -139,7 +140,7 @@ export class Interact {
       this.lab.controls.enabled = false;
       this.lab.tween = null;
     }
-    if (hit?.ctl) { this.turn = { ...hit, x: e.clientX, y: e.clientY, at: this.level(hit), moved: 0 }; if (hit.ctl.kind === 'button') { hit.part.userData.dip?.(1); this.lab.invalidate(); } return; }
+    if (hit?.ctl) { this.turn = { ...hit, x: e.clientX, y: e.clientY, at: this.level(hit), moved: 0, round: 0, bend: 0 }; if (hit.ctl.kind === 'knob') this.spot(this.turn, e); if (hit.ctl.kind === 'button') { hit.part.userData.dip?.(1); this.lab.invalidate(); } return; }
     if (hit?.item) {
       const p = this.benchPoint(e) || hit.item.obj.position.clone();
       const wp = new THREE.Vector3(); hit.item.obj.getWorldPosition(wp);
@@ -164,10 +165,31 @@ export class Interact {
     const { item, ctl } = hit, c = this.world.setting(item, ctl.key); if (!c) return;
     if (ctl.detents) this.turnTo(hit, this.level(hit) + way / (ctl.detents.length - 1)); else if (ctl.log) this.turnTo(hit, this.level(hit) + way * 0.02); else this.world.set(item, ctl.key, item.state[ctl.key] + way * c.step * (ctl.fine || c.max - c.min < 60 * c.step ? 1 : 5));
   }
+  /** Where the pointer is on the face of a knob, and how far it has gone round it since the knob was grabbed (clockwise is up). */
+  spot(t, e) {
+    const V3 = THREE.Vector3, o = t.part.getWorldPosition(new V3()), n = new V3(0, 0, 1).transformDirection(t.part.matrixWorld); this.setNdc(e);
+    const p = this.raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, o), new V3()); if (!p) return null; t.part.worldToLocal(p);
+    const far = Math.hypot(p.x, p.y), a = Math.atan2(p.x, p.y); if (far > t.ctl.r * 0.3) { if (t.a !== undefined) t.round += wrap(a - t.a); t.a = a; }
+    if (!t.p0) { const s = this.lab.toScreen(o), q = this.lab.toScreen(t.part.localToWorld(new V3(t.ctl.r, 0, 0))); t.p0 = p; t.big = Math.hypot(q.x - s.x, q.y - s.y); }
+    return (t.p = p);
+  }
+  /** Is this drag going round the knob, like turning a real one, or straight across it? */
+  goingRound(t, e) {
+    if (t.way === 'round') return true; const p0 = t.p0, p = t.p; if (!p0 || !p) return false;
+    if (!t.way) { const dx = p.x - p0.x, dy = p.y - p0.y, far = Math.hypot(p0.x, p0.y); t.way = t.big > 13 && far > t.ctl.r * 0.45 && Math.abs(dx * p0.y - dy * p0.x) > Math.abs(dx * p0.x + dy * p0.y) ? 'round' : 'straight'; }
+    const g = t.trail ||= { x: t.x, y: t.y }, ex = e.clientX - g.x, ey = e.clientY - g.y;
+    if (Math.hypot(ex, ey) > 4) { const h = Math.atan2(ey, ex), b = g.h === undefined ? 0 : wrap(h - g.h); t.bend = Math.abs(b) > 2 ? 0 : t.bend + b; t.trail = { x: e.clientX, y: e.clientY, h }; } // straight back again isn't a bend
+    if (Math.abs(t.bend) > 0.7 && Math.abs(t.round) > 0.45) t.way = 'round';
+    return t.way === 'round';
+  }
   turning(e) {
+    if (this.turn.ctl.kind === 'knob') this.spot(this.turn, e);
     const t = this.turn, dx = e.clientX - t.x, dy = t.y - e.clientY; t.moved = Math.max(t.moved, Math.hypot(dx, dy)); if (t.moved < 4) return;
     const { ctl, item } = t, c = this.world.setting(item, ctl.key), slow = e.shiftKey ? 0.2 : 1;
-    if (ctl.kind === 'knob') this.turnTo(t, ctl.fine ? t.at + Math.round(((dx + dy) * slow) / 7) * c.step : t.at + ((dx + dy) * slow) / 260);
+    if (ctl.kind === 'knob' && this.goingRound(t, e)) { // the white line follows the pointer
+      if (ctl.fine) this.turnTo(t, t.at + (t.round * slow) / ctl.per);
+      else { const f = Math.min(1, Math.max(0, t.at + (t.round * slow) / ctl.sweep)); t.round = ((f - t.at) * ctl.sweep) / slow; this.turnTo(t, f); } // it stops dead at the end, and comes straight back
+    } else if (ctl.kind === 'knob') this.turnTo(t, ctl.fine ? t.at + Math.round(((dx + dy) * slow) / 7) * c.step : t.at + ((dx + dy) * slow) / 260);
     else if (ctl.kind === 'slide') { // follow the pointer along the rail, as it looks on the screen
       const V = THREE.Vector3, a = t.part.getWorldPosition(new V()), q = item.obj.getWorldQuaternion(new THREE.Quaternion()), b = a.clone().add(new V(ctl.axis === 'x' ? 0.1 : 0, ctl.axis === 'y' ? 0.1 : 0, 0).applyQuaternion(q)), p = this.lab.toScreen(a), r = this.lab.toScreen(b), ux = r.x - p.x, uy = r.y - p.y, n = ux * ux + uy * uy, m = ((dx * ux - dy * uy) / Math.max(n, 400)) * 0.1 * slow;
       this.turnTo(t, t.at + m / (ctl.axis === 'x' ? 0.2 : c.max - c.min));
@@ -178,8 +200,18 @@ export class Interact {
     const t = this.turn; this.turn = null; this.downAt = null; this.lab.controls.enabled = true; const { ctl, item, part } = t;
     if (ctl.kind === 'button') { part.userData.dip?.(0); if (t.moved < 12 && !this.world.press(item, ctl.press)) this.toast('That button does nothing just now.'); }
     else if (t.moved < 5 && ctl.kind === 'toggle') this.world.set(item, ctl.key, ctl.values ? ctl.values[(ctl.values.indexOf(item.state[ctl.key]) + 1) % ctl.values.length] : !item.state[ctl.key]);
+    else if (t.moved < 5 && ctl.kind === 'knob' && t.big > 11 && this.mark(item, t.point)) { /* turned to the mark that was clicked */ }
     else if (t.moved < 5 && ctl.kind === 'knob') this.nudge(t, part.worldToLocal(t.point.clone()).x >= 0 ? 1 : -1); // click its right side to turn it up, left to turn it down
     this.lab.invalidate();
+  }
+  /** Clicking a range printed round a dial turns the dial to it. */
+  mark(item, point) {
+    for (const c of (item.ctls ||= findControls(item.obj))) {
+      const { r, reach, sweep, detents } = c.userData.ctl; if (!reach) continue; const p = c.worldToLocal(point.clone()), far = Math.hypot(p.x, p.y); if (far < r * 1.16 || far > reach || Math.abs(p.z) > 0.012) continue;
+      let a = Math.atan2(p.x, p.y); if (a < -0.5 * (sweep / (detents.length - 1))) a += 2 * Math.PI; const i = Math.round((a / sweep) * (detents.length - 1)); if (i >= detents.length) continue;
+      this.world.set(item, c.userData.ctl.key, detents[i]); this.lab.invalidate(); return true;
+    }
+    return false;
   }
   wheel(e) {
     if (!this.enabled || this.watching || !this.over?.ctl || !['knob', 'slide'].includes(this.over.ctl.kind) || !this.world.items.has(this.over.item.uid)) return;
@@ -372,7 +404,7 @@ export class Interact {
     if (hit?.stock) { this.stock.toggle(hit.stock.unit); return; }
     if (hit?.terminal) return this.clickTerminal(hit.terminal);
     if (this.wiring) { this.cancelWiring(); return; }
-    if (hit?.item) return this.select({ item: hit.item });
+    if (hit?.item) { this.mark(hit.item, hit.point); return this.select({ item: hit.item }); }
     if (hit?.lead) return this.select({ lead: hit.lead });
     if (e.target === this.lab.renderer.domElement) this.select(null);
   }

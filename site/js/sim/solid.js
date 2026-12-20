@@ -3,7 +3,7 @@
 // there is a flat enough surface and they are balanced on it.
 import * as THREE from 'three';
 
-const GAP = 0.0012, SLOP = 0.0025, FLAT = 0.0009; // metres: the gap left between things, how far they may touch, and the smallest top that can hold something up
+const GAP = 0.0012, SLOP = 0.0025, FLAT = 0.0009, FEET = 0.006; // metres: the gap left between things, how far they may touch, the smallest top that can hold something up, and the gap under rubber feet, which nothing fits into
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), INV = new THREE.Matrix4();
 const CURVY = /Torus|Tube|Lathe|Extrude|Shape/;
 
@@ -15,9 +15,13 @@ function pieces(geo) {
   let out = [b.clone()];
   if (CURVY.test(geo.type) && big > 0.09) {
     const cell = Math.max(0.012, big / 9), cells = new Map(), p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      V.fromBufferAttribute(p, i); const k = `${Math.floor((V.x - b.min.x) / cell)},${Math.floor((V.y - b.min.y) / cell)},${Math.floor((V.z - b.min.z) / cell)}`;
-      (cells.get(k) || cells.set(k, new THREE.Box3()).get(k)).expandByPoint(V);
+    const add = (v) => { const k = `${Math.floor((v.x - b.min.x) / cell)},${Math.floor((v.y - b.min.y) / cell)},${Math.floor((v.z - b.min.z) / cell)}`; (cells.get(k) || cells.set(k, new THREE.Box3()).get(k)).expandByPoint(v); };
+    for (let i = 0; i < p.count; i++) add(V.fromBufferAttribute(p, i));
+    // a plain side, such as a can's, has corners only at its ends, so fill in along its long triangles too
+    const ix = geo.index, n = ix ? ix.count : p.count, t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let i = 0; i + 2 < n; i += 3) {
+      t.forEach((v, j) => v.fromBufferAttribute(p, ix ? ix.getX(i + j) : i + j)); const long = Math.max(t[0].distanceTo(t[1]), t[1].distanceTo(t[2]), t[2].distanceTo(t[0])), m = Math.ceil(long / cell); if (long < cell) continue;
+      for (let u = 0; u <= m; u++) for (let v = 0; u + v <= m; v++) add(V.copy(t[0]).multiplyScalar(1 - (u + v) / m).addScaledVector(t[1], u / m).addScaledVector(t[2], v / m));
     }
     out = [...cells.values()];
   }
@@ -85,7 +89,7 @@ export class Solids {
     // drop anything completely inside something bigger: screws, labels and knobs add nothing
     const keep = out.filter((a, i) => !out.some((b, j) => j !== i && b.min.x <= a.min.x + 1e-4 && b.max.x >= a.max.x - 1e-4 && b.min.y <= a.min.y + 1e-4 && b.max.y >= a.max.y - 1e-4 && b.min.z <= a.min.z + 1e-4 && b.max.z >= a.max.z - 1e-4 && (j < i || !a.equals(b))));
     const base = Number.isFinite(own) ? own : 0;
-    return { base, yaw, list: keep.map((b) => ({ cx: (b.min.x + b.max.x) / 2, cz: (b.min.z + b.max.z) / 2, hx: (b.max.x - b.min.x) / 2, hz: (b.max.z - b.min.z) / 2, y0: b.min.y - base, y1: b.max.y - base })) };
+    return { base, yaw, list: keep.map((b) => ({ cx: (b.min.x + b.max.x) / 2, cz: (b.min.z + b.max.z) / 2, hx: (b.max.x - b.min.x) / 2, hz: (b.max.z - b.min.z) / 2, y0: b.min.y - base < FEET ? Math.min(0, b.min.y - base) : b.min.y - base, y1: b.max.y - base })) };
   }
 
   /** The same, as it would be with its lowest point at height y. */
@@ -127,6 +131,16 @@ export class Solids {
       if (best) return best;
     }
     return here;
+  }
+
+  /** The height of whatever something falling straight down at (x, z) from height y would land on. */
+  under(x, z, y) {
+    let top = this.w.Y;
+    for (const o of this.w.all()) {
+      if (o.parent || o.lifted || this.w.B(o).edge) continue; const p = this.parts(o);
+      for (const q of this.at(p, o.obj.position.x, o.obj.position.y + p.base, o.obj.position.z)) { const [u, v] = spin(x - q.x, z - q.z, -q.yaw); if (q.y1 < y && q.y1 > top && Math.abs(u) <= q.hx && Math.abs(v) <= q.hz) top = q.y1; }
+    }
+    return top;
   }
 
   /** Is it inside anything where it is now? */
