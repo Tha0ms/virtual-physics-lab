@@ -82,7 +82,7 @@ export function playFault(screen, f, q) {
     $('.clock', box).textContent = secs(t);
     const key = w.leads.map((l) => `${l.a.uid}${l.a.id}${l.b.uid}${l.b.id}`).join(); if (key !== wires) { wires = key; seen = {}; held = 0; }
     let ok = false; try { ok = !screen.interact.drag && f.done(w, Object.fromEntries(f.names.map((n, i) => [n, w.get(i + 1)])), seen); } catch { /* something it needs is in the cupboard */ }
-    held = ok ? held + 1 : 0; if (held >= 4) won();
+    held = ok ? held + 1 : 0; if (held >= (f.keeps || 4)) won(); // keeps: how many looks in a row it has to be right for
   }, 150);
   stop = () => { clearInterval(tick); box.hidden = true; box.innerHTML = ''; };
   box.hidden = false; draw(); screen.layout(false); screen.lab.focus(screen.session.wholeView(), { duration: 0 });
