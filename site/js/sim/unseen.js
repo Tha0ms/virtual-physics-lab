@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { hangingMass, forceOnYoke } from './behaviours.js';
 import { MU } from './behaviours2.js';
+import { Motes } from './motes.js';
 
 const G = 9.81, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), MOST = 900, GAP = 0.026;
 const RED = 0xe2382d, BLUE = 0x2f7fe0, GREEN = 0x1f9d57, ORANGE = 0xf08a1c, PURPLE = 0x8b46d6;
-const newtons = (F) => `${F >= 10 ? F.toFixed(1) : F >= 0.1 ? F.toFixed(2) : F.toFixed(3)} N`;
+const newtons = (F) => `${F >= 10 ? F.toFixed(1) : F >= 0.1 ? F.toFixed(2) : F.toFixed(3)} N`.replace(/^0\.00\d N$/, `${(F * 1000).toFixed(2)} mN`);
 
 /** The current in every lead, from its first end to its second. Leads side by side share it equally. */
 export function leadCurrents(w) {
@@ -30,7 +31,7 @@ export function leadCurrents(w) {
 
 /** The forces on things that hang, swing, roll or fall: [{ at, F: vector in newtons, name, colour }], and the energy stores of whatever is moving. */
 export function mechanics(w) {
-  const forces = [], energy = [], put = (at, F, name, colour) => { if (F.length() > 0.002) forces.push({ at, F, name, colour }); };
+  const forces = [], energy = [], put = (at, F, name, colour) => { if (F.length() > 0.002) forces.push({ at, F, name, colour }); }, tiny = (at, F, name, colour) => { if (F.length() > 2e-6) forces.push({ at, F, name, colour, small: true }); };
   for (const it of w.items.values()) {
     const s = it.state;
     if ((it.type === 'spring' || it.type === 'newtonMeter') && it.parent) {
@@ -64,6 +65,9 @@ export function mechanics(w) {
         energy.push({ it, what: mh ? 'Trolley and hanging mass' : 'Trolley', stores: [['Kinetic', ke, ORANGE], ['Gravitational', pull * far, BLUE], ['Thermal', Math.max(0, warm), RED]] });
       }
     }
+    if (it.type === 'viscosityTube' && s.dropping) { // as it speeds up, the drag grows until the three balance
+      const rad = s.d / 2000, vol = (4 / 3) * Math.PI * rad ** 3, p = it.obj.localToWorld(V(0, s.y, 0)), far = 0.012; tiny(p, V(0, -7800 * vol * G, 0), 'Weight', RED); tiny(p.clone().add(V(-far, 0, 0)), V(0, 1260 * vol * G, 0), 'Upthrust', BLUE); tiny(p.clone().add(V(far, 0, 0)), V(0, 6 * Math.PI * 1.4 * rad * s.v, 0), 'Drag', ORANGE);
+    }
     if (it.type === 'magnetYoke') {
       const F = forceOnYoke(w, it); if (Math.abs(F) > 1e-4) { const p = it.obj.localToWorld(V(0, it.obj.userData.gapY, 0)); forces.push({ at: p, F: V(0, -F, 0), name: 'Force on the wire', colour: GREEN, small: true }, { at: it.obj.localToWorld(V(0.05, 0.03, 0)), F: V(0, F, 0), name: 'Force on the magnets', colour: PURPLE, small: true }); }
     }
@@ -83,10 +87,11 @@ export class Unseen {
     Object.assign(this, { w: world, lab, labels, key, on: false, phase: 0, lines: new Map(), arrows: [], tags: [], fields: new Map() });
     this.group = new THREE.Group(); this.group.visible = false; lab.scene.add(this.group);
     this.beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0042, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd21f, toneMapped: false }), MOST); this.beads.frustumCulled = false; this.beads.count = 0; this.group.add(this.beads);
+    this.motes = new Motes(world, this.group);
     lab.tick((dt) => this.tick(dt), { workspace: false }); lab.afterDraw.add(() => this.place());
   }
   show(on) { this.on = on; this.group.visible = on; this.said = ''; if (!on) { this.clear(); this.key.hidden = true; } this.lab.invalidate(); }
-  clear() { this.labels.replaceChildren(); this.tags = []; this.arrows.forEach((a) => { a.visible = false; }); }
+  clear() { this.labels.replaceChildren(); this.tags = []; this.arrows.forEach((a) => { a.visible = false; }); this.motes.clear(); }
 
   /** Points along a lead, evenly spaced, worked out again only when it moves. */
   path(l) {
@@ -102,6 +107,7 @@ export class Unseen {
       for (let d = (((l.run || 0) % GAP) + GAP) % GAP; d < p.len && n < MOST; d += GAP) { const f = (d / p.len) * (p.length - 1), k = Math.min(p.length - 2, Math.floor(f)), q = p[k].clone().lerp(p[k + 1], f - k); M.makeTranslation(q.x, q.y, q.z); this.beads.setMatrixAt(n++, M); }
     }
     this.beads.count = n; this.beads.instanceMatrix.needsUpdate = true; if (n && !still) this.lab.invalidate();
+    const dots = this.motes.tick(dt, still); if (dots.moving || dots.gas + dots.rays + dots.sound + dots.heat !== this.shown) { this.shown = dots.gas + dots.rays + dots.sound + dots.heat; this.lab.invalidate(); }
     if (this.lines.size > 300) this.lines.clear();
     const { forces, energy } = mechanics(w), top = Math.max(0.0001, ...forces.filter((f) => !f.small).map((f) => f.F.length())), tiny = Math.max(0.0001, ...forces.filter((f) => f.small).map((f) => f.F.length()));
     forces.forEach((f, i) => {
@@ -110,7 +116,7 @@ export class Unseen {
     });
     for (let i = forces.length; i < this.arrows.length; i++) this.arrows[i].visible = false;
     const key = forces.map((f) => f.name).join(); if (key !== this.tagged) { this.tagged = key; this.labels.replaceChildren(...forces.map((f) => { const e = document.createElement('span'); e.style.setProperty('--c', `#${f.colour.toString(16).padStart(6, '0')}`); return e; })); this.lab.invalidate(); }
-    this.forces = forces; const now = performance.now(); if (now - (this.wrote || 0) > 110) { this.wrote = now; forces.forEach((f, i) => { const t = `${f.name} ${newtons(f.F.length())}`, e = this.labels.children[i]; if (e && e.textContent !== t) { e.textContent = t; this.lab.invalidate(); } }); this.card(energy, { flows, ac, forces: forces.length }); }
+    this.forces = forces; const now = performance.now(); if (now - (this.wrote || 0) > 110) { this.wrote = now; forces.forEach((f, i) => { const t = `${f.name} ${newtons(f.F.length())}`, e = this.labels.children[i]; if (e && e.textContent !== t) { e.textContent = t; this.lab.invalidate(); } }); this.card(energy, { flows, ac, forces: forces.length, ...dots }); }
     this.field();
   }
   /** Magnetic field: straight across the gap between the magnets, and looping through a coil. */
@@ -131,11 +137,11 @@ export class Unseen {
     for (const [uid, f] of this.fields) if (!seen.has(uid)) { f.removeFromParent(); f.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.fields.delete(uid); this.lab.invalidate(); }
   }
   /** What is on show, and bars for the energy stores. The bars add up to the energy there is. */
-  card(energy, { flows, ac, forces }) {
+  card(energy, { flows, ac, forces, gas, rays, sound, heat }) {
     const e = energy[0], total = e ? e.stores.reduce((t, s) => t + Math.max(0, s[1]), 0) : 0, has = (t) => [...this.w.items.values()].some((i) => i.type === t), field = has('magnetYoke') || [...this.fields.keys()].length > 0;
-    const lines = [flows && '<li><i class="dot"></i>Current, from + to −. Faster dots mean more.</li>', ac && '<li><i class="dot"></i>Alternating current, slowed right down.</li>', forces && '<li><i class="arr"></i>Forces. Longer arrows are bigger.</li>', field && '<li><i class="fld"></i>Magnetic field lines.</li>'].filter(Boolean).join('');
+    const lines = [flows && '<li><i class="dot"></i>Current, from + to −. Faster dots mean more.</li>', ac && '<li><i class="dot"></i>Alternating current, slowed right down.</li>', forces && '<li><i class="arr"></i>Forces. Longer arrows are bigger.</li>', field && '<li><i class="fld"></i>Magnetic field lines.</li>', gas && '<li><i class="dot" style="background:#35d6ff"></i>Gas particles. Always the same number, and faster when hotter (more than in real life, so you can see it).</li>', rays && '<li><i class="dot" style="background:#ff4fd8"></i>Gamma rays. Lead stops some of them.</li>', sound && '<li><i class="dot" style="background:#5fe08a"></i>Air carrying the sound, slowed down. The spacing between squashed parts is the real wavelength.</li>', heat && '<li><i class="dot" style="background:#ff6a2b"></i>Infrared. More comes from dull, dark faces.</li>'].filter(Boolean).join('');
     const shape = `${lines}|${e ? e.what + e.stores.map((s) => s[0]) : ''}`;
-    if (shape !== this.said) { this.said = shape; this.key.hidden = false; this.key.innerHTML = lines || e ? `<ul>${lines}</ul>${e ? `<h3>${e.what}: energy stores</h3>${e.stores.map(([n, , c]) => `<p><span>${n}</span><b><i style="--c:#${c.toString(16).padStart(6, '0')}"></i></b></p>`).join('')}` : ''}` : '<p class="nil">Nothing to show yet. Complete a circuit, or hang a mass on a spring.</p>'; }
+    if (shape !== this.said) { this.said = shape; this.key.hidden = false; this.key.innerHTML = lines || e ? `<ul>${lines}</ul>${e ? `<h3>${e.what}: energy stores</h3>${e.stores.map(([n, , c]) => `<p><span>${n}</span><b><i style="--c:#${c.toString(16).padStart(6, '0')}"></i></b></p>`).join('')}` : ''}` : '<p class="nil">Nothing to show yet. Try a circuit, a mass on a spring, a gas, a loudspeaker or a gamma source.</p>'; }
     if (e && total > 0) this.key.querySelectorAll('p b i').forEach((b, i) => { b.style.transform = `scaleX(${(Math.max(0, e.stores[i][1]) / total).toFixed(3)})`; });
   }
   place() {
