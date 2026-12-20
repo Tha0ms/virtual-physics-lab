@@ -184,8 +184,9 @@ to its list.
 The community page always shows the labs in `js/ready.js`, which we built (pictures in `img/labs/`). "Copy link" puts a whole lab into the
 address after the `#`, so it never reaches the server; `cleanBench` checks it when it is opened.
 
-Sharing with everyone on that page is off unless `COMMUNITY = "on"` in `wrangler.toml`. Letting people share with each other brings in the UK's Online Safety Act,
-so do Ofcom's risk and children's access assessments first.
+Sharing with everyone on that page needs `COMMUNITY = "on"` in `wrangler.toml` (on since 20 December 2026); set it to "off" to hide shared
+labs at once. Letting people share with each other brings in the UK's Online Safety Act, so keep Ofcom's risk and children's access
+assessments up to date.
 
 ## Pages for search engines
 

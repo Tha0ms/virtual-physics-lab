@@ -12,4 +12,4 @@ database_id = "6a2388fd-1b91-4211-b960-f825e6107aea"
 # From Google Cloud (project ohmwork-lab). It is public, not a secret. Empty it to hide signing in.
 GOOGLE_CLIENT_ID = "506062643408-69s0qtju3hqgdngs7pvj246ro41pkh2n.apps.googleusercontent.com"
 # Sharing labs on the community page: "on" or "off". The owner can always preview it. See the README before switching it on.
-COMMUNITY = "off"
+COMMUNITY = "on"
