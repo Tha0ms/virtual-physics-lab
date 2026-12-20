@@ -16,7 +16,7 @@ import { returning, start, refresh, me, joinFirst, tally } from './online.js';
 import { TOPIC_LOOK, TOPIC_OF } from './practicals/specs.js';
 import { homePage, libraryPage, startPage, notFoundPage } from './pages.js';
 const people = (name) => async (...a) => (await import('./people.js'))[name](...a);
-const PAGES = { admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, labs: async (...a) => (await import('./labs.js')).labsPage(...a), community: async (...a) => (await import('./labs.js')).communityPage(...a), revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
+const PAGES = { challenges: async (...a) => (await import('./challenges.js')).challengesPage(...a), admin: async (...a) => (await import('./admin.js')).adminPage(...a), account: async (...a) => (await import('./account.js')).accountPage(...a), leaderboard: async (...a) => (await import('./compete.js')).leaderboardPage(...a), practicals: libraryPage, labs: async (...a) => (await import('./labs.js')).labsPage(...a), community: async (...a) => (await import('./labs.js')).communityPage(...a), revise: async (...a) => (await import('./revise.js')).revisePage(...a), progress: people('progressPage'), class: people('classPage'), set: people('setPage'), privacy: people('privacyPage'), safety: people('safetyPage'), terms: people('termsPage') };
 
 const page = $('#page'), labEl = $('#lab');
 let lab = null;
@@ -79,7 +79,7 @@ let here = null;
 
 let token = 0;
 /** Every page has its own colour; a practical has its topic's. */
-const TONES = { practicals: 'green', revise: 'red', leaderboard: 'violet', progress: 'blue', class: 'green', labs: 'magenta', community: 'magenta', privacy: 'blue', safety: 'orange', terms: 'blue', admin: 'blue' };
+const TONES = { practicals: 'green', revise: 'red', leaderboard: 'violet', progress: 'blue', class: 'green', labs: 'magenta', community: 'magenta', challenges: 'orange', privacy: 'blue', safety: 'orange', terms: 'blue', admin: 'blue' };
 function paint(section, id) {
   const tone = (section === 'practical' && TOPIC_LOOK[TOPIC_OF[id]]?.[1]) || (Object.hasOwn(TONES, section) && TONES[section]) || 'yellow';
   document.body.dataset.tone = tone; $('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--band').trim();
@@ -109,6 +109,10 @@ async function route() {
       if (b.gone) toast(b.why || 'That lab isn’t there any more.'); else { l.openBench(b); title = b.name; }
     }
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: false });
+  } else if (section === 'challenges' && id === 'fault' && mode) {
+    paint('challenges'); const c = await import('./challenges.js'), f = c.findFault(mode); if (!f) { location.replace('#/challenges'); return; }
+    const l = await openLab(() => mine === token); if (!l || mine !== token) return;
+    c.playFault(l, f, params); title = f.title;
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {
     paint(section, id); const l = await openLab(() => mine === token, mode === 'demo');
     if (!l || mine !== token) return;
@@ -117,7 +121,7 @@ async function route() {
     title = p.title; tally({ open: id, watch: mode === 'demo' });
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: true });
   } else {
-    paint(section, id); leaveLab(['practicals', 'leaderboard', 'revise', 'labs', 'community'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
+    paint(section, id); leaveLab(['practicals', 'leaderboard', 'revise', 'labs', 'community', 'challenges'].includes(section) ? 'library' : section === 'practical' ? 'start' : 'home');
     const render = Object.hasOwn(PAGES, section) ? PAGES[section] : section === 'practical' && id ? startPage : !section || section === 'home' ? homePage : notFoundPage;
     title = await render(page, section === 'practical' ? id : params, () => mine === token);
     if (mine !== token) return;

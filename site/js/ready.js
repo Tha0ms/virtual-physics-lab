@@ -1,6 +1,6 @@
 // Labs we built ourselves, for the community page. Each opens on the sandbox bench, wired up and working.
 // things: { name: [apparatus, x, z, settings, held by] }. wires: 'name.terminal name.terminal colour'.
-const lab = (id, title, topic, about, things, wires) => {
+export const lab = (id, title, topic, about, things, wires) => {
   const names = Object.keys(things), uid = (n) => names.indexOf(n) + 1, end = (s) => { const [n, t] = s.split('.'); return { uid: uid(n), id: t }; };
   const items = names.map((n) => { const [type, x, z, state = {}, held] = things[n]; return { uid: uid(n), type, x, z, yaw: 0, state, parent: held ? { uid: uid(held.split('.')[0]), socket: held.split('.')[1] } : null }; });
   return { id, title, topic, about, bench: { v: 1, specs: false, items, leads: wires.map((w) => { const [a, b, color = 'red'] = w.split(' '); return { a: end(a), b: end(b), color }; }) } };

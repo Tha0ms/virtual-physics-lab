@@ -1,7 +1,7 @@
 // The parts that need the server: how many people are here, and saving work to an account.
 // Everything still works without it. Signing in is optional, and work is always kept in this browser too.
 import { $, esc, store, parse, ONLINE } from './ui.js';
-import { quicker } from './stats.js';
+import { quicker, better } from './stats.js';
 
 const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -82,8 +82,9 @@ const stronger = (a, b) => !!a && (!b || a.mark > b.mark || (a.mark === b.mark &
 function join(k, newer, older) {
   const a = parse(newer), b = parse(older); if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return newer;
   if (k === 'vpl-stats') {
-    const top = (x) => Math.max(+a[x] || 0, +b[x] || 0), best = !a.best ? b.best : !b.best ? a.best : quicker(a.best, b.best) ? a.best : b.best;
-    return JSON.stringify({ ...a, reads: top('reads'), first: top('first'), races: top('races'), wins: top('wins'), best: best || null, days: [...new Set([...(a.days || []), ...(b.days || [])])].sort((x, y) => x - y).slice(-400) });
+    const top = (x) => Math.max(+a[x] || 0, +b[x] || 0), best = !a.best ? b.best : !b.best ? a.best : quicker(a.best, b.best) ? a.best : b.best, faults = { ...(b.faults || {}) };
+    for (const [id, r] of Object.entries(a.faults || {})) if (Array.isArray(r) && better(r, Array.isArray(faults[id]) ? faults[id] : null)) faults[id] = r;
+    return JSON.stringify({ ...a, reads: top('reads'), first: top('first'), races: top('races'), wins: top('wins'), best: best || null, faults, days: [...new Set([...(a.days || []), ...(b.days || [])])].sort((x, y) => x - y).slice(-400) });
   }
   if (k.startsWith('vpl-prac-') && stronger(b.report?.best, a.report?.best)) return JSON.stringify({ ...a, report: { ...(a.report || {}), best: b.report.best } });
   return newer;

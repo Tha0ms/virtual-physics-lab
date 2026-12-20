@@ -142,6 +142,7 @@ export class LabScreen {
   leave() {
     this.comeBack();
     this.interact.putBack();
+    this.endChallenge();
     this.save();
     this.instruments.close();
     this.interact.putBack(); this.cupboards.closeAll();
@@ -155,11 +156,12 @@ export class LabScreen {
     this.lab.setActive(false);
   }
 
-  save() { if (this.mode === 'sandbox') this.saveSandbox(); else this.session.save(true); }
+  save() { if (this.mode === 'sandbox') this.saveSandbox(); else if (this.mode !== 'challenge') this.session.save(true); }
   saveSandbox() { if (this.mode === 'sandbox') store.set(SANDBOX_KEY, JSON.stringify(this.world.serialize())); }
 
   sandbox() {
     this.comeBack();
+    this.endChallenge();
     if (this.mode === 'sandbox') return;
     this.interact.putBack();
     if (this.mode) { this.save(); this.session.stop(); }
@@ -181,10 +183,23 @@ export class LabScreen {
     this.tray();
   }
 
+  /** A challenge on the bench. The sandbox and practicals are left as they were. load: puts the things out. */
+  challenge(title, load) {
+    this.comeBack(); this.interact.putBack();
+    if (this.mode) { this.save(); this.session.stop(); }
+    this.interact.select(null); this.interact.cancelWiring(); this.setSpeed(1); this.closeStock(); this.instruments.close(); this.cupboards.closeAll();
+    this.mode = null; load(); this.mode = 'challenge';
+    this.guide(false, false); this.topDown(false, false); this.lab.focus(this.session.wholeView(), { duration: 0 });
+    $('#crumbs').innerHTML = `<a href="#/challenges" class="up">Back</a><a href="#/challenges">Challenges</a><span aria-hidden="true">/</span><b class="here" aria-current="page">${esc(title)}</b>`;
+    $('#btn-save').hidden = true; $('#help-level').hidden = true; $('#btn-guide').hidden = true; $('#lab').classList.add('challenging');
+    this.tray();
+  }
+  endChallenge() { if (this.mode !== 'challenge') return; $('#lab').classList.remove('challenging'); import('./challenges.js').then((c) => { if (this.mode !== 'challenge') c.endFault(); }); this.mode = null; }
+
   async practical(id, mode) {
     const p = byPracticalId[id];
     if (!p) return null;
-    this.comeBack();
+    this.comeBack(); this.endChallenge();
     if (this.mode === 'practical' && this.session.p === p) { if (mode !== this.session.mode) { this.interact.putBack(); this.interact.select(null); this.instruments.close(); this.setSpeed(1); this.session.setMode(mode); } $('#mode-select').value = mode; this.tray(); return p; }
     this.interact.putBack();
     this.save();
