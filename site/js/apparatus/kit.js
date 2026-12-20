@@ -32,7 +32,7 @@ export function mesh(geo, material, { shadow = true } = {}) {
 export const live = (o) => { o.userData.live = true; return o; };
 
 export function box(w, h, d, material, radius = 0) {
-  const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, radius > 0.004 ? 4 : 2, Math.min(radius, w / 2, h / 2, d / 2))
+  const g = radius > 0 ? new RoundedBoxGeometry(w, h, d, radius > 0.004 ? 4 : radius > 0.0025 ? 3 : 2, Math.min(radius, w / 2, h / 2, d / 2))
                        : new THREE.BoxGeometry(w, h, d);
   return mesh(g, material);
 }
@@ -71,6 +71,43 @@ export function group(...children) {
   return g;
 }
 
+/**
+ * Light a pushed-out shape as if its curves were really curved, instead of showing every little flat piece. Corners sharper than
+ * `crease` stay sharp, and the large flat faces stay flat. The surface grain is laid on at the same scale everywhere (5 cm a tile).
+ */
+export function smooth(geo, crease = 0.7) {
+  if (geo.index) geo = geo.toNonIndexed(); const P = geo.attributes.position, n = P.count, F = n / 3, fn = new Float32Array(n), wt = new Float32Array(F), at_ = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), key = new Float64Array(n), min = Math.cos(crease);
+  for (let f = 0; f < F; f++) {
+    a.fromBufferAttribute(P, f * 3); b.fromBufferAttribute(P, f * 3 + 1).sub(a); c.fromBufferAttribute(P, f * 3 + 2).sub(a); b.cross(c); const area = b.length(); if (area > 0) b.divideScalar(area); b.toArray(fn, f * 3);
+    wt[f] = area * (Math.abs(b.z) > 0.9999 ? 1e4 : Math.abs(b.z) < 1e-3 ? 40 : 1); // a bevel runs smoothly into the faces on each side of it
+    for (let i = f * 3; i < f * 3 + 3; i++) { const k = (key[i] = ((Math.round(P.getX(i) * 1e5) + 65536) * 131072 + Math.round(P.getY(i) * 1e5) + 65536) * 131072 + Math.round(P.getZ(i) * 1e5) + 65536); (at_.get(k) || at_.set(k, []).get(k)).push(f); }
+  }
+  const N = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const f = Math.floor(i / 3) * 3; let x = 0, y = 0, z = 0; for (const g of at_.get(key[i])) if (fn[g * 3] * fn[f] + fn[g * 3 + 1] * fn[f + 1] + fn[g * 3 + 2] * fn[f + 2] > min) { x += fn[g * 3] * wt[g]; y += fn[g * 3 + 1] * wt[g]; z += fn[g * 3 + 2] * wt[g]; }
+    const l = Math.hypot(x, y, z) || 1; N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l;
+    const side = Math.abs(fn[f + 2]) < 0.6, wide = Math.abs(fn[f]) > Math.abs(fn[f + 1]); uv[i * 2] = (side && wide ? P.getY(i) : P.getX(i)) * 20; uv[i * 2 + 1] = (side ? P.getZ(i) : P.getY(i)) * 20;
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
+}
+/** An outline through some points, with its corners rounded off. */
+export function soft(points, r) {
+  const s = new THREE.Shape(), n = points.length, p = points.map((q) => new THREE.Vector2(...(q.isVector2 ? [q.x, q.y] : q)));
+  p.forEach((q, i) => { const u = p[(i + n - 1) % n].clone().sub(q), v = p[(i + 1) % n].clone().sub(q), k = Math.min(r, u.length() * 0.45, v.length() * 0.45), A = q.clone().add(u.setLength(k)), B = q.clone().add(v.setLength(k)); s[i ? 'lineTo' : 'moveTo'](A.x, A.y); s.quadraticCurveTo(q.x, q.y, B.x, B.y); }); return s;
+}
+// It starts half way along an edge: if it ended a hair away from where it began, the soft edge would have a nick in it.
+const roundRect = (s, x, y, r) => { s.moveTo(0, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -Math.PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, Math.PI / 2); s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5); return s; };
+const made = new Map(); // shapes are worked out once, then copied
+/** A rounded rectangle pushed out to thickness d, facing +z, with soft edges. */
+export function slab(w, h, d, r, mat, { bevel = 0.0012, holes = [] } = {}) {
+  const id = holes.length ? '' : [w, h, d, r, bevel].join(), old = made.get(id); if (old) { const g = old.clone(); g.type = 'BoxGeometry'; return mesh(g, mat); }
+  const x = w / 2 - bevel, y = h / 2 - bevel; r = Math.min(r, x, y); const s = roundRect(new THREE.Shape(), x, y, r); s.holes = holes;
+  let g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: bevel > 0.003 ? 6 : bevel > 0.0016 ? 3 : 2, curveSegments: r > 0.007 ? 12 : r > 0.003 ? 8 : 5 });
+  g.translate(0, 0, bevel - d / 2); g = smooth(g); g.type = 'BoxGeometry'; if (id) made.set(id, g.clone()); return mesh(g, mat);
+}
+/** A frame with rounded corners round an opening w by h, edge b wide and d deep. */
+export const bezel = (w, h, b, d, mat, r = b) => slab(w + 2 * b, h + 2 * b, d, r, mat, { bevel: Math.min(0.0007, b * 0.3), holes: [roundRect(new THREE.Path(), w / 2 + Math.min(0.0007, b * 0.3), h / 2 + Math.min(0.0007, b * 0.3), 0.0004)] });
+
 /** Phones and tablets have small screens and little memory, so they get smaller pictures. */
 export const SHARP = globalThis.matchMedia?.('(pointer: coarse)').matches ? 1 : 2;
 /** A picture to paint on something. It is drawn at k times the size asked for, so it stays sharp close up. */
@@ -86,10 +123,11 @@ export function canvasTexture(w, h, draw, { k = Math.max(1, Math.min(SHARP, 8192
   return t;
 }
 
-/** A flat panel with a texture (faces +z). */
-export function panel(w, h, texture, { basic = false } = {}) {
+/** A flat panel with a texture (faces +z). r: how rounded its corners are. */
+export function panel(w, h, texture, { basic = false, r = 0 } = {}) {
   const mat = basic ? screen(texture) : std(0xffffff, { map: texture, roughness: 0.6 });
-  return mesh(new THREE.PlaneGeometry(w, h), mat, { shadow: false });
+  if (!r) return mesh(new THREE.PlaneGeometry(w, h), mat, { shadow: false });
+  const g = new THREE.ShapeGeometry(roundRect(new THREE.Shape(), w / 2, h / 2, r), 10), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5); return mesh(g, mat, { shadow: false });
 }
 
 /**

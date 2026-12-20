@@ -1,5 +1,5 @@
 // Rules, gauges, stands, springs, masses and everything that moves.
-import { THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, sphere, rodX, rodZ, at, group, panel, canvasTexture, scaleTexture, terminal, lead } from './kit.js';
+import { THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, sphere, rodX, rodZ, at, group, panel, canvasTexture, scaleTexture, terminal, lead, smooth, soft } from './kit.js';
 import { PI, v3, live, steel, brass, iron, paint, clear, wood, turned, turnedX, turnedZ, bent, ring, slab, spinX, cast, upright, label, type, stroke, ruled, windings, bolt, knurled, hole } from './parts.js';
 
 const INK = '#17191d', cork = () => std(0xb98a5a, { roughness: 0.95 });
@@ -22,7 +22,7 @@ export const ruler30 = () => rule({ length: 0.3, bg: '#f8fafb', width: 0.032, th
 const perspex = (c, o = 0.42) => std(c, { transparent: true, opacity: o, roughness: 0.06, metalness: 0.15, side: THREE.DoubleSide, depthWrite: false });
 export function setSquare() {
   const s = new THREE.Shape([[0, 0], [0.16, 0], [0, 0.12]].map((p) => new THREE.Vector2(...p))); s.holes.push(new THREE.Path([[0.03, 0.025], [0.09, 0.025], [0.03, 0.07]].map((p) => new THREE.Vector2(...p))));
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.0022, bevelEnabled: true, bevelThickness: 0.0004, bevelSize: 0.0004, bevelSegments: 2 }); geo.translate(-0.06, -0.045, 0.0004); const m = mesh(geo, perspex(0x3fbf86, 0.5)); m.castShadow = true;
+  const geo = smooth(new THREE.ExtrudeGeometry(s, { depth: 0.0022, bevelEnabled: true, bevelThickness: 0.0004, bevelSize: 0.0004, bevelSegments: 2 })); geo.translate(-0.06, -0.045, 0.0004); const m = mesh(geo, perspex(0x3fbf86, 0.5)); m.castShadow = true;
   const t = label(160, 120, null, (c) => { ruled(c, { from: 0, to: 14, minor: 0.1, mid: 0.5, major: 1, at: (v) => -80 + 8 + v * 10, edge: -60 + 0.6, across: true, lens: [2.2, 3.2, 4.4], size: 3 }); ruled(c, { from: 0, to: 10, minor: 0.1, mid: 0.5, major: 1, at: (v) => -60 + 8 + v * 10, edge: -80 + 0.6, lens: [2.2, 3.2, 4.4], size: 3, text: (v) => (v ? String(v) : '') }); type(c, '90°', -56, -44, 4.2, { colour: INK }); });
   return group(spinX(group(m, at(t, 0.02, 0.015, 0.0032))));
 }
@@ -38,7 +38,7 @@ export function protractor() {
 export function micrometer() {
   const enamel = paint(0x27528c, { roughness: 0.38 }), st = steel(), satin = metal(0xc9ced4, { roughness: 0.4 });
   const s = new THREE.Shape(); s.absarc(0, 0, 0.0365, PI, 2 * PI, false); s.lineTo(0.0365, 0.0045); s.lineTo(0.0225, 0.0045); s.lineTo(0.0225, 0); s.absarc(0, 0, 0.0232, 2 * PI, PI, true); s.lineTo(-0.0232, 0.0045); s.lineTo(-0.0365, 0.0045);
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.0075, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0012, bevelSegments: 3, curveSegments: 40 }); geo.translate(0, 0, -0.00375);
+  const geo = smooth(new THREE.ExtrudeGeometry(s, { depth: 0.0075, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0012, bevelSegments: 3, curveSegments: 40 })); geo.translate(0, 0, -0.00375);
   const sleeve = label(30, 34, '#dfe3e7', (c) => { stroke(c, [[-15, 0], [15, 0]], 0.25, INK); for (let i = 0; i <= 25; i++) { const x = -13.5 + i; stroke(c, [[x, 0], [x, i % 5 === 0 ? 3.8 : 2.4]], 0.2, INK); if (i < 25) stroke(c, [[x + 0.5, 0], [x + 0.5, -2.2]], 0.18, INK); if (i % 5 === 0) type(c, String(i), x, 6.1, 3, { colour: INK }); } });
   const tube = mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.03, 48, 1, true), sleeve.material); sleeve.material.metalness = 0.45; sleeve.material.roughness = 0.34; sleeve.material.map.wrapS = sleeve.material.map.wrapT = THREE.RepeatWrapping; sleeve.material.map.center.set(0.5, 0.5); sleeve.material.map.rotation = PI / 2; const thimbleScale = label(47, 7, '#d4d9de', (c) => { for (let i = 0; i < 50; i++) { const x = -23.5 + i * 0.94; stroke(c, [[x, -3.4], [x, i % 5 === 0 ? -0.2 : -1.6]], 0.16, INK); if (i % 5 === 0) type(c, String(i), x, 1.5, 2.3, { colour: INK }); } });
   thimbleScale.material.metalness = 0.4; const bevel = mesh(new THREE.CylinderGeometry(0.00735, 0.0056, 0.007, 56, 1, true), thimbleScale.material);
@@ -89,7 +89,7 @@ export function spring({ coilLength = 0.05, radius = 0.009, turns = 26, wire = 0
 /** One slotted mass, with its value stamped on it. */
 function slotted(R = 0.025, w = 0.0042, d = 0.0084, text = '100 g', tone = 0x9aa1a8) {
   const x0 = Math.sqrt(R * R - w * w), th = Math.asin(w / R), b = 0.0007, s = new THREE.Shape(); s.moveTo(x0, w); s.absarc(0, 0, R - b, th, 2 * PI - th, false); s.lineTo(0, -w); s.absarc(0, 0, w, -PI / 2, PI / 2, true); s.lineTo(x0, w);
-  const geo = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 40 }); geo.rotateX(-PI / 2); geo.translate(0, b, 0); geo.type = 'CylinderGeometry';
+  const geo = smooth(new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 40 })); geo.rotateX(-PI / 2); geo.translate(0, b, 0); geo.type = 'CylinderGeometry';
   return group(mesh(geo, metal(tone, { roughness: 0.36, metalness: 0.8 })), at(spinX(label(22, 8, null, (c) => { type(c, text, 0.15, -0.15, 5.4, { colour: 'rgba(255,255,255,.55)' }); type(c, text, 0, 0, 5.4, { colour: 'rgba(28,32,38,.88)' }); })), -0.0135, d + 0.00008, 0));
 }
 export function massHanger({ masses = 0, maxMasses = 9 } = {}) {
@@ -176,7 +176,7 @@ export function collisionTable() {
 // ----------------------------------------------------------------- safety
 /** A G-clamp. The origin is the underside of the top jaw; the frame stands out in front (+z) and reaches down behind the edge of the bench. */
 export function gClamp() {
-  const c = paint(0x1f58ad, { roughness: 0.42 }), st = steel(), back = 0.034, drop = 0.1, o = new THREE.Shape([[-0.011, 0.0035], [-0.011, 0.016], [-0.008, 0.019], [back + 0.01, 0.019], [back + 0.016, 0.013], [back + 0.016, -drop - 0.003], [back + 0.01, -drop - 0.009], [-0.008, -drop - 0.009], [-0.011, -drop - 0.006], [-0.011, -drop + 0.006], [-0.008, -drop + 0.009], [back - 0.006, -drop + 0.009], [back + 0.002, -drop + 0.017], [back + 0.002, -0.004], [back - 0.006, 0.0035]].map((p) => new THREE.Vector2(...p))), geo = new THREE.ExtrudeGeometry(o, { depth: 0.013, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.0015, bevelSegments: 3 }); geo.translate(0, 0, -0.0065); geo.rotateY(-PI / 2);
+  const c = paint(0x1f58ad, { roughness: 0.42 }), st = steel(), back = 0.034, drop = 0.1, o = soft([[-0.011, 0.0035], [-0.011, 0.016], [-0.008, 0.019], [back + 0.01, 0.019], [back + 0.016, 0.013], [back + 0.016, -drop - 0.003], [back + 0.01, -drop - 0.009], [-0.008, -drop - 0.009], [-0.011, -drop - 0.006], [-0.011, -drop + 0.006], [-0.008, -drop + 0.009], [back - 0.006, -drop + 0.009], [back + 0.002, -drop + 0.017], [back + 0.002, -0.004], [back - 0.006, 0.0035]], 0.004), geo = smooth(new THREE.ExtrudeGeometry(o, { depth: 0.013, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.0015, bevelSegments: 3 })); geo.translate(0, 0, -0.0065); geo.rotateY(-PI / 2);
   const web = box(0.005, drop - 0.01, 0.004, c, 0.001), thread = [[0, 0]]; for (let y = 0; y < 0.078; y += 0.0026) thread.push([0.0052, y], [0.0043, y + 0.0013]); thread.push([0.0052, 0.079], [0, 0.079]); web.position.set(0, -drop / 2 + 0.004, back + 0.019);
   return group(mesh(geo, c), web, at(turned([[0, 0], [0.0095, 0], [0.0095, 0.0042], [0.006, 0.0052], [0, 0.0052]], st), 0, -0.0012, 0), at(turned(thread, st, { seg: 24 }), 0, -0.146, 0), at(turned([[0, 0], [0.0062, 0], [0.0062, 0.0035], [0.0108, 0.0048], [0.0112, 0.0078], [0, 0.0078]], st), 0, -0.0655, 0), at(turned([[0, 0], [0.0068, 0], [0.0072, 0.002], [0.0072, 0.01], [0, 0.011]], st), 0, -0.1515, 0), at(turnedX([[0, -0.03], [0.0036, -0.03], [0.0036, -0.0268], [0.0023, -0.0262], [0.0023, 0.0262], [0.0036, 0.0268], [0.0036, 0.03], [0, 0.03]], st), 0, -0.1455, 0));
 }

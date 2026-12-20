@@ -395,6 +395,7 @@ export class Lab {
    * Steps down automatically if the frame rate stays low (slow Chromebooks, older tablets).
    */
   setQuality(level) {
+    this.crisp = false; this.run = 0;
     this.quality = Math.max(0, Math.min(3, level));
     const r = this.renderer;
     r.setPixelRatio(this.quality >= 1 ? 1 : Math.min(window.devicePixelRatio, 2));
@@ -414,6 +415,9 @@ export class Lab {
     this.invalidate();
     this.onQuality?.(this.quality);
   }
+
+  /** On an ordinary screen, once everything is still, draw it again in twice the detail so that small print is easy to read. It costs one frame. */
+  _crisp(on) { this.crisp = on; this.run = 0; this.renderer.setPixelRatio(on ? 2 : Math.min(window.devicePixelRatio, 2)); this.resize(); this.lastRender = performance.now(); }
 
   /** Measures frame rate only while the scene is being redrawn continuously. */
   _watchPerformance(interval) {
@@ -465,10 +469,11 @@ export class Lab {
     // slower devices draw experiments at 30 fps, but anything under the student's hand at full rate
     const hands = this.tween || this.slide || now < (this.movingUntil || 0);
     const maxFps = (this.quality || 0) >= 1 && !hands ? 30 : 60;
+    if (this.crisp ? this.run > 3 : !this.needsRender && since > 260 && !this.quality && window.devicePixelRatio < 1.6) this._crisp(!this.crisp);
     const due = this.needsRender > 0 ? since >= 1000 / maxFps - 2 : since > 500;
     if (!due) return;
     if (this.needsRender > 0 && this._prevDrawn && since < 120) this._watchPerformance(since / 1000);
-    this._prevDrawn = this.needsRender > 0;
+    this._prevDrawn = this.needsRender > 0; this.run = this._prevDrawn && since < 120 ? (this.run || 0) + 1 : 0;
     this.needsRender = Math.max(0, this.needsRender - 1);
     this.lastRender = now;
     this.renderCount = (this.renderCount || 0) + 1;

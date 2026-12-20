@@ -1,17 +1,17 @@
 // Bench instruments with real controls. Every knob, switch and button you can see does something.
 // A control carries userData.ctl, which interact.js reads: { key, kind: 'knob' | 'toggle' | 'button' | 'slide', label, … }.
-import { THREE, std, metal, plastic, rubber, mesh, box, cyl, rodZ, sphere, at, group, live, canvasTexture, panel, SHARP } from './kit.js';
+import { THREE, std, metal, plastic, rubber, mesh, box, cyl, rodZ, sphere, at, group, live, smooth, slab, bezel, canvasTexture, panel, SHARP } from './kit.js';
 
 const PI = Math.PI, SWEEP = 1.5 * PI, MM = 0.001, S = SHARP * 5; // S: pixels for each millimetre of a printed panel
 export const SANS = '"Atkinson Next", "Helvetica Neue", Arial, sans-serif';
 
 /** A printed front panel. draw(ctx) works in millimetres from the middle, with y upwards like the rest of the model. */
-export function printed(w, h, colour, draw, { rough = 0.55 } = {}) {
+export function printed(w, h, colour, draw, { rough = 0.55, r = 0 } = {}) {
   const t = canvasTexture(w * S, h * S, (c) => {
     c.fillStyle = colour; c.fillRect(0, 0, w * S, h * S); c.save(); c.translate((w * S) / 2, (h * S) / 2); c.scale(S, S);
     c.textAlign = 'center'; c.textBaseline = 'middle'; draw(c); c.restore();
   }, { k: 1 });
-  const m = panel(w * MM, h * MM, t); m.material.roughness = rough; return m;
+  const m = panel(w * MM, h * MM, t, { r: r * MM }); m.material.roughness = rough; return m;
 }
 const text = (c, t, x, y, size, { weight = 700, colour, align = 'center' } = {}) => { if (colour) c.fillStyle = colour; c.textAlign = align; c.font = `${weight} ${size}px ${SANS}`; c.fillText(t, x, -y); };
 const line = (c, x1, y1, x2, y2, w, colour) => { c.strokeStyle = colour; c.lineWidth = w; c.beginPath(); c.moveTo(x1, -y1); c.lineTo(x2, -y2); c.stroke(); };
@@ -27,8 +27,8 @@ function scaleRound(c, x, y, r, marks, colour, { minor = 0, size = 3.4 } = {}) {
 const ridged = new Map();
 export function ridgeGeo(r, h, n) {
   const k = `${r},${h},${n}`; if (ridged.has(k)) return ridged.get(k).clone();
-  const s = new THREE.Shape(), N = n * 4; for (let i = 0; i <= N; i++) { const a = (i / N) * 2 * PI, d = r * (i % 4 < 2 ? 1 : 0.945); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d); }
-  const g = new THREE.ExtrudeGeometry(s, { depth: h - r * 0.1, bevelEnabled: true, bevelThickness: r * 0.05, bevelSize: r * 0.05, bevelSegments: 2, steps: 1 }); g.translate(0, 0, r * 0.05); ridged.set(k, g); return g.clone();
+  const s = new THREE.Shape(), N = n * 6; for (let i = 0; i <= N; i++) { const a = (i / N) * 2 * PI, d = r * [1, 1, 0.984, 0.95, 0.95, 0.984][i % 6]; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d); }
+  const g = smooth(new THREE.ExtrudeGeometry(s, { depth: h - r * 0.1, bevelEnabled: true, bevelThickness: r * 0.05, bevelSize: r * 0.05, bevelSegments: 1, steps: 1 }), 0.9); g.translate(0, 0, r * 0.05); ridged.set(k, g); return g.clone();
 }
 /** A ridged knob on a skirt, with a spun metal cap and a white line. r in metres. */
 export function dial(ctl, r = 0.014, { colour = 0x1c1f24, cap = 0xc9ced4, capMat = metal(cap, { roughness: 0.28 }) } = {}) {
@@ -51,9 +51,8 @@ export function button(ctl, r = 0.0055, colour = 0xd2322a) {
 export function lamp(colour, r = 0.0022) { const m = std(colour, { emissive: colour, emissiveIntensity: 0, roughness: 0.2 }), g = group(at(rodZ(r * 1.4, 0.0014, plastic(0x14161a), 28), 0, 0, 0.0007), at(sphere(r, m, 24), 0, 0, 0.0012)); g.userData.live = true; g.userData.set = (on) => { m.emissiveIntensity = on ? 2.2 : 0; m.color.setHex(colour).multiplyScalar(on ? 1 : 0.28); }; g.userData.set(false); return g; }
 /** A 4 mm safety socket pointing out of the panel: a collar, a metal sleeve and a dark hole. 16 mm long, so leads meet it as before. */
 export function jack(colour) {
-  const prof = [[0, 0], [0.0082, 0], [0.0082, 0.0016], [0.0071, 0.0026], [0.0071, 0.0128], [0.0062, 0.0146], [0.0036, 0.0146], [0.0034, 0.003]].map((p) => new THREE.Vector2(...p));
-  const body = mesh(new THREE.LatheGeometry(prof, 48), plastic(colour, { roughness: 0.32, side: THREE.DoubleSide })), sleeve = cyl(0.0034, 0.0034, 0.012, metal(0xd9b45a, { side: THREE.DoubleSide }), 32), hole = at(cyl(0.0022, 0.0022, 0.0004, std(0x050505), 24), 0, 0.0144, 0);
-  sleeve.geometry = new THREE.CylinderGeometry(0.0034, 0.0034, 0.011, 32, 1, true); sleeve.position.y = 0.0088;
+  const prof = [[0, 0], [0.0082, 0], [0.0082, 0.0016], [0.0071, 0.0026], [0.0071, 0.0128], [0.0062, 0.0146], [0.0037, 0.0146], [0.0034, 0.0141]].map((p) => new THREE.Vector2(...p));
+  const body = mesh(new THREE.LatheGeometry(prof, 48), plastic(colour, { roughness: 0.32, side: THREE.DoubleSide })), sleeve = at(cyl(0.0036, 0.0036, 0.0004, metal(0xd9b45a), 32), 0, 0.014, 0), hole = at(cyl(0.0021, 0.0021, 0.0002, std(0x050505), 24), 0, 0.0142, 0);
   const nut = at(cyl(0.0094, 0.0094, 0.0014, metal(0xaab0b8), 6), 0, 0.0007, 0), g = group(nut, body, sleeve, hole); g.rotation.x = PI / 2; return g;
 }
 export function screw() { const g = group(at(rodZ(0.0021, 0.0012, metal(0xb9bec5), 24), 0, 0, 0.0006)); for (const a of [0, PI / 2]) { const s = at(box(0.0028, 0.0005, 0.0003, std(0x2a2d33)), 0, 0, 0.0012); s.rotation.z = a + 0.5; g.add(s); } return g; }
@@ -84,7 +83,7 @@ export function digits(w, h, { led = '#ff4b33', places = 5, start = '' } = {}) {
     tex.needsUpdate = true;
   };
   draw(start); const scr = panel(w, h, tex, { basic: true }), pane = panel(w, h, null); pane.material = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.2, depthWrite: false }); pane.position.z = 0.0012; pane.userData.soft = true;
-  const b = 0.0022, dark = plastic(0x101215, { roughness: 0.45 }), g = group(scr, pane); for (const [x, y, bw, bh] of [[0, h / 2 + b / 2, w + 2 * b, b], [0, -h / 2 - b / 2, w + 2 * b, b], [w / 2 + b / 2, 0, b, h], [-w / 2 - b / 2, 0, b, h]]) g.add(at(box(bw, bh, 0.003, dark), x, y, 0.0008));
+  const b = 0.0022, dark = plastic(0x101215, { roughness: 0.45 }), g = group(scr, pane, at(bezel(w, h, b, 0.0034, dark), 0, 0, 0.001));
   const out = group(g); g.position.z = 0.0012; out.userData.setText = draw; return out; // clear of the panel behind it
 }
 
@@ -202,8 +201,8 @@ export function dataLogger() {
 export function balance() {
   const g = new THREE.Group(), cream = plastic(0xe9ecef, { roughness: 0.42 }), dark = plastic(0x2a2f36); g.add(at(box(0.19, 0.042, 0.23, cream, 0.011), 0, 0.025, 0), at(box(0.184, 0.004, 0.224, dark, 0.0015), 0, 0.005, 0)); for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(at(cyl(0.008, 0.007, 0.005, rubber(0x15171a), 28), x * 0.078, 0.0025, z * 0.098));
   g.add(at(cyl(0.07, 0.07, 0.004, dark, 72), 0, 0.048, -0.025), at(cyl(0.012, 0.012, 0.012, metal(), 32), 0, 0.053, -0.025)); const rim = mesh(new THREE.LatheGeometry([[0, 0], [0.0645, 0], [0.0665, 0.0012], [0.067, 0.0032], [0.0655, 0.004], [0, 0.004]].map((p) => new THREE.Vector2(...p)), 96), metal(0xd9dde2, { roughness: 0.22 })); rim.geometry.type = 'CylinderGeometry'; g.add(at(rim, 0, 0.059, -0.025));
-  const slope = new THREE.Group(); slope.position.set(0, 0.0505, 0.084); slope.rotation.x = -(PI / 2 - 0.35); g.add(slope); slope.add(at(box(0.172, 0.056, 0.016, dark, 0.004), 0, 0, -0.008));
-  slope.add(at(printed(166, 50, '#252a31', (c) => { text(c, 'TARE', 62, -11, 3.8, { colour: '#fff' }); text(c, 'g', 62, 20, 4, { colour: '#8fa0b0' }); text(c, 'max 5000 g    d = 0.01 g', -24, -20, 3.2, { colour: '#aab6c2', weight: 600 }); }), 0, 0, 0.0003)); const d = digits(0.096, 0.025, { led: null, places: 6, start: '0.00 g' }); slope.add(at(d, -0.024, 0.004, 0.0006), at(button({ press: 0, label: 'Tare: set to zero' }, 0.0078, 0x2f7fe0), 0.062, 0.006, 0.0006));
+  const slope = new THREE.Group(); slope.position.set(0, 0.0532, 0.0762); slope.rotation.x = -(PI / 2 - 0.22); g.add(slope); slope.add(at(slab(0.172, 0.056, 0.016, 0.006, dark, { bevel: 0.0016 }), 0, 0, -0.008));
+  slope.add(at(printed(166, 50, '#252a31', (c) => { text(c, 'TARE', 62, -11, 3.8, { colour: '#fff' }); text(c, 'max 5000 g    d = 0.01 g', -24, -20, 3.2, { colour: '#aab6c2', weight: 600 }); }, { r: 4.5 }), 0, 0, 0.0003)); const d = digits(0.096, 0.025, { led: null, places: 6, start: '0.00 g' }); slope.add(at(d, -0.024, 0.004, 0.0006), at(button({ press: 0, label: 'Tare: set to zero' }, 0.0078, 0x2f7fe0), 0.062, 0.006, 0.0006));
   g.userData.setText = d.userData.setText; g.userData.panTop = 0.063; return g;
 }
 

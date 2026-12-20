@@ -1,5 +1,5 @@
 // Hand-held and analogue instruments: the multimeter, moving-coil meters, a stop clock and a digital thermometer.
-import { THREE, std, metal, plastic, rubber, mesh, box, cyl, sphere, rodZ, at, group, panel } from './kit.js';
+import { THREE, std, metal, plastic, rubber, mesh, box, cyl, sphere, rodZ, at, group, smooth, soft, bezel, panel } from './kit.js';
 import { dial, button, jack, digits, printed, screw } from './panels.js';
 import { PI, v3, live, steel, turned, slab, spinX, label, type, stroke, ring, V2, SANS } from './parts.js';
 
@@ -21,11 +21,11 @@ export const MULTI_TERMS = SOCK.map(([id, x]) => ({ id, pos: onFace(x, LOW, 0.03
 
 export function multimeter() {
   const b = new THREE.Group(), yellow = rubber(0xf7b516), dark = plastic(0x24282e), Z = 0.0166; yellow.roughness = 0.72;
-  b.add(slab(0.09, 0.176, 0.03, 0.016, yellow, { bevel: 0.0045 }), at(slab(0.0785, 0.163, 0.008, 0.009, dark, { bevel: 0.001 }), 0, 0, 0.0125));
-  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) b.add(at(box(0.0022, 0.004, 0.02, rubber(0xdf9c08), 0.001), s * 0.0452, -0.028 + i * 0.0085, 0)); // grips
+  b.add(slab(0.09, 0.176, 0.03, 0.016, yellow, { bevel: 0.0055 }), at(slab(0.0785, 0.163, 0.008, 0.009, dark, { bevel: 0.001 }), 0, 0, 0.0125));
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) b.add(at(box(0.0034, 0.0046, 0.0165, yellow, 0.0017), s * 0.0442, -0.028 + i * 0.0085, 0)); // grips
   const C = { V: '#ffffff', 'V~': '#ffd24a', diode: '#c8d0d8', 'Ω': '#7fe0a8', A: '#ff8f7d', off: '#ffffff' }, cy = -12;
   b.add(at(printed(76, 160, '#24282e', (c) => {
-    type(c, 'DIGITAL MULTIMETER', 0, 76.4, 3.1, { colour: '#f7b516' }); type(c, 'HOLD', -22, 33.2, 2.5); type(c, 'LIGHT', 22, 33.2, 2.5);
+    type(c, 'DIGITAL MULTIMETER', 0, 76.4, 3.1, { colour: '#f7b516' }); type(c, 'HOLD', -24, 33.2, 2.5); type(c, 'LIGHT', 24, 33.2, 2.5);
     c.fillStyle = '#30353c'; c.beginPath(); c.arc(0, -cy, 36.6, 0, 7); c.fill();
     const p = (i, r) => { const a = i * STEP; return [Math.sin(a) * r, cy + Math.cos(a) * r]; };
     const arc = (i, j, col) => { c.strokeStyle = col; c.lineWidth = 0.9; c.beginPath(); c.arc(0, -cy, 35, -PI / 2 + (i - 0.42) * STEP, -PI / 2 + (j + 0.42) * STEP); c.stroke(); };
@@ -34,7 +34,7 @@ export function multimeter() {
     type(c, `V ${DC}`, 33, 17.5, 4.6, { colour: C.V }); type(c, `V ${AC}`, 33.4, -35, 4.2, { colour: C['V~'] }); type(c, 'Ω', -32.5, -38.5, 5.2, { colour: C['Ω'] }); type(c, `A ${DC}`, -33, 17.5, 4.6, { colour: C.A });
     c.strokeStyle = '#69727c'; c.lineWidth = 0.35; c.beginPath(); c.roundRect(-36.5, 51.6, 73, 27, 2.5); c.stroke();
     for (const [t, x] of [['10 A', -26], ['COM', 0], ['VΩmA', 26]]) type(c, t, x, -54.6, 3.2); type(c, 'max 10 A', -26, -77.2, 2, { colour: '#aab4be' }); type(c, 'fused 500 mA', 26, -77.2, 2, { colour: '#aab4be' });
-  }), 0, 0, Z));
+  }, { r: 7.6 }), 0, 0, Z));
   const d = digits(0.062, 0.027, { led: null, places: 4 }), glow = panel(0.062, 0.027, null); glow.material = new THREE.MeshBasicMaterial({ color: 0x9dff6a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }); glow.userData.soft = true; live(glow);
   const knob = dial({ key: 'pos', label: 'Dial', detents: RANGES.map((_, i) => i), sweep: STEP * (RANGES.length - 1), reach: 0.034 }, 0.0155, { colour: 0x14161a, capMat: plastic(0x2e343b) }), hold = button({ press: 0, label: 'Hold the reading' }, 0.0042, 0xf7b516), light = button({ press: 1, label: 'Light' }, 0.0042, 0x5b6b7c);
   b.add(at(live(d), 0, 0.0555, Z), at(glow, 0, 0.0555, Z + 0.0022), at(knob, 0, cy / 1000, Z), at(hold, -0.013, 0.0333, Z), at(light, 0.0125, 0.0333, Z));
@@ -57,7 +57,7 @@ const SWEEP = PI / 2, LEAN = 0.3, PIV = -33, RAD = 57; // the needle swings 90°
 const swing = (f) => SWEEP * (0.5 - f);
 export function coilMeter(kind) {
   const K = COILS[kind], g = new THREE.Group(), black = plastic(0x1b1d21, { roughness: 0.38 }), w = 0.14;
-  const side = new THREE.Shape([[0.052, 0.004], [0.052, 0.03], [0.0245, 0.121], [0.018, 0.125], [-0.046, 0.125], [-0.052, 0.119], [-0.052, 0.004]].map(V2)), geo = new THREE.ExtrudeGeometry(side, { depth: w - 0.004, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 3, steps: 1 });
+  const side = soft([[0.052, 0.004], [0.052, 0.03], [0.0232, 0.125], [-0.052, 0.125], [-0.052, 0.004]], 0.008), geo = smooth(new THREE.ExtrudeGeometry(side, { depth: w - 0.004, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 4, curveSegments: 8, steps: 1 }));
   geo.translate(0, 0, -(w - 0.004) / 2); geo.rotateY(-PI / 2);
   geo.type = 'BoxGeometry'; g.add(mesh(geo, black)); for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(at(cyl(0.007, 0.006, 0.005, rubber(0x15171a), 24), x * 0.055, 0.0025, z * 0.038));
   const F = new THREE.Group(); F.position.set(0, 0.0757, 0.0402); F.rotation.x = -LEAN; g.add(F); const W = 124, H = 82, ink = '#17191d';
@@ -70,7 +70,7 @@ export function coilMeter(kind) {
   }, { rough: 0.85 }), 0, 0, 0.0014));
   const needle = live(new THREE.Group()), red = std(0x15171a); needle.position.set(0, PIV / 1000, 0.0042); needle.add(at(box(0.0007, 0.052, 0.0006, red), 0, 0.028, 0), at(box(0.00035, 0.011, 0.0005, red), 0, 0.0575, 0), at(box(0.0024, 0.012, 0.0008, red), 0, -0.006, 0)); F.add(needle);
   F.add(at(slab(0.128, 0.019, 0.007, 0.002, black, { bevel: 0.0008 }), 0, -0.0345, 0.0046), at(rodZ(0.0042, 0.0016, metal(0x8c949c), 32), 0, PIV / 1000, 0.0086), at(box(0.0056, 0.0009, 0.0004, std(0x1b1d21)), 0, PIV / 1000, 0.0095)); // the zero screw
-  const rim = plastic(0x14161a, { roughness: 0.35 }); for (const [x, y, a, b] of [[0, 0.0425, 0.13, 0.004], [0, -0.0425, 0.13, 0.004], [0.0635, 0, 0.004, 0.086], [-0.0635, 0, 0.004, 0.086]]) F.add(at(box(a, b, 0.009, rim, 0.0012), x, y, 0.0036));
+  const rim = plastic(0x14161a, { roughness: 0.35 }); F.add(at(bezel(0.123, 0.081, 0.004, 0.009, rim, 0.005), 0, 0, 0.0036));
   const pane = panel(0.124, 0.082, null); pane.material = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, roughness: 0.02, metalness: 0.3, depthWrite: false }); pane.userData.soft = true; F.add(at(pane, 0, 0, 0.0078));
   g.add(at(printed(134, 24, '#1b1d21', (c) => { type(c, '+', -32, 0, 7, { colour: '#ff7a6b' }); type(c, '−', 32, 0, 7); if (K.ranges[1]) K.ranges.forEach((r, i) => { const s = i ? 1 : -1; type(c, `${r} ${K.unit}`, s * 18.5, 5.2, 3.9, { colour: i ? '#fff' : '#ff9d90' }); stroke(c, [[s * 8.6, 4.4], [s * 10.9, 5.5]], 0.5, '#fff'); }); else type(c, 'CENTRE-ZERO GALVANOMETER', 0, 0, 2.6, { colour: '#c9d1d9' }); }), 0, 0.0172, 0.0542));
   g.add(at(jack(0xd2322a), -0.048, 0.017, 0.0545), at(jack(0x17191c), 0.048, 0.017, 0.0545)); let knob; if (K.ranges[1]) g.add(at((knob = dial({ key: 'r', label: 'Range', detents: K.ranges, sweep: 2.24 }, 0.0068)), 0, 0.0172, 0.0543));

@@ -1,7 +1,7 @@
 // Pieces that many models share: castings, rods, glassware, wood, coils and labels. It also joins a model's fixed
 // pieces together, so that a detailed model costs the graphics card no more than a plain one.
-import { THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, rodZ, at, group, live, canvasTexture, panel } from './kit.js';
-export { live };
+import { THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, rodZ, at, group, live, slab, canvasTexture, panel } from './kit.js';
+export { live, slab };
 import { SANS, ridgeGeo } from './panels.js';
 
 export const PI = Math.PI;
@@ -56,8 +56,11 @@ export function wood(c = '#c99a5e', o = {}) {
 
 // ---------------------------------------------------------------- shapes
 export const V2 = (p) => new THREE.Vector2(...p);
+/** Repeat a point wherever the outline turns a sharp corner, so that a lid is lit as flat and its edge as an edge. */
+export const edged = (pts) => pts.flatMap((p, i) => { const o = pts[i - 1], q = pts[i + 1]; if (!o || !q) return [p]; const u = Math.atan2(p[1] - o[1], p[0] - o[0]), v = Math.atan2(q[1] - p[1], q[0] - p[0]), t = Math.abs(((v - u + 3 * PI) % (2 * PI)) - PI); return t > 0.95 ? [p, p] : [p]; });
 /** Something turned on a lathe, about the y axis. pts: [radius, height]. hollow: things can go inside it. */
-export function turned(pts, mat, { seg = 56, hollow = false } = {}) { const g = new THREE.LatheGeometry(pts.map(V2), seg); if (!hollow) g.type = 'CylinderGeometry'; return mesh(g, mat); }
+export function turned(pts, mat, { seg = 56, hollow = false } = {}) { const line = edged(pts), g = new THREE.LatheGeometry(line.map(V2), seg), m = line.length - 1; if (line.length > pts.length) g.setIndex([...g.index.array].filter((_, i) => { const j = Math.floor(i / 6) % m; return line[j] !== line[j + 1]; })); // nothing to draw between two copies of a point
+  if (!hollow) g.type = 'CylinderGeometry'; return mesh(g, mat); }
 /** The same, lying along x or z. */
 export const turnedX = (pts, mat, o) => { const m = turned(pts, mat, o); m.rotation.z = -PI / 2; return group(m); };
 export const turnedZ = (pts, mat, o) => { const m = turned(pts, mat, o); m.rotation.x = PI / 2; return group(m); };
@@ -66,11 +69,6 @@ export function bent(pts, r, mat, { n = 12, seg = 12, closed = false, tight = 0.
 export const ring = (R, r, mat, arc = 2 * PI, seg = 40) => mesh(new THREE.TorusGeometry(R, r, 12, seg, arc), mat);
 /** A ridged grip, along z from 0 to h. */
 export const knurled = (r, h, mat, n = Math.round(16 + r * 1400)) => mesh(ridgeGeo(r, h, n), mat);
-/** A rounded rectangle pushed out to thickness d, facing +z, with soft edges. */
-export function slab(w, h, d, r, mat, { bevel = 0.0012, holes = [] } = {}) {
-  const s = new THREE.Shape(), x = w / 2 - bevel, y = h / 2 - bevel; r = Math.min(r, x, y); s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, PI / 2); s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, PI / 2, PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, PI, PI * 1.5);
-  s.holes = holes; const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 10 }); g.translate(0, 0, bevel - d / 2); g.type = 'BoxGeometry'; return mesh(g, mat);
-}
 export const hole = (x, y, r) => { const p = new THREE.Path(); p.absarc(x, y, r, 0, 2 * PI, true); return p; };
 export const spinX = (o, a = -PI / 2) => { o.rotation.x = a; return o; };
 /** A dome-headed bolt pointing up. */

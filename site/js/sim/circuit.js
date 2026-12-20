@@ -1,7 +1,12 @@
 // DC / transient circuit solver (modified nodal analysis with Norton sources).
 // Elements: R, V (source with internal resistance), D (diode), C (capacitor), LAMP, I (current probe source).
 
-const VT = 0.02585;
+const VT = 0.02585, NVT = 1.8 * VT;
+/** A diode at pd v: its current, and how steeply that is rising. Past 5 A the curve carries on as a straight line, so the numbers can't run away. */
+function diode(e, v) {
+  const Is = e.Is || 1e-12, x = v - (e.shift || 0), top = NVT * Math.log(5 / Is), u = Math.min(x, top), k = Is * Math.exp(u / NVT), g = k / NVT;
+  return { i: k - Is + g * (x - u), g };
+}
 
 export function solveCircuit(nodeCount, elements, dt) {
   const n = nodeCount;
@@ -35,12 +40,9 @@ export function solveCircuit(nodeCount, elements, dt) {
           break;
         }
         case 'D': {
-          const Is = e.Is || 1e-12, nVt = 1.8 * VT, sh = e.shift || 0;
-          const vd = Math.min(e._vd, 0.9 + sh);
-          const id = Is * (Math.exp((vd - sh) / nVt) - 1);
-          const gd = Math.max(Is / nVt * Math.exp((vd - sh) / nVt), 1e-12);
+          const { i, g } = diode(e, e._vd), gd = Math.max(g, 1e-12);
           stamp(e.a, e.b, gd + 1e-9);
-          inject(e.a, e.b, id - gd * vd);
+          inject(e.a, e.b, i - gd * e._vd);
           break;
         }
         default: break;
@@ -103,7 +105,7 @@ export function elementCurrent(e, V) {
     case 'LAMP': return (va(e.a) - va(e.b)) / e._R;
     case 'V': return (e.V - (va(e.p) - va(e.n))) / Math.max(e.r, 1e-4);
     case 'C': return (e.C / Math.max(e._dt, 1e-5)) * ((va(e.a) - va(e.b)) - e.v0);
-    case 'D': { const sh = e.shift || 0; const vd = va(e.a) - va(e.b); return 1e-12 * (Math.exp((Math.min(vd, 0.95 + sh) - sh) / (1.8 * VT)) - 1); }
+    case 'D': return diode(e, va(e.a) - va(e.b)).i;
     default: return 0;
   }
 }
