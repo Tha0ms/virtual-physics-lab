@@ -9,7 +9,7 @@ const PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * PI * v); };
 const lcdText = (item, t) => { if (item.rt.lastText !== t) { item.rt.lastText = t; item.obj.userData.setText?.(t); markDirty(); } };
-const MU = 0.015; // rolling friction coefficient of the trolley
+export const MU = 0.015; // rolling friction coefficient of the trolley
 
 const INSULATION = {
   none: ['No insulation', 0.0009, null],

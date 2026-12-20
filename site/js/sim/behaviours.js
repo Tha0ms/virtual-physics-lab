@@ -779,7 +779,7 @@ function countRate(gm, w) {
   return rate;
 }
 
-function forceOnYoke(w, yoke) {
+export function forceOnYoke(w, yoke) {
   let F = 0;
   const gapC = yoke.obj.localToWorld(V(0, yoke.obj.userData.gapY, 0));
   const fieldDir = V(0, 0, 1).transformDirection(yoke.obj.matrixWorld);

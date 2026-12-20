@@ -77,6 +77,7 @@
         </div>
         <button type="button" class="tool on" id="btn-specs" title="Take your safety specs off" hidden>Specs on</button>
         <button type="button" class="tool" id="btn-names" aria-pressed="false" title="Label everything on the bench">Names</button>
+        <button type="button" class="tool" id="btn-unseen" aria-pressed="false" title="Show current, forces, energy and magnetic fields">Invisible</button>
         <button type="button" class="tool" id="btn-top" aria-pressed="false" title="Look straight down on the bench">Top down</button>
         <button type="button" class="tool" id="btn-reset-view" title="Stand back from the bench">Stand back</button>
         <button type="button" class="tool" id="btn-save" title="Save this lab" hidden>Save</button>
@@ -85,6 +86,8 @@
 
       <div class="pins" id="pins" aria-hidden="true"></div>
       <div class="pins names" id="names" aria-hidden="true"></div>
+      <div class="unseen-tags" id="unseen-tags" aria-hidden="true"></div>
+      <section class="unseen-key" id="unseen-key" aria-label="What you can see" hidden></section>
       <div class="play" id="play" role="group" aria-label="Play the practical" hidden></div>
       <div class="float-card" id="float-card" hidden></div>
       <div class="empty-bench" id="empty-bench" hidden></div>
@@ -121,6 +124,7 @@
         <dt>Look around</dt><dd>Drag the background. Scroll or pinch to lean in close.</dd>
         <dt>Pick things up</dt><dd>Press on something and drag. You can walk while you hold it. Drop it on a clamp, spring, beaker or balance to fit it there, or on top of something flat to stack it.</dd>
         <dt>Use the controls</dt><dd>Drag a knob to turn it, or point at it and scroll. Hold <kbd>Shift</kbd> to turn it slowly. Click switches and buttons. Click the instrument itself to type an exact value.</dd>
+        <dt>See the invisible</dt><dd>Press <b>Invisible</b> to show current moving round a circuit, the forces on things, energy stores and magnetic fields.</dd>
         <dt>Measure</dt><dd>Click an instrument and choose <b>Use</b> or <b>Read</b>. To measure a length, click the metre rule, then drag the red line to the end and read the scale.</dd>
         <dt>Write it up</dt><dd>Do your risk assessment under <b>Safety</b> and your report under <b>Write-up</b>, then have it marked for your exam board.</dd>
         <dt>Connect a lead</dt><dd>Click one terminal, then another.</dd>

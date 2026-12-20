@@ -11,6 +11,7 @@ import { Cupboards } from './cupboards.js';
 import { DOOR } from './room.js';
 import { needsSpecs } from './practicals/safety.js';
 import { showUp } from './stats.js';
+import { amps } from './units.js';
 import { $, $$, esc, parse, store, toast, picture } from './ui.js';
 
 const SANDBOX_KEY = 'vpl-bench-sandbox';
@@ -278,6 +279,7 @@ export class LabScreen {
     $('#btn-top').onclick = () => this.topDown(!this.above);
     $('#btn-names').onclick = () => this.names(!this.named);
     this.world.on(() => { if (this.named) this.names(true); });
+    $('#btn-unseen').onclick = () => this.unseen(!this.seeing);
     $('#btn-specs').onclick = () => { this.world.specs = false; this.world.spawn('goggles'); this.world.changed('specs'); };
     $('#btn-clear').onclick = () => this.clearBench();
     $('#btn-save').onclick = async () => (await import('./labs.js')).saveLab(this);
@@ -308,6 +310,12 @@ export class LabScreen {
     const list = this.named ? this.world.all() : [], key = list.map((it) => it.uid).join(); if (key === this.tagged) return;
     this.tagged = key; this.tags.show(list.map((it) => ({ on: it.obj, text: byId[it.type]?.name || '' }))); this.lab.invalidate();
     if (on && !list.length) toast('There’s nothing on the bench yet.');
+  }
+
+  /** Show what you can't normally see: current, forces, energy and fields. */
+  async unseen(on) {
+    const b = $('#btn-unseen'); this.seeing = on; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); if (!on && !this.ghost) return;
+    const { Unseen } = await import('./sim/unseen.js'); this.ghost ||= new Unseen(this.world, this.lab, $('#unseen-tags'), $('#unseen-key')); this.ghost.show(this.seeing);
   }
 
   /** Left-handed mode. Type “lefty” in the lab, or in the apparatus search on a phone, to switch it. */
@@ -500,7 +508,7 @@ export class LabScreen {
       const c = this.world.setting(hit.item, hit.ctl.key), v = hit.item.state[hit.ctl.key], o = c?.options?.find((x) => x[0] === v);
       text = hit.ctl.label + (hit.ctl.kind === 'button' ? '' : hit.ctl.kind === 'toggle' ? `: ${typeof v === 'string' ? v : hit.ctl.key === 'closed' ? (v ? 'closed' : 'open') : v ? 'on' : 'off'}` : c ? `: ${o ? o[1] : c.fmt ? c.fmt(v) : `${v} ${c.unit || ''}`}` : '');
     } else if (hit.item) text = hit.item.def.name;
-    else if (hit.lead) text = hit.lead.kind === 'mech' ? 'String' : 'Lead';
+    else if (hit.lead) { const I = this.seeing && this.ghost?.I?.get(hit.lead); text = hit.lead.kind === 'mech' ? 'String' : I && Math.abs(I) > 2e-6 ? `Lead: ${amps(I)}` : 'Lead'; }
     if (!text) { tip.hidden = true; return; }
     const r = $('#stage').getBoundingClientRect();
     tip.textContent = text;

@@ -619,3 +619,13 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
 @media (max-width: 620px) { .tools { gap: 4px; } .tools .tool { padding: 6px; font-size: .8rem; } }
 
 @media (max-width: 620px) { .tools { flex-wrap: wrap; justify-content: flex-end; } }
+
+/* ---- the invisible: current, forces, energy and fields ---- */
+.unseen-tags { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.unseen-tags span { position: absolute; left: 0; top: 0; padding: 2px 9px; border-radius: 6px; background: var(--c); color: #fff; font-weight: 700; font-size: .86rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.unseen-key { position: absolute; left: 12px; bottom: calc(12px + var(--ib)); z-index: 4; width: 264px; padding: 12px 14px; border-radius: 12px; background: rgba(29,33,38,.94); color: #fff; font-size: .9rem; line-height: 1.35; }
+.unseen-key ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .unseen-key li { display: flex; gap: 9px; align-items: baseline; } .unseen-key li i { flex: none; width: 12px; height: 12px; border-radius: 50%; translate: 0 2px; } .unseen-key .dot { background: #ffd21f; } .unseen-key .arr { border-radius: 0; background: #ff7a6b; clip-path: polygon(50% 0, 100% 55%, 66% 55%, 66% 100%, 34% 100%, 34% 55%, 0 55%); } .unseen-key .fld { height: 3px; border-radius: 2px; background: #b884ff; translate: 0 -3px; }
+.unseen-key h3 { margin: 0 0 6px; font-size: .9rem; } .unseen-key ul:not(:empty) + h3 { margin-top: 12px; } .unseen-key p { display: grid; grid-template-columns: 88px 1fr; gap: 8px; align-items: center; margin: 0 0 5px; } .unseen-key p.none { display: block; margin: 0; } .unseen-key p b { height: 12px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; } .unseen-key p b i { display: block; height: 100%; background: var(--c); transform-origin: left; transform: scaleX(0); }
+.elsewhere .unseen-tags, .elsewhere .unseen-key { display: none; }
+@media (pointer: coarse) { .unseen-key { bottom: calc(130px + var(--ib)); } }
+@media (max-width: 760px) { .unseen-key { width: 210px; padding: 9px 11px; font-size: .8rem; bottom: calc(118px + var(--ib)); } .unseen-key p { grid-template-columns: 78px 1fr; } .unseen-tags span { font-size: .76rem; } }

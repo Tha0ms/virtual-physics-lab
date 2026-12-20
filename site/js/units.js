@@ -8,3 +8,5 @@ export function convert(text, from, to) {
   const k = U[from][1] / U[to][1], dp = (String(text).split('.')[1] || '').length;
   return (parseFloat(text) * k).toFixed(Math.max(0, dp - Math.round(Math.log10(k))));
 }
+/** A current, in whichever unit suits its size. */
+export const amps = (I) => { const a = Math.abs(I); return a >= 0.1 ? `${a.toFixed(2)} A` : a >= 1e-3 ? `${(a * 1e3).toFixed(a < 0.01 ? 2 : 1)} mA` : `${(a * 1e6).toFixed(0)} µA`; };

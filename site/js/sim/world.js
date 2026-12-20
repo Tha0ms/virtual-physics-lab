@@ -536,7 +536,7 @@ export class World {
       const els = B.circuit(it, this) || [];
       for (const e of els) {
         const map = (tid) => (tid === undefined ? undefined : this.net(it, tid));
-        const el = { ...e, item: it, a: map(e.a), b: map(e.b), p: map(e.p), n: map(e.n), _dt: dt };
+        const el = { ...e, item: it, a: map(e.a), b: map(e.b), p: map(e.p), n: map(e.n), ends: e, _dt: dt };
         // carry nonlinear state between frames
         const key = `${it.uid}:${e.key || e.type}`;
         const prev = this._prevEls?.get(key);
