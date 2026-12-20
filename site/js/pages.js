@@ -99,13 +99,13 @@ export async function libraryPage(page, params, live) {
   };
   const seg = (key, label, opts) => `<fieldset class="seg"><legend class="sr">${label}</legend>${opts.map(([v, t]) => `<label><input type="radio" name="${key}" value="${v}" ${f[key] === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`;
   page.innerHTML = `
-    <div class="band"><div class="wrap"><h1>Practicals</h1>
+    <div class="band"><div class="wrap has-toy"><div><h1>Practicals</h1>
       <form class="filters" role="search">
         ${seg('board', 'Exam board', [['all', 'All boards'], ...BOARDS.map((b) => [b, b])])}
         ${seg('level', 'Level', [['all', 'Both levels'], ...LEVELS.map((l) => [l, l])])}
         <input type="search" name="q" placeholder="Search" aria-label="Search practicals" value="${esc(f.q)}">
         <fieldset class="chips"><legend class="sr">Topic</legend>${[['all', 'All topics'], ...TOPICS.map((t) => [t, t])].map(([v, t]) => `<label ${v === 'all' ? 'class="any"' : `style="${topicStyle(v)}"`}><input type="radio" name="topic" value="${esc(v)}" ${f.topic === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>
-      </form></div></div>
+      </form></div><div class="toy" data-toy="cradle"></div></div></div>
     <div class="wrap lib"><div id="results" aria-live="polite"></div></div>`;
   const form = $('.filters', page);
   form.onsubmit = (e) => e.preventDefault();
@@ -172,6 +172,6 @@ export async function startPage(page, id, live) {
 }
 
 export async function notFoundPage(page) {
-  page.innerHTML = `<div class="wrap none"><h1>That page isn’t here</h1><p>The link may be old or mistyped.</p><p><a class="btn primary" href="#/practicals">See all practicals</a></p></div>`;
+  page.innerHTML = `<div class="band lost"><div class="wrap has-toy"><div><h1>That page isn’t here</h1><p>The link may be old or mistyped.</p><div class="row"><a class="btn cta" href="#/practicals">See all practicals</a></div></div><div class="toy" data-toy="orbit"></div></div></div>`;
   return 'Not found';
 }

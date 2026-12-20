@@ -1,6 +1,6 @@
 // The owner's page. Only the Google account whose address is in the ADMIN_EMAIL secret can open it, for 12 hours at a time.
 // It shows totals, usernames and scores, and feedback. It never sends anyone's write-ups or results.
-import { reply, ours, body, sha, random, googleClaims, ownerToken, isOwner, OWNER } from '../lib/server.js';
+import { reply, ours, body, sha, random, googleClaims, ownerToken, isOwner, rememberOwner, OWNER } from '../lib/server.js';
 import { today } from '../lib/count.js';
 
 const STAY = 12 * 36e5, DAY = 864e5;
@@ -24,6 +24,7 @@ export async function onRequest({ request: req, env }) {
     return reply(200, { ok: true });
   }
   if (b.do !== 'data') return reply(400, { ok: false });
+  const skipped = await rememberOwner(req, env);
 
   const days = [7, 30, 90].includes(b.days) ? b.days : 30, last = today(), first = last - days + 1, all = async (q, ...a) => (await db.prepare(q).bind(...a).all()).results;
   const [counts, before, joins, totals, work, people, notes, live] = await Promise.all([
@@ -36,5 +37,5 @@ export async function onRequest({ request: req, env }) {
     all('SELECT at, kind, place, text, about FROM notes ORDER BY at DESC LIMIT 50'),
     db.prepare('SELECT COUNT(*) AS n FROM live WHERE at > ?').bind(now - 270e3).first(),
   ]);
-  return reply(200, { days, first, last, counts: counts.map((c) => [c.day, c.what, c.n]), before: before.n, joins: joins.map((j) => [j.day, j.n]), totals, work, people, notes, here: live.n });
+  return reply(200, { days, first, last, counts: counts.map((c) => [c.day, c.what, c.n]), before: before.n, joins: joins.map((j) => [j.day, j.n]), totals, work, people, notes, here: live.n, skipped });
 }

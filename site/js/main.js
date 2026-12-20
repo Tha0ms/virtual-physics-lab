@@ -132,6 +132,8 @@ async function route() {
     if (on) a.setAttribute('aria-current', 'page');
   });
 }
+// demonstrations start themselves when their page is drawn (see toys.js)
+new MutationObserver(() => { const slots = $$('[data-toy]:empty', page); if (slots.length) import('./toys.js').then(({ toy }) => slots.forEach((el) => { if (el.isConnected && !el.firstChild) toy(el, el.dataset.toy); })).catch(() => {}); }).observe(page, { childList: true });
 window.addEventListener('hashchange', route);
 
 // ------------------------------------------------------------------ help

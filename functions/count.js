@@ -1,11 +1,13 @@
-// Adds one to today's totals when the site is opened or a practical is started. No ids, no IP addresses, nothing stored on the device.
-import { reply, ours, body } from '../lib/server.js';
+// Adds one to today's totals when the site is opened or a practical is started. No ids, no visitors' IP addresses, nothing stored on the device.
+// The owner's own visits are left out.
+import { reply, ours, body, fromOwner } from '../lib/server.js';
 import { count, label, today } from '../lib/count.js';
 import { ALL_IDS } from '../site/js/practicals/specs.js';
 
 export async function onRequest({ request: req, env }) {
   if (req.method !== 'POST' || !ours(req)) return reply(404, { ok: false });
   const b = await body(req, 300), db = env.DB; if (!b) return reply(400, { ok: false });
+  if (await fromOwner(req, env)) return reply(200, { ok: true });
   if (b.visit) {
     const so = await db.prepare("SELECT n FROM counts WHERE day = ? AND what = 'visit'").bind(today()).first();
     if (so?.n > 20000) return reply(200, { ok: true }); // leave room for saving work

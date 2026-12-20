@@ -138,6 +138,11 @@ section.wrap { margin-top: 28px; }
 .topic { display: inline-block; background: var(--t); color: var(--to, #fff); font-weight: 700; font-size: .8rem; line-height: 1.2; padding: 5px 11px; border-radius: 99px; }
 .start .band .topic { background: var(--on); color: var(--band); }
 
+/* demonstrations you can play with, beside the title of a page */
+.has-toy { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px 44px; align-items: center; } .band .lead { color: var(--on-2); margin: 10px 0 0; } .band .score-strip { background: var(--veil); }
+.toy { min-height: 300px; display: flex; flex-direction: column; } .toy canvas { display: block; width: 100%; height: var(--h, 230px); border-radius: 12px; touch-action: pan-y; } .toy canvas.grab { cursor: grab; } .toy canvas.held { cursor: grabbing; } .toy-note { margin: 8px 0 0 !important; max-width: none !important; font-size: .9rem; line-height: 1.4; color: var(--on-2); min-height: 2.8em; } .toy-note b { color: var(--on); } .toy-btn { align-self: center; min-width: 190px; margin-top: 10px; }
+.progress > .toy-sheet { background: var(--band); color: var(--on); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 20px 40px; align-items: center; } .toy-sheet h2 { font-size: 1.7rem; font-weight: 800; letter-spacing: -.03em; } .toy-sheet p { color: var(--on-2); margin: 8px 0 0; } .lost { min-height: calc(100dvh - var(--bar) - 130px); display: grid; align-items: center; }
+
 /* the home page: one sheet of tiles */
 .mosaic { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; margin-block: 22px 44px !important; }
 .mosaic > * { border-radius: 16px; overflow: hidden; position: relative; min-width: 0; } .mosaic h2 { font-size: clamp(1.35rem, 2vw, 1.75rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.08; margin: 0; } .mosaic p { margin: 6px 0 0; line-height: 1.4; }
@@ -558,6 +563,7 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
 /* ----------------------------------------------------------------- narrow */
 @media (max-width: 900px) {
   .courses { grid-template-columns: minmax(0, 1fr); } .tour, .free, .start-sheets > .sheet { grid-column: 1 / -1; } .starter, .mosaic > .tile { grid-column: span 6; } .tour-pic { min-height: 0; aspect-ratio: 16/10; flex: none; }
+  .has-toy, .progress > .toy-sheet { grid-template-columns: minmax(0, 1fr); gap: 16px; } .toy { min-height: 0; }
   .split, .split2, .cols, .start-top { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .start-pic { order: -1; aspect-ratio: 16/10; }
   :root { --panel: min(340px, 45vw); }

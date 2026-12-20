@@ -67,6 +67,7 @@ let by = 'points', only = false; // sorted by points or race; everyone, or just 
 export async function leaderboardPage(page, q, live) {
   const dare = readChallenge(q); let last;
   page.innerHTML = `<div class="compete"><header class="band"><div class="wrap"><div class="me"></div><div class="race" aria-live="polite"></div></div></header><div class="wrap progress"><section class="ranks"></section>
+    <section class="toy-sheet"><div><h2>How fast are you?</h2><p>Have a friend drop a ruler and catch it, or try it here.</p></div><div class="toy" data-toy="reaction"></div></section>
     <section><h2>How points work</h2><ul class="plain"><li>10 for each mark on your best write-up of a practical, and 5 for each secure skill. Half as much again if you did it on your own.</li><li>2 for each reading in the lab that’s right first time, up to 300.</li><li>10 for each right answer in your best scale race.</li></ul></section></div></div>`;
   const draw = () => { drawMe(page); drawRanks(page, live); };
   const status = () => { // signed in or out, or we have just heard from the server
