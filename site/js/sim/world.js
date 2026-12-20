@@ -42,7 +42,9 @@ export class World {
   }
 
   /** What a setting allows: its range, step and choices. */
-  setting(item, key) { return (this.B(item).controls?.(item, this) || []).find((c) => c.key === key); }
+  /** An item's settings. A mystery keeps one of them to itself. */
+  controls(item) { const l = this.B(item).controls?.(item, this) || []; return item.state.secret ? l.filter((c) => c.key !== item.state.secret) : l; }
+  setting(item, key) { return this.controls(item).find((c) => c.key === key); }
   /** Change a setting, from a knob, a switch or the card. */
   set(item, key, v) {
     const c = this.setting(item, key), B = this.B(item); if (!c) return false;
@@ -52,7 +54,7 @@ export class World {
   }
   /** Press one of an instrument's buttons. */
   press(item, n) {
-    const b = (this.B(item).controls?.(item, this) || []).filter((c) => c.type === 'buttons').flatMap((c) => c.items)[n]; if (!b || b.disabled) return false;
+    const b = this.controls(item).filter((c) => c.type === 'buttons').flatMap((c) => c.items)[n]; if (!b || b.disabled) return false;
     b.run(this); if (this.items.has(item.uid)) { this.B(item).apply?.(item, this); this.changed('state'); } return true;
   }
 

@@ -188,13 +188,13 @@ export class LabScreen {
     this.comeBack(); this.interact.putBack();
     if (this.mode) { this.save(); this.session.stop(); }
     this.interact.select(null); this.interact.cancelWiring(); this.setSpeed(1); this.closeStock(); this.instruments.close(); this.cupboards.closeAll();
-    this.mode = null; load(); this.mode = 'challenge';
+    this.mode = null; load(); this.mode = 'challenge'; this.interact.locked = true;
     this.guide(false, false); this.topDown(false, false); this.lab.focus(this.session.wholeView(), { duration: 0 });
     $('#crumbs').innerHTML = `<a href="#/challenges" class="up">Back</a><a href="#/challenges">Challenges</a><span aria-hidden="true">/</span><b class="here" aria-current="page">${esc(title)}</b>`;
     $('#btn-save').hidden = true; $('#help-level').hidden = true; $('#btn-guide').hidden = true; $('#lab').classList.add('challenging');
     this.tray();
   }
-  endChallenge() { if (this.mode !== 'challenge') return; $('#lab').classList.remove('challenging'); import('./challenges.js').then((c) => { if (this.mode !== 'challenge') c.endFault(); }); this.mode = null; }
+  endChallenge() { if (this.mode !== 'challenge') return; this.interact.locked = false; $('#lab').classList.remove('challenging', 'no-unseen'); import('./challenges.js').then((c) => { if (this.mode !== 'challenge') c.endFault(); }); this.mode = null; }
 
   async practical(id, mode) {
     const p = byPracticalId[id];
@@ -238,7 +238,8 @@ export class LabScreen {
   layout(animate = true) {
     const el = $('#lab'), panel = $('#panel'), on = el.classList.contains('with-guide');
     const sheet = matchMedia('(max-width: 900px) and (max-aspect-ratio: 11/10)').matches;
-    const r = on && !sheet ? panel.offsetWidth : 0, b = on && sheet ? panel.offsetHeight : 0;
+    const box = $('#challenge'), dare = this.mode === 'challenge' && !box.hidden, low = innerWidth <= 620; // a challenge has a card in the same place
+    const r = on && !sheet ? panel.offsetWidth : dare && !low ? box.offsetWidth : 0, b = on && sheet ? panel.offsetHeight : dare && low ? box.offsetHeight : 0;
     el.style.setProperty('--ir', `${r}px`);
     el.style.setProperty('--ib', `${b}px`);
     this.lab.setInset({ r, b }, animate && !matchMedia('(prefers-reduced-motion: reduce)').matches);

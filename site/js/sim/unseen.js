@@ -45,7 +45,7 @@ export function mechanics(w) {
     if (it.type === 'pendulum' && it.parent) {
       const m = 0.07, l = s.L + 0.0125, p = it.obj.localToWorld(V(l * Math.sin(s.th), -l * Math.cos(s.th), 0)), top = it.obj.getWorldPosition(V());
       put(p, V(0, -m * G, 0), 'Weight', RED); put(p.clone(), top.sub(p).normalize().multiplyScalar(m * (G * Math.cos(s.th) + l * s.om * s.om)), 'Tension', GREEN);
-      const ke = 0.5 * m * (l * s.om) ** 2, pe = m * G * l * (1 - Math.cos(s.th)); if (ke + pe > 2e-5) energy.push({ it, what: 'Pendulum bob', stores: [['Kinetic', ke, ORANGE], ['Gravitational', pe, BLUE]] });
+      const ke = 0.5 * m * (s.L * s.om) ** 2, pe = m * G * s.L * (1 - Math.cos(s.th)); if (ke + pe > 2e-5) energy.push({ it, what: 'Pendulum bob', stores: [['Kinetic', ke, ORANGE], ['Gravitational', pe, BLUE]] });
     }
     if (it.type === 'electromagnet' && it.parent && s.ball !== 'landed') {
       const m = 0.028, p = it.obj.userData.ball.getWorldPosition(V()); put(p, V(0, -m * G, 0), 'Weight', RED); if (s.ball === 'held') put(p.clone(), V(0, m * G, 0), 'Pull of the magnet', GREEN);
@@ -135,7 +135,7 @@ export class Unseen {
     const e = energy[0], total = e ? e.stores.reduce((t, s) => t + Math.max(0, s[1]), 0) : 0, has = (t) => [...this.w.items.values()].some((i) => i.type === t), field = has('magnetYoke') || [...this.fields.keys()].length > 0;
     const lines = [flows && '<li><i class="dot"></i>Current, from + to −. Faster dots mean more.</li>', ac && '<li><i class="dot"></i>Alternating current, slowed right down.</li>', forces && '<li><i class="arr"></i>Forces. Longer arrows are bigger.</li>', field && '<li><i class="fld"></i>Magnetic field lines.</li>'].filter(Boolean).join('');
     const shape = `${lines}|${e ? e.what + e.stores.map((s) => s[0]) : ''}`;
-    if (shape !== this.said) { this.said = shape; this.key.hidden = false; this.key.innerHTML = lines || e ? `<ul>${lines}</ul>${e ? `<h3>${e.what}: energy stores</h3>${e.stores.map(([n, , c]) => `<p><span>${n}</span><b><i style="--c:#${c.toString(16).padStart(6, '0')}"></i></b></p>`).join('')}` : ''}` : '<p class="none">Nothing to show yet. Complete a circuit, or hang a mass on a spring.</p>'; }
+    if (shape !== this.said) { this.said = shape; this.key.hidden = false; this.key.innerHTML = lines || e ? `<ul>${lines}</ul>${e ? `<h3>${e.what}: energy stores</h3>${e.stores.map(([n, , c]) => `<p><span>${n}</span><b><i style="--c:#${c.toString(16).padStart(6, '0')}"></i></b></p>`).join('')}` : ''}` : '<p class="nil">Nothing to show yet. Complete a circuit, or hang a mass on a spring.</p>'; }
     if (e && total > 0) this.key.querySelectorAll('p b i').forEach((b, i) => { b.style.transform = `scaleX(${(Math.max(0, e.stores[i][1]) / total).toFixed(3)})`; });
   }
   place() {

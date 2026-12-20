@@ -98,7 +98,11 @@ async function route() {
   closeHelp(false); $('#sheet').hidden = true;
   $('#toast').hidden = true; // its Undo belongs to the screen being left
 
-  if (section === 'sandbox') {
+  if (section === 'challenges' && id === 'mystery') {
+    paint('challenges'); const c = await import('./challenges.js'), l = await openLab(() => mine === token); if (!l || mine !== token) return;
+    if (!await c.playMystery(l, () => mine === token)) { if (mine === token) { location.replace('#/challenges'); toast('This week’s mystery can’t be reached right now. Please try again later.'); } return; }
+    title = 'Weekly mystery';
+  } else if (section === 'sandbox') {
     title = 'Sandbox'; paint('home');
     const l = await openLab(() => mine === token);
     if (!l || mine !== token) return;

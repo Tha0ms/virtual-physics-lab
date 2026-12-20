@@ -42,7 +42,7 @@ async function enter(db, user, now, extra = {}) {
     db.prepare('UPDATE users SET seen = ? WHERE id = ?').bind(now, user.id),
     db.prepare('INSERT INTO sessions (id, user, expires) VALUES (?, ?, ?)').bind(await sha(t), user.id, now + STAY),
     db.prepare('DELETE FROM sessions WHERE expires < ?').bind(now),
-    ...['saves', 'sessions', 'logins', 'scores', 'votes', 'posts'].map((x) => db.prepare(`DELETE FROM ${x} WHERE user IN (${old})`).bind(gone)),
+    ...['saves', 'sessions', 'logins', 'scores', 'votes', 'posts', 'mystery'].map((x) => db.prepare(`DELETE FROM ${x} WHERE user IN (${old})`).bind(gone)),
     db.prepare('DELETE FROM users WHERE seen < ?').bind(gone),
   ]);
   return reply(200, { name: user.name, ...extra }, cookie(t, STAY / 1000));
@@ -117,7 +117,7 @@ export async function onRequest({ request: req, env }) {
     return reply(200, { ok: true }, cookie('', 0));
   }
   if (b.do === 'delete') {
-    await db.batch(['saves', 'sessions', 'logins', 'scores', 'votes', 'posts'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.id)).concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.id)));
+    await db.batch(['saves', 'sessions', 'logins', 'scores', 'votes', 'posts', 'mystery'].map((t) => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(me.id)).concat(db.prepare('DELETE FROM users WHERE id = ?').bind(me.id)));
     return reply(200, { ok: true }, cookie('', 0));
   }
   return reply(400, { ok: false });

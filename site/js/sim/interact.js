@@ -135,7 +135,7 @@ export class Interact {
     const hit = this.pick(e, { skip: held?.item.obj });
     this.downAt = { x: e.clientX, y: e.clientY, hit };
     if (held) { held.fresh = false; return; } // a click puts it down; a drag looks around
-    if (hit?.stock?.id) { this.lab.controls.enabled = false; this.lab.tween = null; this.pending = e; this.take(hit.stock.id, hit.point); return; }
+    if (hit?.stock?.id && !this.locked) { this.lab.controls.enabled = false; this.lab.tween = null; this.pending = e; this.take(hit.stock.id, hit.point); return; }
     if (hit?.terminal || hit?.item) {
       this.lab.controls.enabled = false;
       this.lab.tween = null;
@@ -401,7 +401,7 @@ export class Interact {
     }
     if (moved > 6) return;
     if (hit?.door) { this.onDoor?.(); return; }
-    if (hit?.stock) { this.stock.toggle(hit.stock.unit); return; }
+    if (hit?.stock) { if (this.locked) this.toast('The cupboards are locked during a challenge. Everything you need is on the bench.'); else this.stock.toggle(hit.stock.unit); return; }
     if (hit?.terminal) return this.clickTerminal(hit.terminal);
     if (this.wiring) { this.cancelWiring(); return; }
     if (hit?.item) { this.mark(hit.item, hit.point); return this.select({ item: hit.item }); }

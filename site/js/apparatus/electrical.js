@@ -37,7 +37,7 @@ export function fixedResistor() {
   const g = componentBase(0.11, { label: '10 Ω', symbol: 'resistor' }), y = 0.0375, body = turnedX([[0, -0.0115], [0.0016, -0.0115], [0.0042, -0.0102], [0.0047, -0.0082], [0.0043, -0.0056], [0.0037, -0.0042], [0.0037, 0.0042], [0.0043, 0.0056], [0.0047, 0.0082], [0.0042, 0.0102], [0.0016, 0.0115], [0, 0.0115]], std(0xdcc49a, { roughness: 0.45 })); body.position.y = y; g.add(body, ...legs(0.011, y));
   const rings = [-0.0072, -0.0026, 0.0004, 0.0074].map((x, i) => { const m = std(0xc99a35, { roughness: i === 3 ? 0.3 : 0.45, metalness: i === 3 ? 0.6 : 0 }), b = rodX(i === 0 || i === 3 ? 0.00475 : 0.00382, 0.0017, m, 32); b.position.set(x, y, 0); return live(b); }); g.add(...rings);
   const name = g.userData.setLabel; g.userData.setLabel = (t) => { name(t); const R = parseFloat(t) * (/k/.test(t) ? 1000 : 1); if (!(R > 0)) return; const e = Math.floor(Math.log10(R)) - 1, n = Math.round(R / 10 ** e); rings[0].material.color.setHex(BANDS[Math.floor(n / 10)]); rings[1].material.color.setHex(BANDS[n % 10]); rings[2].material.color.setHex(e < 0 ? 0xc99a35 : BANDS[e]); }; // the colour code is the real one for its value
-  g.userData.setLabel('10 Ω'); return g;
+  g.userData.setLabel('10 Ω'); g.userData.paintOver = () => { name('? Ω'); rings.forEach((r) => r.material.color.setHex(0x3b4450)); }; return g;
 }
 export function filamentLamp() {
   const g = componentBase(0.11, { label: '6 V  0.5 A', symbol: 'lamp' }), cream = plastic(0xece7da, { roughness: 0.35 }), threads = []; threads.push([0, 0.034]); for (let i = 0; i < 5; i++) threads.push([0.0071, 0.034 + i * 0.0022], [0.0079, 0.0351 + i * 0.0022]); threads.push([0.0071, 0.046], [0, 0.046]);

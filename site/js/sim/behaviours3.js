@@ -341,7 +341,7 @@ BEHAVIOURS.pressureLaw = {
 BEHAVIOURS.planeMirror = { ...BEHAVIOURS.glassBlock };
 
 // ------------------------------------------------------------ unknown mass
-BEHAVIOURS.unknownMass = { plug: { types: ['hook'], offset: [0, 0, 0] }, mass: 340 };
+BEHAVIOURS.unknownMass = { plug: { types: ['hook'], offset: [0, 0, 0] }, mass: (it) => it.state.m || 340 };
 
 // --------------------------------------------------------------- ohmmeter
 /** Measures resistance with its own 1 V source behind 1 kΩ. */

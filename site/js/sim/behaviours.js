@@ -351,7 +351,7 @@ export const BEHAVIOURS = {
     init: () => ({ type: 'AA' }),
     cells: { AA: [1.55, 0.6, '1.5 V'], D: [1.52, 0.15, '1.5 V D'], old: [1.42, 2.4, '1.5 V'], pack: [4.6, 1.8, '4.5 V'] },
     apply(it, w) { /* label fixed */ },
-    circuit(it) { const [emf, r] = BEHAVIOURS.cellHolder.cells[it.state.type]; return [{ type: 'V', p: '+', n: '-', V: emf, r }]; },
+    circuit(it) { const [emf, r] = it.state.emf ? [it.state.emf, it.state.r] : BEHAVIOURS.cellHolder.cells[it.state.type]; return [{ type: 'V', p: '+', n: '-', V: emf, r }]; },
     afterSolve(it, w) { if (Math.abs(it.elec?.main?.I || 0) > 2 && !it.rt.warned) { it.rt.warned = true; w.warn('Short circuit! The cell is getting hot. Never connect a cell\'s terminals together without a resistance.'); } if (Math.abs(it.elec?.main?.I || 0) < 1) it.rt.warned = false; },
     controls: () => [{ type: 'select', key: 'type', label: 'Cell', options: [['AA', 'AA cell (1.5 V)'], ['D', 'D cell (1.5 V)'], ['old', 'Old AA cell'], ['pack', 'Battery pack (4.5 V)']] }],
   },
@@ -377,7 +377,7 @@ export const BEHAVIOURS = {
   fixedResistor: {
     terminals: BOARD,
     init: () => ({ R: 10 }),
-    apply(it) { it.obj.userData.setLabel?.(fmtOhm(it.state.R)); },
+    apply(it) { if (it.state.secret) it.obj.userData.paintOver?.(); else it.obj.userData.setLabel?.(fmtOhm(it.state.R)); },
     circuit: (it) => [{ type: 'R', a: 'a', b: 'b', R: it.state.R }],
     controls: () => [{ type: 'select', key: 'R', label: 'Resistance', num: true, options: [1, 4.7, 10, 22, 47, 100, 470, 1000, 4700, 10000, 47000, 100000].map((r) => [r, fmtOhm(r)]) }],
   },

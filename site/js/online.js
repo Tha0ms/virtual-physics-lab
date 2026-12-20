@@ -84,7 +84,7 @@ function join(k, newer, older) {
   if (k === 'vpl-stats') {
     const top = (x) => Math.max(+a[x] || 0, +b[x] || 0), best = !a.best ? b.best : !b.best ? a.best : quicker(a.best, b.best) ? a.best : b.best, faults = { ...(b.faults || {}) };
     for (const [id, r] of Object.entries(a.faults || {})) if (Array.isArray(r) && better(r, Array.isArray(faults[id]) ? faults[id] : null)) faults[id] = r;
-    return JSON.stringify({ ...a, reads: top('reads'), first: top('first'), races: top('races'), wins: top('wins'), best: best || null, faults, days: [...new Set([...(a.days || []), ...(b.days || [])])].sort((x, y) => x - y).slice(-400) });
+    return JSON.stringify({ ...a, reads: top('reads'), first: top('first'), races: top('races'), wins: top('wins'), best: best || null, faults, mystery: { ...(b.mystery || {}), ...(a.mystery || {}) }, days: [...new Set([...(a.days || []), ...(b.days || [])])].sort((x, y) => x - y).slice(-400) });
   }
   if (k.startsWith('vpl-prac-') && stronger(b.report?.best, a.report?.best)) return JSON.stringify({ ...a, report: { ...(a.report || {}), best: b.report.best } });
   return newer;
@@ -147,6 +147,8 @@ export async function board(by, names) {
   await push(); // so their own row is up to date
   try { const r = await send('/board', { by, ...(names ? { names } : {}) }); if (r.status === 401) { expired(); return null; } return r.ok ? await r.json() : null; } catch { return null; }
 }
+/** The weekly mystery: look at it, or enter an answer. Null if it can't be reached. */
+export async function mystery(what = { do: 'look' }) { if (!ONLINE) return null; try { const r = await send('/mystery', what); if (r.status === 401) { expired(); return null; } return { ok: r.ok, ...(await r.json()) }; } catch { return null; } }
 export const setHidden = (hidden) => send('/account', { do: 'hide', hidden }).then((r) => r.ok, () => false);
 
 /** Signed in. Work already in this browser might be someone else's, so ask before mixing it in. */

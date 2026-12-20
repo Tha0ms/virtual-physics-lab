@@ -69,7 +69,7 @@ export class Inspector {
 
   renderItem(it) {
     const w = this.world, B = w.B(it), def = it.def;
-    const controls = B.controls ? B.controls(it, w) : [], real = this.real(it);
+    const controls = w.controls(it), real = this.real(it);
     const attachedTo = it.parent ? w.get(it.parent.uid) : null;
     const use = instrumentAction(it, w), write = this.writable?.(it) || [];
     const html = controls.map((c, i) => this.controlHTML(real.has(c.key) && (c.type === 'range' || c.type === 'number') ? { ...c, type: 'real' } : c, i, it)).join('') + (real.size ? `<p class="insp-tip">${real.tip}</p>` : '');
