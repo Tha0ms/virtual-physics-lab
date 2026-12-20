@@ -377,7 +377,7 @@ BEHAVIOURS.ldr.controls = () => [{ type: 'range', key: 'light', label: 'Room lig
 export const PA_HALF_LIFE = 70;
 BEHAVIOURS.protactinium = {
   init: () => ({ A: 0 }),
-  update(it, w, dt) { it.state.A *= 2 ** (-dt / PA_HALF_LIFE); },
+  update(it, w, dt) { it.state.A *= 2 ** (-dt / (it.state.half || PA_HALF_LIFE)); },
   controls: (it) => [{ type: 'buttons', items: [{ label: 'Shake the bottle', primary: true, run: () => { it.state.A = 100; } }] }],
   readout: (it) => (it.state.A > 1 ? 'The top layer contains protactinium-234, which is decaying.' : 'Shake it to move fresh protactinium into the top layer.'),
 };

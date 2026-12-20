@@ -26,7 +26,7 @@ const left = (ends) => { const h = Math.max(0, (ends - Date.now()) / 36e5), d = 
 const nth = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`, kindBy = (id) => KINDS.find((k) => k.id === id) || KINDS[0];
 const off = (e) => (e < 0.005 ? 'exactly right' : `${+e} % out`);
 const ranks = (top) => `<ol class="my-top">${top.map((p) => `<li class="${me()?.toLowerCase() === p.name.toLowerCase() ? 'mine' : ''}"><b>${esc(p.name)}</b><span>${off(p.error)}</span></li>`).join('')}</ol>`;
-const boast = (k, m) => `I measured ${{ resistor: 'a mystery resistor', spring: 'a mystery spring', mass: 'a mystery mass', cell: 'a tired old cell', pendulum: 'a pendulum with no ruler' }[k.id]} to within ${Math.max(0.01, m.error)} % in a 3D physics lab. Can you get closer?`;
+const boast = (k, m) => `I measured ${{ resistor: 'a mystery resistor', spring: 'a mystery spring', mass: 'a mystery mass', cell: 'a tired old cell', pendulum: 'a pendulum with no ruler', glass: 'a mystery block', laser: 'a mystery laser', stone: 'a mystery stone', halflife: 'a mystery source', capacitor: 'a mystery capacitor' }[k.id]} to within ${Math.max(0.01, m.error)} % in a 3D physics lab. Can you get closer?`;
 async function drawMystery(page, live) {
   const b = await mystery(), el = $('#mystery', page); if (!live() || !el) return;
   if (!b?.ok) { el.innerHTML = '<h2>The weekly mystery</h2><p>This week’s mystery can’t be reached right now. Please try again later.</p>'; return; }
@@ -34,7 +34,7 @@ async function drawMystery(page, live) {
   el.innerHTML = `<div class="my-card"><div><h2>The weekly mystery: ${esc(k.title.toLowerCase())}</h2><p>${esc(k.about)} Everyone gets the same one, and you get one go at the answer.</p><p class="muted">${left(b.ends)}. ${b.tried ? `${b.tried} ${b.tried === 1 ? 'person has' : 'people have'} had a go.` : 'Nobody has had a go yet.'}</p>
       ${m ? `<p class="my-done"><b>${m.error < 0.005 ? 'Exactly right' : `You were ${+m.error} % out`}</b><span>${nth(m.place)} of ${b.tried} so far, and ${m.pts} points.</span></p><div class="row"><button type="button" class="btn cta" data-boast>Share my result</button></div>` : `<div class="row"><a class="btn cta" href="#/challenges/mystery">${b.tried ? 'Have a go' : 'Be the first'}</a></div>`}</div>
     <div>${!me() ? `<h3>This week’s closest</h3><p>${canJoin() ? '<button type="button" class="link" data-join>Sign in</button> to see who’s winning, and to enter.' : 'Sign in to see who’s winning.'}</p>` : b.top.length ? `<h3>This week’s closest</h3>${ranks(b.top)}` : '<h3>This week’s closest</h3><p class="muted">No entries yet.</p>'}</div></div>
-    ${l ? `<p class="my-last"><b>Last week:</b> ${esc(lk.title.toLowerCase())} was <b>${l.value} ${lk.unit}</b>.${l.top.length ? ` Closest: ${l.top.map((p) => `${esc(p.name)} (${off(p.error)})`).join(', ')}.` : ''}</p>` : ''}`;
+    ${l ? `<p class="my-last"><b>Last week:</b> ${esc(lk.title.toLowerCase())} was <b>${l.value}${lk.unit ? ` ${lk.unit}` : ''}</b>.${l.top.length ? ` Closest: ${l.top.map((p) => `${esc(p.name)} (${off(p.error)})`).join(', ')}.` : ''}</p>` : ''}`;
   const j = $('[data-join]', el); if (j) j.onclick = () => joinFirst(); const s = $('[data-boast]', el); if (s) s.onclick = () => share(k, m);
 }
 async function share(k, m) {
@@ -98,7 +98,7 @@ export async function playMystery(screen, live) {
   const draw = (m = b.mine) => {
     box.className = 'challenge'; if (m) solved(b.week, m.pts);
     box.innerHTML = `<div class="ch-top"><div><h2 tabindex="-1">${esc(k.title)}</h2><p>${esc(k.about)}</p></div></div>${hint ? `<p class="ch-hint">${esc(k.hint)}</p>` : ''}
-      ${m ? `<p class="my-done"><b>${m.error < 0.005 ? 'Exactly right' : `You were ${+m.error} % out`}</b><span>You said ${+m.answer} ${k.unit}. That’s ${m.pts} points. The real value comes out on Monday.</span></p><div class="row"><a class="btn cta" href="#/challenges">See who’s closest</a><button type="button" class="btn" data-boast>Share my result</button></div>`
+      ${m ? `<p class="my-done"><b>${m.error < 0.005 ? 'Exactly right' : `You were ${+m.error} % out`}</b><span>You said ${+m.answer}${k.unit ? ` ${k.unit}` : ''}. That’s ${m.pts} points. The real value comes out on Monday.</span></p><div class="row"><a class="btn cta" href="#/challenges">See who’s closest</a><button type="button" class="btn" data-boast>Share my result</button></div>`
     : `<form class="ch-answer"><label for="my-a">${esc(k.ask)}</label><div class="row"><input id="my-a" inputmode="decimal" autocomplete="off" maxlength="9" value="${esc(typed)}"><span class="unit">${k.unit}</span><button class="btn cta">${sure ? 'Yes, that’s my answer' : me() || !canJoin() ? 'Send my answer' : 'Sign in to send it'}</button></div><p class="ch-say" role="alert">${sure ? 'You only get one go. Are you sure?' : ''}</p></form>
       <div class="row">${hint ? '' : '<button type="button" class="btn sm" data-hint>Hint</button>'}<button type="button" class="btn sm" data-again>Start again</button><a class="btn quiet sm" href="#/challenges">Leave</a></div>`}`;
     const on = (s, f) => { const e = $(s, box); if (e) e.onclick = f; }, input = $('#my-a', box);
@@ -106,7 +106,7 @@ export async function playMystery(screen, live) {
     if (!input) return; input.oninput = () => { typed = input.value; try { sessionStorage.setItem('vpl-mystery', typed); } catch { /* blocked */ } if (sure) { sure = false; $('.btn.cta', box).textContent = 'Send my answer'; $('.ch-say', box).textContent = ''; } };
     $('form', box).onsubmit = async (e) => {
       e.preventDefault(); const t = input.value.trim().replace(',', '.'), say = (x) => { $('.ch-say', box).textContent = x; };
-      if (!/^(\d+\.?\d*|\.\d+)$/.test(t) || !+t) { say(`Type a number, in ${k.unit}.`); input.focus(); return; }
+      if (!/^(\d+\.?\d*|\.\d+)$/.test(t) || !+t) { say(k.unit ? `Type a number, in ${k.unit}.` : 'Type a number.'); input.focus(); return; }
       if (!me()) { if (canJoin()) joinFirst(); else say('You need to be signed in to send an answer.'); return; }
       if (!sure) { sure = true; draw(); $('.btn.cta', box).focus(); return; }
       $('.btn.cta', box).disabled = true; const r = await mystery({ do: 'enter', week: b.week, answer: parseFloat(t) }); if (!live()) return;

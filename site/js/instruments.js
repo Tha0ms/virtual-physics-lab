@@ -47,7 +47,7 @@ const thermo = (get) => ({ id: 'T', name: 'Temperature', unit: '°C', value: get
 const SCALES = {
   thermometer: () => [thermo((it) => it.state.T)],
   newtonMeter: (it) => { const m = it.state.max; return [{ id: 'F', name: 'Force', unit: 'N', value: (x, w) => clamp(x.parent ? (hangingMass(w, x, 'hook') * 9.81) : 0, 0, m), min: 0, max: m, minor: m / (m <= 1 ? 100 : 50), major: m / 10, mid: m <= 1 ? 0.05 : m / 10, kind: 'pointer', down: true, span: m * 0.42 }]; },
-  measuringCylinder: () => [{ id: 'V', name: 'Volume', unit: 'ml', value: (x, w) => { const o = w.occupant(x, 'sink'); return Math.min(100, x.state.V + (o && x.state.V > 0 ? BEHAVIOURS[o.type].volume || 0 : 0)); }, min: 0, max: 100, minor: 1, mid: 5, major: 10, kind: 'meniscus', span: 24, parallax: 1.8 }],
+  measuringCylinder: () => [{ id: 'V', name: 'Volume', unit: 'ml', value: (x, w) => { const o = w.occupant(x, 'sink'); return Math.min(100, x.state.V + (o && x.state.V > 0 ? o.state.vol || BEHAVIOURS[o.type].volume || 0 : 0)); }, min: 0, max: 100, minor: 1, mid: 5, major: 10, kind: 'meniscus', span: 24, parallax: 1.8 }],
   boylesApparatus: () => [
     { id: 'p', name: 'Pressure', unit: 'kPa', value: (it) => it.state.p, min: 0, max: 400, minor: 10, mid: 50, major: 100, kind: 'dial' },
     { id: 'V', name: 'Volume of air', unit: 'cm³', value: (it) => it.state.V ?? 40, min: 0, max: 50, minor: 1, mid: 5, major: 5, kind: 'oil', down: true, span: 16 },

@@ -142,7 +142,7 @@ Object.assign(BEHAVIOURS, {
     sockets: () => [{ id: 'sink', type: 'sink', pos: [0, 0.014, 0] }],
     frame(it, w) {
       const o = w.occupant(it, 'sink');
-      const vol = it.state.V + (o && it.state.V > 0 ? BEHAVIOURS[o.type].volume || 0 : 0);
+      const vol = it.state.V + (o && it.state.V > 0 ? o.state.vol || BEHAVIOURS[o.type].volume || 0 : 0);
       it.obj.userData.set(Math.min(105, vol));
       if (vol > 100.5 && !it.rt.warned) { it.rt.warned = true; w.warn('The measuring cylinder has overflowed!'); }
       if (vol <= 100) it.rt.warned = false;
@@ -165,7 +165,7 @@ Object.assign(BEHAVIOURS, {
     frame(it, w) { it.obj.userData.setLevel(it.state.full ? 0.93 : 0.08); },
     onChildAttach(can, obj, w) {
       if (!can.state.full) return;
-      const vol = BEHAVIOURS[obj.type].volume || 0;
+      const vol = obj.state.vol || BEHAVIOURS[obj.type].volume || 0;
       const cyl = cylinderUnderSpout(can, w);
       if (cyl) { cyl.state.V = Math.min(105, cyl.state.V + vol - 0.4 + gauss() * 0.3); }
       else w.warn('Water poured out of the spout onto the bench — put a measuring cylinder under the spout first.');
@@ -184,7 +184,7 @@ Object.assign(BEHAVIOURS, {
     readout: (it) => (it.state.full ? 'Filled to the spout.' : 'Fill it until water drips from the spout, then wait for it to stop.'),
   },
 
-  stone: { plug: { types: ['pan', 'sink'], offset: [0, 0, 0] }, mass: 52.6, volume: 19.6 },
+  stone: { plug: { types: ['pan', 'sink'], offset: [0, 0, 0] }, mass: (it) => it.state.m || 52.6, volume: 19.6 },
   metalCube: { plug: { types: ['pan', 'sink'], offset: [0, 0, 0] }, mass: 229.5, volume: 27.0 },
 
   // ---------------------------------------------------- beaker & insulation

@@ -432,7 +432,7 @@ export const BEHAVIOURS = {
   capacitor: {
     terminals: BOARD,
     init: () => ({ C: 1000, v: 0 }),
-    apply(it) { it.obj.userData.setLabel?.(`${it.state.C} µF`); },
+    apply(it) { it.obj.userData.setLabel?.(it.state.secret ? '? µF' : `${it.state.C} µF`); },
     circuit: (it) => [{ type: 'C', a: 'a', b: 'b', C: it.state.C * 1e-6, v0: it.state.v }, { type: 'R', a: 'a', b: 'b', R: 5e7, key: 'leak' }],
     afterSolve(it, w, dt) { if (dt > 2e-3 && it.elec?.main) it.state.v = it.elec.main.V; },
     controls: (it) => [
@@ -827,7 +827,7 @@ function pool(it, w, n, color, width) {
 
 function traceLaser(it, w) {
   const s = it.state;
-  const lambda = s.colour === 'green' ? 532e-9 : 650e-9;
+  const lambda = s.nm ? s.nm * 1e-9 : s.colour === 'green' ? 532e-9 : 650e-9;
   const color = s.colour === 'green' ? 0x30ff60 : 0xff2a1a;
   it.obj.userData.dot.material.color.setHex(s.on ? color : 0x330000);
   const screens = w.all('screen');
@@ -959,7 +959,7 @@ function traceRay(it, w) {
     if (n.dot(D) > 0) n.negate();
     const entering = !inside;
     if (entering && !it.rt.hitsTmp) it.rt.hitsTmp = { block: best.b.uid, point: P.clone(), normal: n.clone() };
-    const n1 = entering ? 1 : 1.5, n2 = entering ? 1.5 : 1;
+    const N = best.b.state.n || 1.5, n1 = entering ? 1 : N, n2 = entering ? N : 1;
     const cosi = -n.dot(D);
     const eta = n1 / n2;
     const k2 = 1 - eta * eta * (1 - cosi * cosi);
