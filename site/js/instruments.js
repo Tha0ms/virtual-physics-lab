@@ -107,6 +107,7 @@ export class Instruments {
   constructor({ world, el, mode, onChange }) {
     Object.assign(this, { world, el, mode, onChange });
     this.item = null;
+    document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !this.item || document.querySelector('.modal:not([hidden])')) return; e.preventDefault(); e.stopImmediatePropagation(); this.close(); }, true); // wherever the focus has gone
     setInterval(() => { if (this.item && !JAWS.has(this.item.type) && this.scale?.kind !== 'tape') this.draw(); }, 200);
   }
 
@@ -121,7 +122,6 @@ export class Instruments {
     if (it.type === 'micrometer') this.startMic(); else if (it.type === 'vernierCaliper') cal.start(this); else this.startScale();
     this.el.hidden = false;
     $('.close', this.el).onclick = () => this.close();
-    this.el.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } };
     $('h2', this.el).focus();
   }
 
@@ -146,7 +146,7 @@ export class Instruments {
       ${log}
       <details class="ins-help"><summary>How to read it</summary>${help}</details>`;
     this.svg = $('.ins-view', this.el);
-    $('.ins-say', this.el).onclick = (e) => { const b = e.target.closest('[data-put]'); if (!b) return; const msg = this.sink.put(b.dataset.put, b.dataset.v, b.dataset.u); b.parentNode.outerHTML = ` ${esc(msg)}`; };
+    $('.ins-say', this.el).onclick = (e) => { const b = e.target.closest('[data-put]'); if (!b) return; const msg = this.sink.put(b.dataset.put, b.dataset.v, b.dataset.u); b.parentNode.outerHTML = ` ${esc(msg)}`; $('h2', this.el).focus({ preventScroll: true }); };
     $('form', this.el).onsubmit = (e) => { e.preventDefault(); this.submit($('form input', this.el).value); };
   }
 
@@ -154,7 +154,8 @@ export class Instruments {
   offer(text, unit, id) {
     const to = this.sink?.options(unit, id) || [];
     if (!to.length) return this.sink?.any() ? ' Write it in your results table.' : '';
-    return `<span class="ins-put">${to.map((o) => `<button type="button" class="btn sm" data-put="${esc(o.key)}" data-v="${esc(text.trim().replace(',', '.'))}" data-u="${esc(unit)}">${to.length === 1 ? 'Put it in my table' : `Put it under ${esc(o.label)}`}</button>`).join('')}</span>`;
+    const other = to.find((o) => o.unit && o.unit !== unit && o.as);
+    return `${other ? ` Your table is in ${esc(other.unit)}, so that’s ${esc(this.sink.as(text.trim().replace(',', '.'), unit, other.unit))} ${esc(other.unit)}.` : ''}<span class="ins-put">${to.map((o) => `<button type="button" class="btn sm" data-put="${esc(o.key)}" data-v="${esc(text.trim().replace(',', '.'))}" data-u="${esc(unit)}">${to.length === 1 ? 'Put it in my table' : `Put it under ${esc(o.label)}`}</button>`).join('')}</span>`;
   }
 
   say(html, kind = '') { const p = $('.ins-say', this.el); p.className = `ins-say ${kind}`; p.innerHTML = html; }

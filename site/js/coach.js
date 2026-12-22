@@ -6,7 +6,7 @@ export function coach(lab, { practical }) {
   const tips = [
     ['Look around', touch ? 'Drag with one finger. Pinch to lean in.' : 'Drag the background. Scroll to lean in.', 'look'],
     ['Walk', touch ? 'Push the round stick in the corner.' : 'Use W, A, S and D, or the arrow keys.', 'walk'],
-    ['Fetch your kit', practical ? 'Tap something in the kit list at the bottom, then tap the bench to put it down.' : 'Open a cupboard by the door, then click the bench to put something down.', 'take'],
+    ['Fetch your kit', practical ? `${touch ? 'Tap' : 'Click'} something in the kit list to walk to its cupboard. Pick it up, go to the bench and put it down. Or bring the whole kit at once.` : 'Open a cupboard by the door, then click the bench to put something down.', 'take'],
     ['Stuck?', practical ? 'Press Show me for any step. Names labels everything on the bench.' : 'Names labels everything on the bench. The ? button explains the rest.', ''],
   ];
   let n = 0, far = 0, from = null;

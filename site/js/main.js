@@ -77,7 +77,9 @@ history.scrollRestoration = 'manual';
 const places = new Map();
 let here = null;
 
-let token = 0;
+let token = 0, note = '';
+/** Go somewhere else instead, and say why once you're there. */
+const sendTo = (hash, why) => { note = why; location.replace(hash); };
 /** Every page has its own colour; a practical has its topic's. */
 const TONES = { practicals: 'green', revise: 'red', leaderboard: 'violet', progress: 'blue', class: 'green', labs: 'magenta', community: 'magenta', challenges: 'orange', exam: 'red', privacy: 'blue', safety: 'orange', terms: 'blue', admin: 'blue' };
 function paint(section, id) {
@@ -97,10 +99,13 @@ async function route() {
   let title = '';
   closeHelp(false); $('#sheet').hidden = true;
   $('#toast').hidden = true; // its Undo belongs to the screen being left
+  if (note) { toast(note, { ms: 8000 }); note = ''; }
 
+  const wrong = 'That practical isn’t here. The link may be old or mistyped, so search for the one you want.';
+  if (['practical', 'exam'].includes(section) && id && !(section === 'exam' && id === 'mixed') && !Object.hasOwn(TOPIC_OF, id)) { sendTo(section === 'exam' ? '#/revise' : '#/practicals?board=all', wrong); return; }
   if (section === 'challenges' && id === 'mystery') {
     paint('challenges'); const c = await import('./challenges.js'), l = await openLab(() => mine === token); if (!l || mine !== token) return;
-    if (!await c.playMystery(l, () => mine === token)) { if (mine === token) { location.replace('#/challenges'); toast('This week’s mystery can’t be reached right now. Please try again later.'); } return; }
+    if (!await c.playMystery(l, () => mine === token)) { if (mine === token) sendTo('#/challenges', 'This week’s mystery can’t be reached right now. Please try again later.'); return; }
     title = 'Weekly mystery';
   } else if (section === 'sandbox') {
     title = 'Sandbox'; paint('home');
@@ -114,14 +119,14 @@ async function route() {
     }
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: false });
   } else if (section === 'challenges' && id === 'fault' && mode) {
-    paint('challenges'); const c = await import('./challenges.js'), f = c.findFault(mode); if (!f) { location.replace('#/challenges'); return; }
+    paint('challenges'); const c = await import('./challenges.js'), f = c.findFault(mode); if (!f) { sendTo('#/challenges', 'That challenge isn’t here. The link may be old or mistyped, so pick another one.'); return; }
     const l = await openLab(() => mine === token); if (!l || mine !== token) return;
     c.playFault(l, f, params); title = f.title;
   } else if (section === 'practical' && id && MODES.some((m) => m.id === mode)) {
     paint(section, id); const l = await openLab(() => mine === token, mode === 'demo');
     if (!l || mine !== token) return;
     const p = await l.practical(id, mode);
-    if (!p) { location.replace('#/practicals'); return; }
+    if (!p) { sendTo('#/practicals?board=all', wrong); return; }
     title = p.title; tally({ open: id, watch: mode === 'demo' });
     if (l.newHere) (await import('./coach.js')).coach(l, { practical: true });
   } else {

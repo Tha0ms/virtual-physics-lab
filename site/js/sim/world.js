@@ -163,6 +163,23 @@ export class World {
     this.changed('items');
   }
 
+  /** Bring back something that was put away, just as it was in `was` (from serialize), with its leads and whatever was on it. */
+  restore(was, uid) {
+    const d = was.items.find((x) => x.uid === uid); if (!d || this.items.has(uid)) return null;
+    const it = this.spawn(d.type, { x: d.x, z: d.z, yaw: d.yaw, state: d.state, uid });
+    const on = d.parent && this.items.get(d.parent.uid); if (on) this.attach(it, on, d.parent.socket);
+    for (const c of was.items) { const k = c.parent?.uid === uid && this.items.get(c.uid); if (k && !k.parent) this.attach(k, it, c.parent.socket); }
+    for (const l of was.leads) if (l.a.uid === uid || l.b.uid === uid) this.addLead(l.a, l.b, l.color);
+    this.changed('items'); return it;
+  }
+
+  /** What a meter is connected straight across, if anything. */
+  bridged(meter) {
+    const nets = (it) => it.terms.filter((t) => (t.kind || 'elec') === 'elec').slice(0, 2).map((t) => this.net(it, t.id)), [a, b] = nets(meter); if (a < 0 || b < 0 || a === b) return null;
+    const hit = [...this.items.values()].filter((it) => it !== meter && it.terms.length > 1 && !/meter$/i.test(it.type) && !['ammeter', 'voltmeter'].includes(this.B(it).as?.(it))).filter((it) => { const [c, d] = nets(it); return (a === c && b === d) || (a === d && b === c); });
+    return hit.find((it) => it.type === 'powerSupply' || it.type === 'cellHolder') || hit[0] || null;
+  }
+
   clear() {
     for (const it of [...this.items.values()]) { this.B(it).unmount?.(it, this); it.obj.parent?.remove(it.obj); disposeTree(it.obj); }
     this.items.clear();
@@ -440,15 +457,19 @@ export class World {
         plug.castShadow = true;
         lead.mesh.add(plug);
       }
+      // something wider to click on, and a yellow edge when it's selected, so the lead keeps its own colour
+      const feel = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ visible: false })), halo = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xf2c230, side: THREE.BackSide }));
+      feel.userData.wide = true; halo.userData.wide = true; halo.visible = false; lead.mesh.add(feel, halo);
       lead.mesh.traverse((o) => { o.userData.leadId = lead.id; });
       this.leadGroup.add(lead.mesh);
     }
-    const [tube, p1, p2] = lead.mesh.children;
+    const [tube, p1, p2, feel, halo] = lead.mesh.children;
     tube.geometry.dispose();
     tube.geometry = new THREE.TubeGeometry(curve, 48, 0.0023, 7, false);
     tube.castShadow = true;
     tube.material.color.setHex(col);
-    tube.material.emissive.setHex(lead.selected ? 0x2a5ad8 : 0x000000);
+    feel.geometry.dispose(); feel.geometry = new THREE.TubeGeometry(curve, 24, 0.009, 5, false);
+    halo.visible = !!lead.selected; if (lead.selected) { halo.geometry.dispose(); halo.geometry = new THREE.TubeGeometry(curve, 48, 0.0046, 8, false); }
     for (const [plug, p, d] of [[p1, pa, da], [p2, pb, db]]) {
       plug.position.copy(p).addScaledVector(d, 0.011);
       plug.quaternion.setFromUnitVectors(UP, d);

@@ -342,7 +342,8 @@ export const BEHAVIOURS = {
     init: () => ({ on: false, V: 3, tripped: false }),
     circuit: (it) => (it.state.on && !it.state.tripped ? [{ type: 'V', p: '+', n: '-', V: it.state.V, r: 0.05 }] : []),
     afterSolve(it, w) {
-      if (Math.abs(it.elec?.main?.I || 0) > 5) { it.state.tripped = true; w.warn('Power supply overload — the current was too large, so it cut out. Check for a short circuit, then switch it off and on again.'); }
+      if (Math.abs(it.elec?.main?.I || 0) > 5) { it.state.tripped = true; const am = w.all('ammeter').find((a) => Math.abs(a.elec?.main?.I || 0) > 5), on = am && w.bridged(am);
+        w.warn(on ? `The power supply has cut out. Your ammeter is straight across the ${on === it ? 'supply' : on.def.name.toLowerCase()}, and it has almost no resistance, so the current was huge. Put it in series, then switch the supply off and on again.` : 'The power supply has cut out because the current was too large. Check for a short circuit, then switch it off and on again.'); }
     },
     frame(it) { lcdText(it, !it.state.on ? '' : it.state.tripped ? 'OL' : `${it.state.V.toFixed(1)} V`); },
     controls: () => [

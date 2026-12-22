@@ -552,7 +552,7 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
 
 /* ----------------------------------------------------------- over the top */
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; background: var(--ink); color: #fff; padding: 12px 18px; border-radius: var(--r); box-shadow: var(--lift); max-width: min(560px, calc(100vw - 32px)); display: flex; gap: 16px; align-items: center; }
-[data-screen="lab"] .toast { bottom: auto; top: calc(var(--bar) + 60px); }
+[data-screen="lab"] .toast { bottom: auto; top: calc(var(--bar) + 60px); left: calc((100% - var(--over, 0px)) / 2); max-width: min(560px, calc(100vw - var(--over, 0px) - 32px)); }
 .toast button { border: 0; background: none; color: var(--yellow); font-weight: 700; padding: 4px; }
 .loading { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 14px; background: #dfe6ee; color: var(--ink-2); transition: opacity .3s; text-align: center; }
 .loading p { max-width: 400px; margin: 0; }
@@ -668,3 +668,5 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
 @media (max-width: 620px) { .ex-front, .ex-q, .ex-result { padding: 18px 16px; } .ex-bar { padding: 8px 8px 8px 14px; gap: 10px; } .ex-bar b { display: none; } .ex-bar .clock { flex: 1; } .ex-graph text { font-size: 20px; } .ex-graph .ax { font-size: 21px; } }
 @media (max-width: 359px) { .tools:not(.open) #btn-reset-view { display: none; } } @media (max-width: 620px) and (max-height: 620px) { .empty-bench { left: calc(50% + 38px); width: calc(100% - 104px); } .empty-bench span { font-size: .85rem; } }
 @media (max-width: 620px) { .lab-nav { flex: 1; } .help-level[hidden] ~ [data-help] { margin-left: auto; } }
+.empty-bench span { display: block; } .empty-bench .btn { margin: 12px auto 0; pointer-events: auto; text-shadow: none; } #hold-bar i { font-style: normal; } #hold-bar .near, #hold-bar.there .far, #hold-bar.there [data-go] { display: none; } #hold-bar.there .near { display: inline; }
+.wirehint { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: #e9f1fb; } .wirehint[hidden] { display: none; }

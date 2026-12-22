@@ -8,8 +8,8 @@ const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); // the shor
 const findControls = (o) => { const l = []; o.traverse((n) => { if (n.userData.ctl && n.userData.ctl.kind !== 'slide') l.push(n); }); return l; };
 
 export class Interact {
-  constructor(lab, world, { onSelect, onHover, toast, onWiring, onHold, onDoor, stock }) {
-    Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring, onHold, onDoor, stock });
+  constructor(lab, world, { onSelect, onHover, toast, onWiring, onHold, onDoor, onAway, stock }) {
+    Object.assign(this, { lab, world, onSelect, onHover, toast, onWiring, onHold, onDoor, onAway, stock });
     this.selection = null;
     this.wiring = null;
     this.wireColour = 'red';
@@ -62,7 +62,7 @@ export class Interact {
   pick(e, { skip } = {}) {
     this.setNdc(e);
     const hits = this.raycaster.intersectObjects([this.lab.workspace, this.world.leadGroup, this.stock.pickers, this.door], true);
-    let first = null;
+    let first = null, beside = null; // beside: close to a lead, if there's nothing better to click on
     for (const h of hits) {
       let o = h.object;
       if (skip && isInside(o, skip)) continue;
@@ -70,6 +70,7 @@ export class Interact {
       if (o.userData.door) return first || { door: true, point: h.point };
       if (o.userData.stock) return first || { stock: o.userData.stock, point: h.point };
       if (o.userData.terminal) return { terminal: o.userData.terminal, point: h.point };
+      if (o.userData.wide) { beside ||= { lead: this.world.leads.find((l) => l.id === o.userData.leadId), dist: h.distance, point: h.point }; continue; }
       if (o.userData.leadId) { if (!first) first = { lead: this.world.leads.find((l) => l.id === o.userData.leadId), dist: h.distance, point: h.point }; continue; }
       if (o.userData.picker || !o.visible) continue;
       while (o && o.userData.uid === undefined) o = o.parent;
@@ -92,7 +93,7 @@ export class Interact {
       }
       return ctl?.userData.ctl ? { item, ctl: ctl.userData.ctl, part: ctl, point: h.point } : { item, point: h.point };
     }
-    if (first) return first;
+    if (first || beside) return first || beside;
     // nothing solid under the pointer: try the invisible grab boxes (thin springs, wires…)
     for (const h of hits) {
       if (!h.object.userData.hull) continue;
@@ -296,7 +297,7 @@ export class Interact {
   /** Take something from a cupboard. It stays in the student's hand until they click the bench. */
   take(id, from) {
     this.putBack();
-    const item = this.world.spawn(id, { x: 0, z: 0 });
+    const item = this.world.spawn(id, { x: 0, z: 0 }); this.world.inHand = item; // not on the bench yet
     const box = this.world.ownBox(item), size = box.getSize(new THREE.Vector3()), o = item.obj.position;
     this.select(null); this.hover(null);
     // hold it by the top, on the right-hand side if it is wide
@@ -338,7 +339,7 @@ export class Interact {
     if (far > 0.0005) { o.position.lerp(want, far > 0.004 ? 0.3 : 1); this.lab.invalidate(); this.lab.movingUntil = performance.now() + 250; }
   }
 
-  letGo() { this.drag = null; this.marker.visible = false; this.onHold?.(null); this.lab.invalidate(); }
+  letGo() { this.drag = null; this.world.inHand = null; this.marker.visible = false; this.onHold?.(null); this.lab.invalidate(); }
 
   /** Return whatever is in hand to its cupboard. */
   putBack() {
@@ -421,10 +422,10 @@ export class Interact {
   }
 
   removeSelected() {
-    const s = this.selection;
+    const s = this.selection, w = this.world;
     if (!s) return;
-    if (s.item) this.world.remove(s.item);
-    if (s.lead) this.world.removeLead(s.lead);
+    if (s.item) { const was = w.serialize(), { uid, def } = s.item; w.remove(s.item); this.onAway?.(`${def.name} put away.`, () => w.restore(was, uid)); }
+    if (s.lead) { const { a, b, color, kind } = s.lead; w.removeLead(s.lead); this.onAway?.(kind === 'mech' ? 'String taken off.' : 'Lead taken off.', () => w.addLead(a, b, color)); }
     this.select(null);
   }
 

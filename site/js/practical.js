@@ -23,6 +23,8 @@ const filled = (r) => Object.values(r).some((x) => x !== '' && x !== undefined);
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // each step is seen from a slightly different side, so the bench feels solid and the eye is drawn to what changed
 const ROUND = [0.26, -0.2, 0.1, -0.3, 0.18];
+/** Checks about how things are connected, and kit that has leads. */
+const WIRING = /series|parallel|across|connect|lead|terminal|loop|join/i, WIRED = ['powerSupply', 'cellHolder', 'ammeter', 'voltmeter', 'signalGenerator', 'multimeter'];
 
 export class Session {
   constructor({ world, lab, panel, play, pins, onChange, onLayout, onAim, onRewind, instruments }) {
@@ -32,7 +34,7 @@ export class Session {
     this.board = new Board(lab);
     this.report = new Report(this);
     // readings can go straight from an instrument into the table
-    instruments.sink = { any: () => !!this.p && !this.watching, options: (unit, id) => this.columnsFor(unit, id), put: (key, v, unit) => this.enter(key, v, unit) };
+    instruments.sink = { any: () => !!this.p && !this.watching, options: (unit, id) => this.columnsFor(unit, id), put: (key, v, unit) => this.enter(key, v, unit), as: convert };
     this.p = null;
     this.run = 0;
     this.tab = 'method';
@@ -226,8 +228,8 @@ export class Session {
     const live = () => { if (s.run !== run) throw new Cancelled(); };
     const c = {
       w, lab: this.lab, Y: w.Y,
-      find: (type) => w.find(type),
-      all: (type) => w.all(type),
+      find: (type) => { const x = w.find(type); return x && x === w.inHand ? w.all(type).find((y) => y !== x) || null : x; }, // what's still in your hand isn't on the bench
+      all: (type) => w.all(type).filter((x) => x !== w.inHand),
       item(role) { const uid = s.roles[role], it = uid !== undefined ? w.get(uid) : null; if (!it) s.lost?.add(role); return it || null; },
       /** The item playing a role: an existing one of the right type, or a new one. Moves it to (x, z) in demos. */
       role(name, type, { x, z, yaw = 0, state, move = true } = {}) {
@@ -337,9 +339,21 @@ export class Session {
     const st = this.p.steps[this.index];
     if (!msg || !st?.check) return;
     let r; try { r = st.check(this.ctx()); } catch { r = false; }
-    const html = r === true ? '<span class="good">That looks right.</span>' : typeof r === 'string' ? esc(r) : '';
+    // don't tell somebody off about wiring before they've connected anything in this step
+    const step = `${this.p.id}|${this.mode}|${this.index}`, leads = this.world.leads.map((l) => l.id).join(); if (this.wiredAt?.[0] !== step) this.wiredAt = [step, leads];
+    const pushed = this.passing === step, early = !pushed && this.wiredAt[1] === leads && typeof r === 'string' && WIRING.test(r);
+    const html = r === true ? '<span class="good">That looks right.</span>' : pushed ? `<b>Not finished yet.</b> ${esc(this.better(r) || 'Finish this step, or skip it.')}` : typeof r === 'string' && !early ? esc(this.better(r)) : '';
     if (msg.innerHTML !== html) msg.innerHTML = html;
-    this.panel.querySelector('[data-act="next"]')?.classList.toggle('primary', r === true);
+    const hint = this.panel.querySelector('[data-wirehint]'); if (hint) hint.hidden = !!this.world.leads.length;
+    const next = this.panel.querySelector('[data-act="next"]'), say = pushed && r !== true ? 'Skip this step' : 'Next step';
+    if (next) { next.classList.toggle('primary', r === true); if (next.textContent !== say) next.textContent = say; }
+  }
+
+  /** Say exactly what's wrong with an ammeter, if that's the trouble. */
+  better(say) {
+    if (typeof say !== 'string') return '';
+    if (/ammeter|series|loop/i.test(say)) for (const am of this.world.all('ammeter')) { const on = this.world.bridged(am); if (on) return `Your ammeter is across the ${on.type === 'powerSupply' ? 'power supply' : on.def.name.replace(/^[A-Z](?=[a-z])/, (x) => x.toLowerCase())}. Move it into the loop, so that the current goes through it.`; }
+    return say;
   }
 
   // ---------------------------------------------------------------- actions
@@ -521,7 +535,7 @@ export class Session {
   columnsFor(unit, id) {
     if (!this.p || this.watching) return [];
     const cols = this.p.table.columns.filter((c) => !c.calc && !c.text && !c.sum && sameKind(unit, unitOf(c.label))), same = cols.filter((c) => c.key === id);
-    return (same.length ? same : cols).slice(0, 4).map((c) => ({ key: c.key, label: c.label.replace(/ \(.*/, '') }));
+    return (same.length ? same : cols).slice(0, 4).map((c) => ({ key: c.key, label: c.label.replace(/ \(.*/, ''), unit: unitOf(c.label), as: unitOf(c.label) !== unit }));
   }
 
   /** Which row a new reading in this column belongs in: the one being worked on, or the next one after it. */
@@ -565,7 +579,11 @@ export class Session {
 
   /** The big button: on to the next step, hurrying the current one along if it is still playing. */
   next() {
-    if (!this.watching) { this.go(this.index + 1); return; }
+    if (!this.watching) { // the first press says what's missing; the second skips the step
+      const step = `${this.p.id}|${this.mode}|${this.index}`;
+      if (this.passing !== step && this.stepStatus(this.index) === 'todo') { this.passing = step; this.liveChecks(); this.panel.querySelector('[data-checkmsg]')?.scrollIntoView({ block: 'nearest' }); return; }
+      this.passing = null; this.go(this.index + 1); return;
+    }
     if (this.busy) { this.queued = this.index < this.steps.length - 1; this.rush = this.stage.rush = true; if (this.world.timeScale > 1) this.world.timeScale = Math.min(150, this.world.timeScale * 3); this.render(); return; }
     if (!this.played.has(this.index)) { this.showMe(); return; }
     if (this.index >= this.steps.length - 1) { location.hash = `#/practical/${this.p.id}/guided`; return; }
@@ -683,6 +701,7 @@ export class Session {
     return `<div class="step-text">${this.words(st)}</div>
       ${w && !st.board ? this.liveHTML() : ''}
       ${guided && st.hint && this.revealed.has(i) ? `<p class="hint">${st.hint}</p>` : ''}
+      ${guided && WIRED.some((k) => this.p.kit.some((x) => x.id === k)) && /\bconnect/i.test(`${st.title} ${this.words(st)}`) ? `<p class="wirehint" data-wirehint ${this.world.leads.length ? 'hidden' : ''}><b>To connect a lead,</b> ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} one terminal, then another. The terminals are the coloured sockets on each piece of apparatus.</p>` : ''}
       ${guided ? '<p class="checkmsg" data-checkmsg data-keep aria-live="polite"></p>' : ''}
       ${guided ? `<div class="actions">
         ${st.demo ? `<button type="button" class="btn quiet" data-act="show" ${this.busy ? 'disabled' : ''}>${this.busy ? 'Showing you…' : 'Show me'}</button>` : ''}
@@ -703,7 +722,7 @@ export class Session {
   taskHTML() {
     return `<h2>Your task</h2>
       <ol class="task">${this.p.task.map((t) => `<li>${t}</li>`).join('')}</ol>
-      <div id="feedback" data-keep aria-live="polite"></div>
+      <div id="setup-say" data-keep aria-live="polite"></div>
       ${this.briefHTML()}`;
   }
 
@@ -858,9 +877,9 @@ export class Session {
     for (const st of this.p.steps) {
       if (!st.check || st.phase === 'do') continue;
       let r; try { r = st.check(c); } catch { r = false; }
-      if (r !== true) problems.push([st.title, typeof r === 'string' ? r : '']);
+      if (r !== true) problems.push([st.title, this.better(r)]);
     }
-    const fb = this.panel.querySelector('#feedback');
+    const fb = this.panel.querySelector('#setup-say');
     fb.innerHTML = problems.length
       ? `<div class="note"><b>Not quite yet.</b> Have another look at:<ul>${problems.map(([t, why]) => `<li><b>${esc(t)}.</b> ${esc(why)}</li>`).join('')}</ul></div>`
       : '<div class="note good"><b>Your set-up looks right.</b> Take your readings and record them under Results. Then do your write-up.</div>';

@@ -64,7 +64,7 @@ export class Inspector {
     this.el.innerHTML = markup;
     this.el.querySelector('.close').onclick = () => this.interact.select(null);
     this.el.querySelectorAll('[data-col]').forEach((b) => { b.onclick = () => { lead.color = b.dataset.col; lead.key = ''; w.changed('leads'); this.render(); }; });
-    this.el.querySelector('[data-act="remove"]').onclick = () => { w.removeLead(lead); this.interact.select(null); };
+    this.el.querySelector('[data-act="remove"]').onclick = () => this.interact.removeSelected();
   }
 
   renderItem(it) {
@@ -108,7 +108,7 @@ export class Inspector {
     on('rotL', () => w.rotate(it, -Math.PI / 12));
     on('rotR', () => w.rotate(it, Math.PI / 12));
     on('detach', () => { w.detach(it); this.render(); });
-    q('[data-act="remove"]').onclick = () => { w.remove(it); this.interact.select(null); };
+    q('[data-act="remove"]').onclick = () => this.interact.removeSelected();
 
     controls.forEach((c, i) => {
       this.el.querySelectorAll(`[data-step="${i}"]`).forEach((b) => { b.onclick = () => { w.set(it, c.key, it.state[c.key] + parseFloat(b.dataset.d)); this.render(); }; });
@@ -149,7 +149,7 @@ export class Inspector {
   real(it) {
     if (it.real) return it.real;
     const keys = new Set(), kinds = new Set(); it.obj.traverse((n) => { const c = n.userData.ctl; if (c?.key) { keys.add(c.key); kinds.add(c.kind); } });
-    const touch = matchMedia('(pointer: coarse)').matches; keys.tip = kinds.has('knob') ? (touch ? 'Drag a knob to turn it.' : 'Drag a knob to turn it, or point at it and scroll. Hold Shift to go slowly.') : kinds.has('slide') ? 'Drag the part itself to slide it.' : 'Click the switch itself, or use this one.';
+    const touch = matchMedia('(pointer: coarse)').matches; keys.tip = kinds.has('knob') ? (touch ? 'Drag a knob to turn it.' : 'Drag a knob to turn it, or point at it and scroll. Hold Shift to go slowly.') : kinds.has('slide') ? 'Drag the part itself to slide it. For an exact position, use the buttons or type it in.' : 'Click the switch itself, or use this one.';
     return (it.real = keys);
   }
 
