@@ -239,7 +239,7 @@ export const WATCH = {
   'g-iv': [
     ['Connect the component', 'Connect the component in series with an <b>ammeter</b>.', { am: 'In series', comp: 'Component to test' }],
     ['Add the voltmeter', 'Connect a <b>voltmeter</b> across the component.', { vm: 'In parallel' }],
-    ['Change the voltage', 'Raise the voltage <b>1 V</b> at a time, recording V and I. In your own go, repeat with a lamp and a diode.', { am: 'Double V, double I' }],
+    ['Test all three', 'Raise the voltage in steps, recording V and I. Then <b>swap the supply leads</b> for negative values. Do the same for a <b>lamp</b>, and for a <b>diode</b> with the resistor to protect it.', { am: 'Current through it', vm: 'pd across it' }],
   ],
   'g-density': [
     ['Measure the cube', 'Measure the length, width and height. <b>Volume</b> = length × width × height.', { cube: 'V = l × w × h' }],
@@ -253,7 +253,7 @@ export const WATCH = {
   'g-force-extension': [
     ['Hang the spring', 'Hang the <b>spring</b> from a clamp stand.', { 'spring@low': 'Pointer at the bottom' }],
     ['Add the rule', 'Clamp a <b>metre rule</b> upright, close behind the pointer.', { rule: 'Vertical, close to the pointer' }],
-    ['Read the start', 'Read the pointer at <b>eye level</b>, to avoid parallax.', { 'spring@low': 'Read at eye level' }],
+    ['Read the start', 'Read the pointer at <b>eye level</b>, to avoid parallax. This is the <b>0 g</b> reading, and every extension is measured from it.', { 'spring@low': 'Read at eye level' }],
     ['Add the hanger', 'Hang a <b>mass hanger</b> on the spring. Wear <b>eye protection</b>.', { hanger: 'Weighs about 1 N' }],
     ['Add masses', 'Add <b>100 g</b> at a time. Let the spring settle, then read the pointer.', { hanger: 'Force W = mg' }],
   ],
@@ -269,8 +269,8 @@ export const WATCH = {
     ['Change the angle', 'Tilt the runway from <b>2° to 10°</b>. Let the trolley roll and read its acceleration each time.', { logger: 'Steeper, so it speeds up faster' }, 'wide'],
   ],
   'g-waves': [
-    ['Set up the ripple tank', 'Switch on the <b>motor</b> and <b>lamp</b>. Each bright line is the shadow of a wave crest.', { tank: 'Bright lines are crests' }],
-    ['Measure the wavelength', 'Measure across <b>10 waves</b> and divide by 10.', { tank: 'Measure 10, then ÷ 10' }],
+    ['Set up the ripple tank', 'Switch on the <b>motor</b> and <b>lamp</b>. Each wave <b>crest</b> focuses the light into a bright line.', { tank: 'Bright lines are crests' }],
+    ['Measure the wavelength', 'Measure across <b>10 waves</b>, which is 11 bright lines, and divide by 10.', { tank: 'Measure 10, then ÷ 10' }],
     ['Change the frequency', 'Change the <b>frequency</b> and measure again. Wave speed v = f λ.', { tank: 'Higher frequency, shorter waves' }],
   ],
   'g-refraction': [

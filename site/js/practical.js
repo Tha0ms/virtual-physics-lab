@@ -3,7 +3,7 @@
 //   guided      – you do each step; it ticks off when your set-up is right; hints and "Show me"
 //   independent – just the aim, the kit and the results table; "Check my set-up" gives feedback
 import * as THREE from 'three';
-import { drawGraph, linearFit } from './graph.js';
+import { drawGraph, linearFit, groupsOf } from './graph.js';
 import { hangingMass } from './sim/behaviours.js';
 
 import { esc, sci, toast, store, savedWork, morph } from './ui.js';
@@ -139,9 +139,9 @@ export class Session {
         for (let n = 1; n <= table.rows.length; n++) { this.board.draw({ title: p.title, table: { ...table, rows: table.rows.slice(0, n) } }); await c.wait(260); }
       } }];
     }
-    const sheet = (o = {}) => ({ points: this.points(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : this.fit(), curve: g.fit === false, fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate, ...o });
+    const sheet = (o = {}) => ({ points: this.points(), groups: this.groups(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : this.fit(), curve: g.fit === false, fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate, ...o });
     const result = () => sci(g.describe?.(this.fit(), this.ctx()));
-    const line = g.fit === false ? 'Join the points with a <b>smooth curve</b>.' : g.extrapolate ? 'Draw the <b>line of best fit</b> and carry it on past the points.' : 'Draw a straight <b>line of best fit</b>.';
+    const line = g.line ? g.line : g.fit === false ? 'Join the points with a <b>smooth curve</b>.' : g.extrapolate ? 'Draw the <b>line of best fit</b> and carry it on past the points.' : 'Draw a straight <b>line of best fit</b>.';
     return [
       { title: 'Plot the graph', board: true, text: `<p>Plot <b>${name(g.yLabel)}</b> against <b>${name(g.xLabel)}</b>. ${line}</p>`, demo: async (c) => {
         const title = `${name(g.yLabel)} against ${name(g.xLabel)}`, n = this.points().length;
@@ -277,7 +277,7 @@ export class Session {
         for (const k in row) if (typeof row[k] === 'number') row[k] = +row[k].toPrecision(8); // no 0.30000000000000004
         // carry on with a row the student has started (such as the lengths typed in first), or take the next empty one
         const has = (r, k) => r[k] !== '' && r[k] != null;
-        let at = s.rows.find((r) => filled(r) && Object.keys(row).some((k) => !has(r, k)) && Object.keys(r).every((k) => !has(r, k) || (has(row, k) && String(r[k]).trim() !== '' && +r[k] === +row[k]))) || s.rows.find((r) => !filled(r));
+        let at = s.rows.find((r) => filled(r) && Object.keys(row).some((k) => !has(r, k)) && Object.keys(r).every((k) => !has(r, k) || (has(row, k) && (+r[k] === +row[k] || String(r[k]).trim().toLowerCase() === String(row[k]).toLowerCase())))) || s.rows.find((r) => !filled(r));
         if (at) Object.assign(at, row); else s.rows.push(at = { ...row });
         s.shown.add(at); s.took++;
         s.evenOut();
@@ -309,6 +309,7 @@ export class Session {
       },
       current: (it) => Math.abs(it?.elec?.main?.I || 0),
       get rows() { return s.derivedRows(); },
+      get said() { return s.rows; }, // exactly as typed, words and all
       memo: (s.memo ||= {}),
       hanging: (it, socket = 'hook') => (it ? hangingMass(w, it, socket) : 0),
     };
@@ -752,8 +753,12 @@ export class Session {
     return this.derivedRows().map((r) => [r[g.x], r[g.y]]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
   }
 
+  /** Several lines on one graph, if this practical has them. */
+  groups() { const g = this.p.graph; return g?.split ? groupsOf(g, this.rows, this.derivedRows()) : null; }
+
   fit() {
     if (!this.p.graph) return null;
+    if (this.p.graph.split) return this.groups().find((x) => x.fit)?.fit || null;
     const pts = this.points();
     if (pts.length < 2) return null;
     return linearFit(pts.map((p) => p[0]), pts.map((p) => p[1]));
@@ -763,7 +768,7 @@ export class Session {
     const g = this.p.graph;
     if (!g) return;
     const canvas = this.panel.querySelector('#graph');
-    requestAnimationFrame(() => drawGraph(canvas, { points: this.points(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : this.fit(), fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate }));
+    requestAnimationFrame(() => drawGraph(canvas, { points: this.points(), groups: this.groups(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : this.fit(), fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate }));
   }
 
   /** One set of listeners for the whole panel, so its contents can be updated in place. */

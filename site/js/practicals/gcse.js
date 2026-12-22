@@ -1,11 +1,21 @@
 // AQA GCSE physics required practicals.
 import * as THREE from 'three';
 import { G, gauss, round, all, simWait, until } from './helpers.js';
+import { groupNames } from '../graph.js';
 
 const GC = ['GCSE'];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // ---------------------------------------------------------- Hooke's law
+/** Settle the spring with this load (kg) and read its pointer, in mm down the rule. */
+function pointerAt(c, load) {
+  const sp = c.item('spring'), top = c.item('rule').obj.localToWorld(V(-0.5, 0, 0)).y;
+  sp.state.x = (load * 9.81) / sp.state.k; sp.state.v = 0;
+  sp.obj.userData.setLength(0.05 + sp.state.x); sp.obj.updateMatrixWorld(true);
+  return Math.round((top - sp.obj.localToWorld(V(0.065, sp.obj.userData.pointerY(), 0)).y) * 1000 + gauss() * 0.4);
+}
+/** The row the extensions are measured from: no load, or else the first reading. */
+const unloaded = (rows) => rows.find((q) => q.m === 0 && Number.isFinite(q.x)) || rows.find((q) => Number.isFinite(q.x));
 export const gHooke = {
   id: 'g-force-extension', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE', 'A-level'],
   title: 'Force and extension of a spring',
@@ -18,7 +28,7 @@ export const gHooke = {
   view: { position: [0.55, 1.6, 1.35], target: [0.05, 1.3, 0] },
   task: [
     'Hang a spring from a clamp, with a metre rule clamped vertically next to it.',
-    'Record the position of the pointer at the bottom of the spring.',
+    'Record the position of the pointer at the bottom of the spring with nothing on it (0 g).',
     'Hang the mass hanger, then add 100 g at a time, recording the pointer position each time.',
     'Calculate the extensions and plot force against extension.',
   ],
@@ -51,8 +61,14 @@ export const gHooke = {
     {
       phase: 'do',
       title: 'Record the starting position of the pointer',
-      text: '<p>Read where the pointer lines up on the rule, with your eye level with the pointer (to avoid parallax). Use <b>Look closely</b> on the rule if you need to.</p>',
-      demo: async (c) => { const sp = c.item('spring'); const p = sp.obj.localToWorld(V(0.065, sp.obj.userData.pointerY(), 0)); c.look({ position: [p.x - 0.02, p.y, p.z + 0.32], target: [p.x, p.y, p.z] }); },
+      text: '<p>Read where the pointer lines up on the rule, with your eye level with the pointer (to avoid parallax). Use <b>Look closely</b> on the rule if you need to. Write it in the first row of your table, with a mass of <b>0 g</b>: every extension is measured from here.</p>',
+      results: true,
+      demo: async (c) => {
+        const sp = c.item('spring'), on = c.all('massHanger').find((h) => h.parent?.uid === sp.uid);
+        if (on) { c.w.detach(on); c.w.place(on, 0.64, 0.47); }
+        const p = sp.obj.localToWorld(V(0.065, sp.obj.userData.pointerY(), 0)); c.look({ position: [p.x - 0.02, p.y, p.z + 0.32], target: [p.x, p.y, p.z] });
+        await c.wait(500); c.record({ m: 0, x: pointerAt(c, 0) });
+      },
     },
     {
       title: 'Hang the mass hanger on the spring',
@@ -66,35 +82,29 @@ export const gHooke = {
       text: '<p>Record the pointer position with just the hanger (100 g). Then add 100 g at a time, up to 700 g. Wait for the spring to stop bouncing (or steady it) before each reading.</p>',
       results: true,
       demo: async (c) => {
-        const sp = c.item('spring'), h = c.item('hanger'), r = c.item('rule'), stack = c.item('masses');
-        const top = r.obj.localToWorld(V(-0.5, 0, 0)).y;
-        const read = () => { const p = sp.obj.localToWorld(V(0.065, sp.obj.userData.pointerY(), 0)); return Math.round((top - p.y) * 1000 + gauss() * 0.4); };
-        h.state.masses = 0; c.w.B(h).apply(h, c.w); sp.state.x = 0;
-        // the pointer reading with no load (spring alone): calculated as the unloaded length
+        const sp = c.item('spring'), h = c.item('hanger'), stack = c.item('masses');
         for (let n = 0; n <= 6; n++) {
           h.state.masses = n; c.w.B(h).apply(h, c.w);
           if (stack) { stack.state.count = Math.max(0, 9 - n); c.w.B(stack).apply(stack, c.w); }
           sp.rt.steady = true; await c.wait(500);
-          sp.state.x = ((0.1 + 0.1 * n) * 9.81) / sp.state.k; sp.state.v = 0; // settled
           await c.wait(120);
-          sp.obj.userData.setLength(0.05 + sp.state.x); sp.obj.updateMatrixWorld(true);
-          c.record({ m: 100 + 100 * n, x: read() });
+          c.record({ m: 100 + 100 * n, x: pointerAt(c, 0.1 + 0.1 * n) });
         }
       },
     },
   ],
   table: {
-    rows: 7,
+    rows: 8,
     columns: [
       { key: 'm', label: 'Total mass (g)' },
       { key: 'F', label: 'Force (N)', calc: (r) => (r.m / 1000) * 9.8, dp: 2 },
       { key: 'x', label: 'Pointer reading (mm)' },
-      { key: 'e', label: 'Extension (mm)', calc: (r, rows) => { const f = rows.find((q) => Number.isFinite(q.x)); return f ? r.x - f.x : NaN; }, dp: 0 },
+      { key: 'e', label: 'Extension (mm)', calc: (r, rows) => { const f = unloaded(rows); return f ? r.x - f.x : NaN; }, dp: 0 },
     ],
   },
   graph: {
     x: 'e', y: 'F', xLabel: 'Extension / mm', yLabel: 'Force / N',
-    describe: (fit) => (fit ? `Gradient = ${fit.gradient.toFixed(3)} N/mm · <b>k ≈ ${(fit.gradient * 1000).toFixed(0)} N/m</b> (extension measured from the 100 g reading)` : '<span class="muted">Fill in at least two rows.</span>'),
+    describe: (fit, c) => (fit ? `Gradient = ${fit.gradient.toFixed(3)} N/mm · <b>k ≈ ${(fit.gradient * 1000).toFixed(0)} N/m</b>${c && unloaded(c.rows)?.m > 0 ? ' (add the 0 g reading, so that extensions are measured from the unloaded spring)' : ''}` : '<span class="muted">Fill in at least two rows.</span>'),
   },
   analysis: '<p>A straight line means extension is directly proportional to force (Hooke\'s law). The gradient is the spring constant k (convert mm to m). If the line curves at the top, the spring has passed its limit of proportionality.</p>',
   evaluation: '<ul><li>Parallax: read the pointer at eye level.</li><li>Check the rule is vertical with a set square.</li><li>Unload the masses one at a time to check the spring returns to its original length.</li></ul>',
@@ -235,6 +245,17 @@ export const gResistance = {
 };
 
 // ------------------------------------------------------- I–V characteristics
+const PARTS_IV = ['fixedResistor', 'filamentLamp', 'diode'], IS_LAMP = /lamp|bulb|filament/i, IS_DIODE = /diode|led/i, IS_RESISTOR = /resist/i;
+/** The component being tested: the one the voltmeter is across, or else one in line with the ammeter. */
+const testing = (c) => { const has = PARTS_IV.map((t) => c.find(t)).filter(Boolean); return has.find((x) => c.across(c.find('voltmeter'), x)) || has.find((x) => c.series(c.find('ammeter'), x)) || has[0]; };
+/** Move the ends of leads from one terminal to another: swap(lead end) gives the new end, or nothing to leave it alone. */
+function rewire(c, swap) {
+  for (const l of [...c.w.leads]) {
+    const a = swap(l.a, l.b), b = swap(l.b, l.a); if (!a && !b) continue;
+    const { color } = l; c.w.removeLead(l); c.w.addLead(a || l.a, b || l.b, color);
+  }
+}
+const reverse = (c) => { const u = c.item('psu').uid; rewire(c, (e) => (e.uid === u ? { uid: u, id: e.id === '+' ? '-' : '+' } : null)); };
 export const gIV = {
   id: 'g-iv', group: 'GCSE', spec: 'AQA GCSE RP', levels: ['GCSE', 'A-level'],
   title: 'I–V characteristics',
@@ -251,8 +272,8 @@ export const gIV = {
       title: 'Connect the component in series with the ammeter',
       text: '<p>Start with the <b>fixed resistor</b>. Connect: supply <b>+</b> → <b>ammeter</b> → resistor → supply <b>−</b>.</p>',
       check: (c) => {
-        const comp = c.find('fixedResistor') || c.find('filamentLamp') || c.find('diode');
-        return comp && c.series(c.find('ammeter'), comp) ? true : 'Put the ammeter in series with the component.';
+        const am = c.find('ammeter');
+        return PARTS_IV.some((t) => c.find(t) && c.series(am, c.find(t))) ? true : 'Put the ammeter in series with the component.';
       },
       demo: async (c) => {
         c.role('psu', 'powerSupply', { x: -0.65, z: 0.2 }); c.role('am', 'ammeter', { x: -0.25, z: 0.3 }); c.role('comp', 'fixedResistor', { x: 0.15, z: 0.0, state: { R: 22 } });
@@ -262,22 +283,41 @@ export const gIV = {
     {
       title: 'Connect the voltmeter across the component',
       text: '<p>Connect the <b>voltmeter</b> across the resistor.</p>',
-      check: (c) => { const comp = c.find('fixedResistor') || c.find('filamentLamp') || c.find('diode'); return c.across(c.find('voltmeter'), comp) ? true : 'Connect the voltmeter across the component.'; },
+      check: (c) => (c.across(c.find('voltmeter'), testing(c)) ? true : 'Connect the voltmeter across the component.'),
       demo: async (c) => { c.role('vm', 'voltmeter', { x: 0.5, z: 0.25 }); c.wire('vm', '+', 'comp', 'a', 'yellow'); c.wire('vm', '-', 'comp', 'b', 'blue'); },
     },
     {
       phase: 'do',
-      title: 'Record I for a range of V',
-      text: '<p>Switch on and increase the supply voltage in steps of 1 V up to 6 V, recording V and I each time. Then swap the supply leads and repeat to get negative values. Repeat with the <b>filament lamp</b> and the <b>diode</b> (with a protective resistor).</p>',
+      title: 'Test the resistor, the lamp and the diode',
+      text: '<p>Switch on and raise the supply voltage 1 V at a time up to 6 V, recording V and I each time. Then swap the supply leads over and repeat, for negative values. Do the same for the <b>filament lamp</b>, and for the <b>diode</b> with the resistor in series to protect it. Take readings closer together near 0.6 V for the diode. Write which component it is in the first column.</p>',
+      check: (c) => {
+        const names = groupNames(c.said, 'comp'), n = (re) => c.rows.filter((r, i) => re.test(names[i]) && Number.isFinite(r.V) && Number.isFinite(r.I)).length;
+        for (const [re, name] of [[IS_RESISTOR, 'fixed resistor'], [IS_LAMP, 'filament lamp'], [IS_DIODE, 'diode']]) if (n(re) < 4) return n(re) ? `Take at least four readings for the ${name}.` : `Now test the ${name}.`;
+        return true;
+      },
       results: true,
       demo: async (c) => {
+        const take = async (comp, volts, sign = 1) => { for (const v of volts) { c.set('psu', 'V', v); await c.wait(300); c.record({ comp, V: sign * Math.abs(parseFloat(c.lcd('vm'))), I: sign * Math.abs(parseFloat(c.lcd('am'))) }); } };
         c.set('psu', 'on', true);
-        for (const v of [0, 1, 2, 3, 4, 5, 6]) { c.set('psu', 'V', v); await c.wait(350); c.record({ V: c.lcd('vm'), I: c.lcd('am') }); }
+        await take('Resistor', [0, 1, 2, 3, 4, 5, 6]); reverse(c); await take('Resistor', [2, 4, 6], -1); reverse(c);
+        // the lamp takes the resistor's place
+        const r = c.item('comp'), vm = c.item('vm'), lamp = c.role('lamp', 'filamentLamp', { x: 0.15, z: 0 });
+        if (r.obj.position.distanceTo(lamp.obj.position) < 0.2) c.role('comp', 'fixedResistor', { x: -0.1, z: -0.3 });
+        rewire(c, (e) => (e.uid === r.uid ? { uid: lamp.uid, id: e.id } : null));
+        await take('Lamp', [0, 0.5, 1, 2, 3, 4, 5, 6]); reverse(c); await take('Lamp', [0.5, 1, 2, 4, 6], -1); reverse(c);
+        // then the diode, with the resistor back in the loop to protect it
+        c.role('lamp', 'filamentLamp', { x: 0.55, z: -0.3 }); const d = c.role('diode', 'diode', { x: 0.15, z: 0 });
+        rewire(c, (e, other) => (e.uid !== lamp.uid ? null : e.id === 'a' && other.uid !== vm.uid ? { uid: r.uid, id: 'a' } : { uid: d.uid, id: e.id }));
+        c.wire(r, 'b', d, 'a', 'red');
+        await take('Diode', [0.4, 0.6, 0.7, 0.8, 1, 2, 4, 6]); reverse(c); await take('Diode', [2, 4, 6], -1); reverse(c);
       },
     },
   ],
-  table: { rows: 10, columns: [{ key: 'V', label: 'V (V)' }, { key: 'I', label: 'I (A)' }] },
-  graph: { x: 'V', y: 'I', xLabel: 'V / V', yLabel: 'I / A', describe: (fit) => (fit ? `If this is a straight line through the origin, the component is ohmic · gradient = 1/R ≈ ${fit.gradient.toFixed(4)} A/V (R ≈ ${(1 / fit.gradient).toFixed(1)} Ω)` : '<span class="muted">Fill in at least two rows.</span>') },
+  table: { rows: 18, want: 12, columns: [{ key: 'comp', label: 'Component', text: true }, { key: 'V', label: 'V (V)' }, { key: 'I', label: 'I (A)' }] },
+  graph: {
+    x: 'V', y: 'I', xLabel: 'V / V', yLabel: 'I / A', split: 'comp', straight: (name) => !IS_LAMP.test(name) && !IS_DIODE.test(name), line: 'Draw a <b>straight line</b> for the resistor, and <b>smooth curves</b> for the lamp and the diode.',
+    describe: (fit) => (fit ? `Resistor: gradient = 1/R ≈ ${fit.gradient.toFixed(4)} A/V, so <b>R ≈ ${(1 / fit.gradient).toFixed(1)} Ω</b> · the lamp and the diode give curves, because their resistance changes` : '<span class="muted">Fill in at least two rows for the resistor to work out its resistance.</span>'),
+  },
   analysis: '<p>Resistor: straight line through the origin (ohmic). Lamp: the gradient gets smaller as V increases — its resistance rises as it heats up. Diode: almost no current until about 0.6 V forward, and none in reverse.</p>',
   evaluation: '<ul><li>Switch off between readings so the resistor does not heat up.</li><li>Take more readings where the graph curves (lamp near 0 V, diode near 0.6 V).</li></ul>',
 };
@@ -293,18 +333,18 @@ export const gWaves = {
   safety: ['Mop up any spilled water — it is a slip hazard and a danger near the electrical supply.'],
   kit: [{ id: 'rippleTank' }],
   view: { position: [0, 1.55, 0.75], target: [0, 0.95, -0.05] },
-  task: ['Switch on the ripple tank.', 'Measure the length of 10 waves on the paper below the tank and divide by 10.', 'Repeat for several frequencies and calculate v = f λ for each.'],
+  task: ['Switch on the ripple tank.', 'Measure the length of 10 waves on the paper below the tank (11 bright lines) and divide by 10.', 'Repeat for several frequencies and calculate v = f λ for each.'],
   steps: [
     {
       title: 'Set up the ripple tank',
-      text: '<p>Put the <b>ripple tank</b> on the bench and switch on the motor and lamp. Wave crests show as bright lines on the paper underneath.</p>',
+      text: '<p>Put the <b>ripple tank</b> on the bench and switch on the motor and lamp. Each wave crest acts like a lens and focuses the light, so it shows as a bright line on the paper underneath.</p>',
       check: (c) => (c.find('rippleTank')?.state.on ? true : 'Add the ripple tank and switch it on.'),
       demo: async (c) => { c.role('tank', 'rippleTank', { x: 0, z: -0.1, state: { on: true, f: 8 } }); },
     },
     {
       phase: 'do',
       title: 'Measure the wavelength',
-      text: '<p>Use the centimetre marks on the paper to measure across <b>10 wavelengths</b> (10 bright lines), then divide by 10.</p>',
+      text: '<p>Use the centimetre marks on the paper to measure across <b>10 wavelengths</b>, then divide by 10. That\'s from the first bright line to the <b>eleventh</b>: count the first one as zero.</p>',
       demo: async (c) => { c.look({ position: [0, 1.4, 0.3], target: [0, 0.93, -0.1] }); },
     },
     {
@@ -555,7 +595,7 @@ export const gInsulation = {
     {
       title: 'Wrap the beaker and fill it with hot water',
       text: '<p>Click the beaker, choose an <b>insulating material</b> and fill it with hot water. Start the <b>stopwatch</b> and record the starting temperature.</p>',
-      check: (c) => (c.find('beaker')?.state.T > 50 ? true : 'Fill the beaker with hot water.'),
+      check: (c) => { const b = c.find('beaker'); return (b?.state.ins || 'none') === 'none' ? 'Click the beaker and wrap it in one of the materials.' : b.state.T > 50 ? true : 'Fill the beaker with hot water.'; },
       demo: async (c) => { c.set('beaker', 'ins', 'newspaper'); c.set('beaker', 'T', 80); c.role('watch', 'stopwatch', { x: 0.3, z: 0.1 }); c.look({ position: [0.05, 1.12, 0.3], target: [0, 1.05, 0] }); },
     },
     {

@@ -92,7 +92,7 @@ export const rp7a = {
     describe: (fit) => (fit ? `Gradient = <b>${fit.gradient.toFixed(2)} s² kg⁻¹</b> = 4π²/k · so <b>k ≈ ${(4 * PI * PI / fit.gradient).toFixed(1)} N/m</b>` : '<span class="muted">Fill in at least two rows.</span>'),
   },
   analysis: '<p>T² is proportional to m, so the system is simple harmonic. <b>k = 4π² / gradient</b>. Check k with a static method: measure the extension for a known load (F = ke).</p>',
-  evaluation: '<ul><li>Timing 10 oscillations reduces the effect of reaction time (about 0.2 s) on T.</li><li>The spring\'s own mass adds slightly to the effective mass, giving a small positive intercept on the m-axis… or negative on the T² axis.</li><li>Keep the amplitude small and the oscillations vertical.</li></ul>',
+  evaluation: '<ul><li>Timing 10 oscillations reduces the effect of reaction time (about 0.2 s) on T.</li><li>Part of the spring oscillates too, so a little more mass is moving than you hung on. That gives the line a small positive intercept on the T² axis. The gradient, and so k, isn\'t affected.</li><li>Keep the amplitude small and the oscillations vertical.</li></ul>',
 };
 
 // ====================================================================  RP7b

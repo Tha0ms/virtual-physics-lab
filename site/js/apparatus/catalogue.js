@@ -364,7 +364,7 @@ export const APPARATUS = [
     id: 'resistanceWire', name: 'Resistance wire on a metre rule', category: 'Electricity', levels: G,
     build: E.resistanceWire,
     summary: 'A thin constantan wire stretched along a metre rule. The crocodile clip lets you choose the length of wire in the circuit.',
-    howTo: ['Connect one lead to the fixed end and one to the crocodile clip.', 'Measure the length between the zero end and the clip on the rule.', 'Measure the diameter with a micrometer in several places.'],
+    howTo: ['Connect one lead to the fixed end and one to the crocodile clip.', 'Measure the length between the zero end and the clip on the rule.', 'To find the resistivity (A-level), measure the diameter with a micrometer in several places.'],
     tips: ['Keep the current small so the wire does not heat up and change its resistance.'],
   },
   {

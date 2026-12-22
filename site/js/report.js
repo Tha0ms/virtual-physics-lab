@@ -184,7 +184,7 @@ export class Report {
       ${p.graph && s.points().length > 1 ? '<canvas></canvas>' : ''}<h2>Analysis</h2>${para(r.analysis)}<h2>Conclusion</h2>${para(r.conclusion)}<h2>Evaluation</h2>${para(r.evaluation)}${this.course.level === 'A-level' ? `<h2>References</h2>${para(r.refs)}` : ''}
       ${this.result ? `<h2>Practice feedback</h2><p>${this.result.q.mark}/6 as a written method question. ${plain(this.result.q.says)}</p><ul>${this.result.skills.map((k) => `<li><b>${k.label}:</b> ${k.why}</li>`).join('')}</ul>` : ''}`;
     const g = p.graph, c = box.querySelector('canvas');
-    if (c) { c.style.width = '480px'; c.style.height = '300px'; drawGraph(c, { points: s.points(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : s.fit(), curve: g.fit === false, fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate, size: [480, 300], dpr: 2 }); }
+    if (c) { c.style.width = '480px'; c.style.height = '300px'; drawGraph(c, { points: s.points(), groups: s.groups(), xLabel: g.xLabel, yLabel: g.yLabel, fit: g.fit === false ? null : s.fit(), curve: g.fit === false, fromOrigin: g.fromOrigin !== false, extrapolate: g.extrapolate, size: [480, 300], dpr: 2 }); }
     window.print();
   }
 }

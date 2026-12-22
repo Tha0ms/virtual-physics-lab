@@ -444,7 +444,7 @@ export const eUnknownMass = {
       return `Gradient = ${fit.gradient.toExponential(3)} s²/g${x ? ` · for X, T² = ${x.T2.toFixed(3)} s², so <b>X ≈ ${((x.T2 - fit.intercept) / fit.gradient).toFixed(0)} g</b>` : ' · add a row for X with the mass left blank'}`;
     },
   },
-  analysis: '<p>Use the straight-line graph of T² against m to read off the mass that has the same period as X. This is how resonance can be used to measure mass — for example, in the vibrating-tube balances used to weigh astronauts in orbit.</p>',
+  analysis: '<p>Use the straight-line graph of T² against m to read off the mass that has the same period as X. Astronauts are \'weighed\' this way in orbit, where ordinary scales read zero: they\'re strapped to a device on a spring, and the period of its oscillation gives their mass.</p>',
   evaluation: '<ul><li>Timing 10 oscillations reduces the effect of reaction time.</li><li>The spring\'s own mass adds a constant to the effective mass — the graph method removes its effect.</li></ul>',
 };
 

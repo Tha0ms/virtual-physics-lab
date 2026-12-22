@@ -11,6 +11,19 @@ export function linearFit(xs, ys) {
   return { gradient: m, intercept: my - m * mx, n, r2 };
 }
 
+/** What each row is a reading of. A name written once counts for the rows below it, until the next one. */
+export function groupNames(rows, key) { let last = ''; return rows.map((r) => (last = String(r?.[key] ?? '').trim() || last)); }
+/** Points split into lines, one for each name: [{ name, points, fit }]. fit is null where a curve is wanted. */
+export function groupsOf(g, rows, values) {
+  const names = groupNames(rows, g.split), out = new Map();
+  values.forEach((v, i) => {
+    const pt = [v[g.x], v[g.y]]; if (!pt.every(Number.isFinite)) return;
+    const k = names[i].toLowerCase(); if (!out.has(k)) out.set(k, { name: names[i], points: [] }); out.get(k).points.push(pt);
+  });
+  return [...out.values()].map((o) => ({ ...o, fit: g.straight(o.name) && o.points.length > 1 ? linearFit(o.points.map((q) => q[0]), o.points.map((q) => q[1])) : null }));
+}
+export const INKS = ['#c0392b', '#a35a00', '#1c6e4a', '#5b3fa8', '#33404f'];
+
 function niceStep(range, target = 5) {
   const raw = range / target;
   const p = 10 ** Math.floor(Math.log10(raw));
@@ -18,6 +31,8 @@ function niceStep(range, target = 5) {
   return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
 }
 
+/** Adding up steps leaves zero as something like −5 × 10⁻¹⁷. */
+const tidy = (v, step) => (Math.abs(v) < step * 1e-6 ? 0 : v);
 const trim = (v) => Number(v.toPrecision(6)).toString();
 const UP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
 /** Very large or small scales are labelled in powers of ten. */
@@ -28,8 +43,9 @@ const times = (n) => `×10${[...String(n)].map((c) => UP[c]).join('')}`;
  * Draw points with an optional best-fit line. Axes include the origin unless fromOrigin is false.
  * For a canvas that isn't on the page, give its size. `shown` draws only the first few points and `line` (0 to 1)
  * only part of the line, so it can be plotted a bit at a time; `curve` joins the points smoothly instead.
+ * `groups` (from groupsOf) gives several lines on one graph, each with its own colour, mark and name.
  */
-export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = true, extrapolate = false, size, dpr = Math.min(window.devicePixelRatio || 1, 2), big = false, shown = points.length, line = 1, curve = false }) {
+export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = true, extrapolate = false, size, dpr = Math.min(window.devicePixelRatio || 1, 2), big = false, shown = points.length, line = 1, curve = false, groups = null }) {
   const [W, H] = size || [canvas.clientWidth, canvas.clientHeight];
   if (!W || !H) return;
   canvas.width = W * dpr; canvas.height = H * dpr;
@@ -61,12 +77,12 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = tr
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (let x = X0; x <= X1 + 1e-9 * xStep; x += xStep) {
     ctx.beginPath(); ctx.moveTo(px(x), pad.t); ctx.lineTo(px(x), H - pad.b); ctx.stroke();
-    ctx.fillText(trim(x / 10 ** ex), px(x), H - pad.b + 5);
+    ctx.fillText(trim(tidy(x, xStep) / 10 ** ex), px(x), H - pad.b + 5);
   }
   ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (let y = Y0; y <= Y1 + 1e-9 * yStep; y += yStep) {
     ctx.beginPath(); ctx.moveTo(pad.l, py(y)); ctx.lineTo(W - pad.r, py(y)); ctx.stroke();
-    ctx.fillText(trim(y / 10 ** ey), pad.l - 6, py(y));
+    ctx.fillText(trim(tidy(y, yStep) / 10 ** ey), pad.l - 6, py(y));
   }
   if (ex) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(times(ex), W - pad.r, H - 4); }
   if (ey) { ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(times(ey), pad.l + 6, pad.t); }
@@ -86,6 +102,7 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = tr
     ctx.fillText('Fill in the table to plot the graph', (pad.l + W) / 2, (pad.t + H - pad.b) / 2);
     return;
   }
+  if (groups) { several(ctx, groups, { px, py, big, shown, line, W, pad }); return; }
   if (fit && points.length >= 2 && line > 0) {
     ctx.save();
     ctx.beginPath(); ctx.rect(pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b); ctx.clip();
@@ -99,11 +116,7 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = tr
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pad.l + (W - pad.l) * line, H); ctx.clip();
     ctx.strokeStyle = '#2f6fde'; ctx.lineWidth = big ? 3 : 2;
-    ctx.beginPath(); ctx.moveTo(...p[0]);
-    for (let i = 0; i < p.length - 1; i++) {
-      const [a, b, c, d] = [p[i - 1] || p[i], p[i], p[i + 1], p[i + 2] || p[i + 1]];
-      ctx.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]);
-    }
+    smooth(ctx, p);
     ctx.stroke(); ctx.restore();
   }
   const arm = big ? 7 : 5;
@@ -112,4 +125,37 @@ export function drawGraph(canvas, { points, xLabel, yLabel, fit, fromOrigin = tr
     const cx = px(x), cy = py(y);
     ctx.beginPath(); ctx.moveTo(cx - arm, cy - arm); ctx.lineTo(cx + arm, cy + arm); ctx.moveTo(cx + arm, cy - arm); ctx.lineTo(cx - arm, cy + arm); ctx.stroke();
   }
+}
+
+/** A smooth curve through points on the canvas. */
+function smooth(ctx, p) {
+  ctx.beginPath(); ctx.moveTo(...p[0]);
+  for (let i = 0; i < p.length - 1; i++) {
+    const [a, b, c, d] = [p[i - 1] || p[i], p[i], p[i + 1], p[i + 2] || p[i + 1]];
+    ctx.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]);
+  }
+}
+const MARKS = [
+  (c, x, y, r) => { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); },
+  (c, x, y, r) => { c.moveTo(x - r * 1.3, y); c.lineTo(x + r * 1.3, y); c.moveTo(x, y - r * 1.3); c.lineTo(x, y + r * 1.3); },
+  (c, x, y, r) => { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); },
+];
+function several(ctx, groups, { px, py, big, shown, line, W, pad }) {
+  let left = shown;
+  groups.forEach((g, k) => {
+    const ink = INKS[k % INKS.length], p = [...g.points].sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([x, y]) => [px(x), py(y)]);
+    ctx.strokeStyle = ctx.fillStyle = ink; ctx.lineWidth = big ? 3 : 2;
+    if (line > 0 && p.length > 1) {
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pad.l + (W - pad.l) * line, 1e4); ctx.clip(); ctx.globalAlpha = 0.75;
+      if (g.fit) { const [a, b] = [Math.min(...g.points.map((q) => q[0])), Math.max(...g.points.map((q) => q[0]))]; ctx.beginPath(); for (const v of [a, b]) ctx.lineTo(px(v), py(g.fit.intercept + g.fit.gradient * v)); } else if (p.length > 2) smooth(ctx, p);
+      ctx.stroke(); ctx.restore();
+    }
+    ctx.lineWidth = big ? 3 : 2; ctx.beginPath();
+    for (const [x, y] of g.points.slice(0, Math.max(0, left))) MARKS[k % MARKS.length](ctx, px(x), py(y), big ? 7 : 4.5);
+    ctx.stroke(); left -= g.points.length;
+    // a key in the corner: the names, each with its mark
+    const y = pad.t + (big ? 18 : 12) + k * (big ? 26 : 17), x = pad.l + (big ? 20 : 14);
+    ctx.beginPath(); MARKS[k % MARKS.length](ctx, x, y, big ? 7 : 4.5); ctx.stroke();
+    ctx.font = `600 ${big ? 18 : 12}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(g.name || 'Readings', x + (big ? 14 : 10), y);
+  });
 }

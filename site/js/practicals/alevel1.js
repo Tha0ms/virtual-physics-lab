@@ -381,8 +381,8 @@ export const rp3 = {
     x: 't2s', y: 'h', xLabel: 't² / s²', yLabel: 'h / m',
     describe: (fit) => (fit ? `Gradient = <b>${fit.gradient.toFixed(2)} m s⁻²</b> = g/2 · so <b>g ≈ ${(2 * fit.gradient).toFixed(2)} m s⁻²</b>` : '<span class="muted">Fill in at least two rows.</span>'),
   },
-  analysis: '<p>The graph of h against t² is a straight line: g = 2 × gradient. A non-zero intercept shows a systematic error, such as a delay before the ball is released.</p>',
-  evaluation: '<ul><li>Residual magnetism delays the release a little, so every time is slightly too long (a systematic error). Using the gradient, rather than single values, removes its effect.</li><li>Measure h to the bottom of the ball, not its centre.</li><li>Air resistance is negligible for a small, dense steel ball.</li></ul>',
+  analysis: '<p>The graph of h against t² is a straight line: g = 2 × gradient. If the line misses the origin, look for a systematic error, such as a mistake in measuring h or a delay before the ball is released.</p>',
+  evaluation: '<ul><li>Residual magnetism delays the release a little, so every time is slightly too long and g comes out too small. This is a systematic error, and the gradient of h against t² doesn\'t remove it. A graph of √h against t does: the delay moves the line sideways, but its gradient is still √(g/2).</li><li>Measure h to the bottom of the ball, not its centre.</li><li>Air resistance is negligible for a small, dense steel ball.</li></ul>',
 };
 
 // =====================================================================  RP4

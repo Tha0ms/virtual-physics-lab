@@ -88,9 +88,9 @@ function readMethod(p, r) {
 // ---------------------------------------------------------------- results
 const places = (x) => (String(x).split('.')[1] || '').length;
 export function readResults(p, rows) {
-  const cols = p.table.columns.filter((c) => !c.calc), first = cols[0], full = rows.filter((r) => cols.filter((c) => !/row 1|blank/.test(c.label)).every((c) => r[c.key] !== '' && r[c.key] != null));
+  const cols = p.table.columns.filter((c) => !c.calc), first = cols[0], full = rows.filter((r) => cols.filter((c) => !/row 1|blank/.test(c.label) && c.key !== p.graph?.split).every((c) => r[c.key] !== '' && r[c.key] != null));
   const uneven = cols.filter((c) => !c.text).filter((c) => new Set(rows.map((r) => r[c.key]).filter((x) => x !== '' && x != null && Number.isFinite(+x)).map(places)).size > 1).map((c) => c.label);
-  const want = Math.min(5, first.text ? 2 : 5, p.table.rows || 5, p.table.max || 99);
+  const want = p.table.want || Math.min(5, first.text ? 2 : 5, p.table.rows || 5, p.table.max || 99);
   const xs = first.text ? [] : full.map((r) => +r[first.key]).filter(Number.isFinite);
   return { n: full.length, want, uneven, wide: first.text || want === 1 || !xs.length || Math.max(...xs) >= 1.6 * Math.max(1e-9, Math.min(...xs.map(Math.abs).filter((x) => x > 0))) };
 }
