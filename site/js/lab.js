@@ -1,6 +1,6 @@
 // The 3D lab: renderer, camera, lights, picking, highlighting and camera moves.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { labReflections } from './shine.js';
 import { buildRoom, BENCH_Y, MAIN_BENCH } from './room.js';
 import { Walk, EYE } from './walk.js';
 
@@ -39,7 +39,7 @@ export class Lab {
     const scene = (this.scene = new THREE.Scene());
     scene.background = new THREE.Color(0xdfe6ee);
     const pmrem = new THREE.PMREMGenerator(r);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = pmrem.fromScene(labReflections(), 0.012).texture; pmrem.dispose();
     scene.environmentIntensity = 0.72;
 
     scene.add(new THREE.HemisphereLight(0xeaf4ff, 0xc9a67c, 0.85)); // daylight above, light off the wooden floor below

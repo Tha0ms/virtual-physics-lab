@@ -1,7 +1,7 @@
 // Light, sound and waves.
 import { THREE, std, metal, plastic, rubber, glass, mesh, box, cyl, sphere, rodX, rodZ, at, group, panel, canvasTexture, terminal, lead } from './kit.js';
 import { rocker, button, printed, screw, jack } from './panels.js';
-import { PI, v3, live, steel, brass, iron, paint, clear, water, turned, turnedX, turnedZ, bent, ring, slab, spinX, cast, upright, label, type, stroke, ruled, bolt, knurled } from './parts.js';
+import { PI, v3, live, steel, brass, iron, paint, clear, solidGlass, water, turned, turnedX, turnedZ, bent, ring, slab, spinX, cast, upright, label, type, stroke, ruled, bolt, knurled } from './parts.js';
 
 const INK = '#17191d';
 
@@ -16,9 +16,8 @@ export function rayBox({ beam = false, beamLength = 0.25 } = {}) {
   g.userData.setBeam = (on, len = beamLength) => { ray.visible = on; ray.scale.x = len; ray.position.x = 0.065 + len / 2; slit.material.color.set(on ? 0xfff3b0 : 0x333333); }; g.userData.setBeam(beam, beamLength); return g;
 }
 export function glassBlock() {
-  const w = 0.11, h = 0.03, d = 0.065, body = box(w, h, d, glass(0xa9dcf2, { opacity: 0.3, roughness: 0.02, metalness: 0.25 }), 0.0009), core = box(w - 0.004, h - 0.004, d - 0.004, glass(0x6fbfe4, { opacity: 0.16, roughness: 0.02 }), 0.0006), e = clear({ color: 0x3f93b8, opacity: 0.75, roughness: 0.2 }), g = new THREE.Group(); // ground edges catch the light
-  for (const y of [-1, 1]) for (const z of [-1, 1]) g.add(at(box(w, 0.0008, 0.0008, e), 0, y * h / 2, z * d / 2)); for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(at(box(0.0008, h, 0.0008, e), x * w / 2, 0, z * d / 2)); for (const x of [-1, 1]) for (const y of [-1, 1]) g.add(at(box(0.0008, 0.0008, d, e), x * w / 2, y * h / 2, 0));
-  const frosted = mesh(new THREE.PlaneGeometry(w - 0.002, d - 0.002), std(0xeef8fc, { transparent: true, opacity: 0.4, roughness: 1, depthWrite: false }), { shadow: false }); spinX(frosted); frosted.position.y = -h / 2 + 0.0004; g.add(body, core, frosted); g.position.y = h / 2; const out = group(g); out.userData.glass = true; return out;
+  const w = 0.11, h = 0.03, d = 0.065, body = mesh(new THREE.BoxGeometry(w, h, d), solidGlass(w, h, d), { shadow: false }), frosted = mesh(new THREE.PlaneGeometry(w - 0.001, d - 0.001), std(0xe9f4f1, { transparent: true, opacity: 0.35, roughness: 1, depthWrite: false }), { shadow: false });
+  spinX(frosted); frosted.position.y = 0.0004; frosted.renderOrder = -1; body.position.y = h / 2; body.userData.live = true; const out = group(frosted, body); out.userData.glass = true; return out;
 }
 
 // ----------------------------------------------------------------- laser

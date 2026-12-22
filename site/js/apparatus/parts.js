@@ -11,7 +11,7 @@ export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const loose = (o) => o.userData.live || o.userData.ctl || o.userData.picker || o.userData.noPick || o.userData.soft || o.userData.hull;
 function kindOf(n) {
   const m = n.material, tint = !m.map && !m.transparent; // plain colours are painted onto the corners, so different colours can share one piece
-  return [m.type, tint ? '' : m.color?.getHex(), Math.round((m.roughness ?? 0) * 12), Math.round((m.metalness ?? 0) * 8), m.map?.uuid, m.roughnessMap?.uuid, m.transparent, m.opacity, m.side, m.depthWrite, m.toneMapped, m.emissive?.getHex(), n.castShadow, n.receiveShadow, n.renderOrder].join();
+  return [m.type, m.isGlass, tint ? '' : m.color?.getHex(), Math.round((m.roughness ?? 0) * 12), Math.round((m.metalness ?? 0) * 8), m.map?.uuid, m.roughnessMap?.uuid, m.transparent, m.opacity, m.side, m.depthWrite, m.toneMapped, m.emissive?.getHex(), n.castShadow, n.receiveShadow, n.renderOrder].join();
 }
 /** Join all the fixed pieces under `root` that are made of the same stuff. */
 export function fuse(root) {
@@ -38,11 +38,27 @@ export function fuse(root) {
 // ------------------------------------------------------------- materials
 export const paint = (c = 0x2c4a6e, o = {}) => plastic(c, { roughness: 0.5, metalness: 0.3, ...o }); // sprayed metal
 export const steel = (o = {}) => metal(0xcfd4da, { roughness: 0.28, ...o });
-export const brass = (o = {}) => metal(0xd6ac52, { roughness: 0.28, ...o });
+export const brass = (o = {}) => metal(0xe9c678, { roughness: 0.26, ...o });
 export const copper = (o = {}) => metal(0xc9763c, { roughness: 0.32, ...o });
 export const iron = (c = 0x4a5058) => metal(c, { roughness: 0.55, metalness: 0.7 });
 export const clear = (o = {}) => glass(0xe9f5ff, { opacity: 0.16, roughness: 0.02, metalness: 0.25, ...o });
-export const water = (c = 0x62b4f5, o = {}) => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.4, roughness: 0.05, metalness: 0.1, depthWrite: false, ...o });
+export const water = (c = 0x62b4f5, o = {}) => glass(c, { opacity: 0.4, roughness: 0.05, side: THREE.FrontSide, ...o });
+/** A solid block of glass, w by h by d. Each ray of sight is bent by Snell's law on the way in, followed to the face it leaves by, and reflected there if it is past the critical angle. */
+export function solidGlass(w, h, d, { tint = 0xbfe6da, n = 1.5 } = {}) {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { wide: { value: new THREE.Vector3(w / 2, h / 2, d / 2) }, tint: { value: new THREE.Color(tint) }, index: { value: n } },
+    vertexShader: 'varying vec3 at; varying vec3 look; varying vec3 up; void main() { at = position; up = normal; look = position - (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 at; varying vec3 look; varying vec3 up; uniform vec3 wide; uniform vec3 tint; uniform float index;
+      float bar(float x, float a, float b) { return smoothstep(a - 0.05, a + 0.05, x) * (1.0 - smoothstep(b - 0.05, b + 0.05, x)); }
+      vec3 room(vec3 r) { vec3 c = mix(vec3(0.34, 0.40, 0.40), vec3(0.78, 0.76, 0.70), smoothstep(-0.12, 0.3, r.y)); c = mix(c, vec3(0.83, 0.86, 0.9), smoothstep(0.55, 0.8, r.y));
+        c += vec3(1.5, 1.55, 1.6) * bar(-r.x, 0.72, 1.2) * bar(r.y, 0.06, 0.5) * step(0.12, abs(fract(r.z * 1.7) - 0.5)); c += vec3(1.5, 1.45, 1.3) * bar(r.y, 0.74, 0.9) * bar(abs(r.x), 0.2, 0.55); return c; }
+      void main() { vec3 v = normalize(look), N = normalize(up), p = at, col = vec3(0.0), keep = vec3(1.0); float c0 = max(0.0, -dot(v, N)), F = 0.04 + 0.96 * pow(1.0 - c0, 5.0); vec3 r = refract(v, N, 1.0 / index); float seen = 0.0, path = 0.0;
+        for (int i = 0; i < 4; i++) { vec3 s = sign(r + 1e-6), t3 = (s * wide - p) / (r + s * 1e-6); float t = min(t3.x, min(t3.y, t3.z)); p += r * t; path += t; vec3 m = vec3(0.0); if (t == t3.x) m.x = -s.x; else if (t == t3.y) m.y = -s.y; else m.z = -s.z;
+          keep = exp(-path * (vec3(1.0) - tint) * 26.0); if (m.y > 0.5) { col = vec3(0.72, 0.78, 0.77); seen = 0.3; break; } vec3 q = refract(r, m, index); if (dot(q, q) > 0.0) { col = room(q); seen = 0.62; break; } r = reflect(r, m); col = vec3(0.62, 0.72, 0.69); seen = 0.75; }
+        vec3 e = wide - abs(at); float a = min(max(e.x, e.y), min(max(e.y, e.z), max(e.x, e.z))), rim = 1.0 - smoothstep(0.0005, 0.0013, a);
+        vec3 out_ = mix(col * keep, room(reflect(v, N)), F); out_ = mix(out_, vec3(0.55, 0.8, 0.73), rim * 0.55); gl_FragColor = vec4(out_, clamp(max(seen, rim * 0.8) + F, 0.0, 1.0));
+      #include <colorspace_fragment>
+      }` });
+}
 const planks = new Map();
 /** Wood with the grain along x. */
 export function wood(c = '#c99a5e', o = {}) {

@@ -14,11 +14,18 @@ const surface = (lines) => { const n = 256, t = canvasTexture(n, n, (c) => { con
 export const metal = (color = 0xb9bec5, o = {}) => std(color, { metalness: 0.9, roughness: 0.36, roughnessMap: (brushed ||= surface(true)), ...o });
 export const plastic = (color, o = {}) => std(color, { roughness: 0.48, roughnessMap: (grain ||= surface(false)), ...o });
 export const rubber = (color = 0x222222) => std(color, { roughness: 0.9 });
+/** Clear when you look straight through it, brighter towards the edges, and its reflections stay bright however clear it is. */
+class Glass extends THREE.MeshStandardMaterial {
+  get isGlass() { return true; }
+  onBeforeCompile(sh) {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
+  diffuseColor.a = clamp(diffuseColor.a + edge * 0.34 + dot(totalSpecular, vec3(0.3)), 0.0, 1.0);
+  #include <opaque_fragment>`);
+  }
+  customProgramCacheKey() { return 'glass'; }
+}
 export const glass = (color = 0xd8ecff, o = {}) =>
-  new THREE.MeshStandardMaterial({
-    color, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.22,
-    depthWrite: false, side: THREE.DoubleSide, ...o,
-  });
+  new Glass({ color, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, ...o });
 export const screen = (map) => new THREE.MeshBasicMaterial({ map, toneMapped: false });
 
 export function mesh(geo, material, { shadow = true } = {}) {
