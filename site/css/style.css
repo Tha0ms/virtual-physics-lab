@@ -132,6 +132,7 @@ section.wrap { margin-top: 28px; }
 .hero h1 { font-size: clamp(3.4rem, 8.6vw, 7.2rem); font-weight: 800; line-height: .88; letter-spacing: -.055em; text-wrap: balance; }
 .hero-text p { font-size: clamp(1.06rem, 1.3vw, 1.2rem); line-height: 1.4; color: var(--on-2); margin: 10px 0 22px; max-width: 29em; }
 .hero-text .tagline { margin: 22px 0 0; max-width: 20em; text-wrap: balance; font-size: clamp(1.25rem, 1.9vw, 1.55rem); font-weight: 800; line-height: 1.2; letter-spacing: -.02em; color: var(--on); }
+.dare { display: flex; align-items: center; gap: 14px; width: fit-content; max-width: 100%; margin: 0 0 14px; padding: 8px 20px 8px 8px; border-radius: 16px; background: #17150f; color: #fff; text-decoration: none; transition: transform .15s; } .dare:hover { transform: translateY(-2px); } .dare img { width: 116px; height: 74px; object-fit: cover; border-radius: 10px; flex: none; } .dare b { display: block; font-size: 1.16rem; line-height: 1.2; letter-spacing: -.01em; } .dare i { display: block; margin-top: 3px; font-style: normal; font-size: .95rem; line-height: 1.3; color: #ffc629; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; } .hero-actions .btn { min-height: 52px; padding-inline: 26px; font-size: 1.08rem; font-weight: 700; }
 .wave-note { position: absolute; right: max(24px, calc((100vw - 1232px) / 2)); bottom: 28px; margin: 0; width: 270px; font-size: .88rem; line-height: 1.35; color: var(--on-2); pointer-events: none; } .wave-note b { color: var(--on); }
 .band { position: relative; background: var(--band); color: var(--on); padding: 24px 0 34px; } .band h1 { font-size: clamp(2.2rem, 4.4vw, 3.4rem); font-weight: 800; letter-spacing: -.045em; line-height: .98; }
@@ -517,7 +518,7 @@ table.mini td:not(:first-child) { text-align: right; }
 .site-nav #who { max-width: 128px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1030px) { .site-nav [data-nav="community"] { display: none; } }
 @media (max-width: 880px) { .site-nav #who { display: none; } } /* My progress links to it */
-@media (max-width: 770px) { .site-nav [data-nav="sandbox"] { display: none; } } @media (max-width: 620px) { .site-nav [data-nav="challenges"] { display: none; } } /* on the home page instead */
+@media (max-width: 770px) { .site-nav [data-nav="sandbox"] { display: none; } } @media (max-width: 620px) { .site-nav [data-nav="progress"] { display: none; } } /* in the footer too */
 @media print {
   body > *:not(#print) { display: none !important; } body { display: block !important; height: auto !important; overflow: visible !important; } #print { display: block; font-size: 11pt; line-height: 1.4; color: #000; }
   #print h1 { font-size: 18pt; margin: 0 0 6pt; } #print h2 { font-size: 13pt; margin: 12pt 0 3pt; break-after: avoid; } #print p { margin: 0 0 4pt; } #print table { border-collapse: collapse; width: 100%; margin: 4pt 0; } #print th, #print td { border: 1px solid #888; padding: 3pt 5pt; text-align: left; vertical-align: top; } #print tr, #print canvas { break-inside: avoid; } #print .gap { color: #666; }
@@ -591,7 +592,7 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
   .crumbs b[aria-current] { display: block; align-self: center; }
   .stock-btn { white-space: nowrap; padding-inline: 12px; }
   .wrap { padding-inline: 18px; }
-  .hero { min-height: 0; } .hero .wave { position: relative; inset: auto; height: 250px; } .hero-text { padding: 0 18px 22px; } .hero-actions .btn { padding-inline: 18px; min-height: 50px; font-size: 1rem; } .vars { grid-template-columns: 1fr; gap: 0; } .vars dd { margin-bottom: 8px; } .wave-note { position: static; width: auto; padding: 0 18px 30px; } .wave-note { text-align: left; }
+  .hero { min-height: 0; } .hero .wave { position: relative; inset: auto; height: 170px; } .dare { width: auto; } .hero-text { padding: 0 18px 22px; } .hero-actions .btn { padding-inline: 18px; min-height: 50px; font-size: 1rem; } .vars { grid-template-columns: 1fr; gap: 0; } .vars dd { margin-bottom: 8px; } .wave-note { position: static; width: auto; padding: 0 18px 30px; } .wave-note { text-align: left; }
   .mosaic { gap: 10px; } .mosaic > .tile { grid-column: 1 / -1; min-height: 0; } .course-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .course-row h3 { grid-column: 1 / -1; } .course-row a { flex-direction: column; gap: 2px; padding: 8px 11px; } .tour-tabs { grid-template-columns: 1fr; } .starter > span { padding: 11px 12px; } .starter b { font-size: 1rem; } .progress > section, .sheet, .words > section, .doc { padding: 18px 16px; } .card-body { padding: 9px 11px 11px; } .card-title { font-size: .98rem; }
   .compete .band .wrap { grid-template-columns: minmax(0, 1fr); gap: 30px; } .compete .race { order: -1; padding: 22px 18px; } .compete .wide-only { display: none; }
   .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -18px; padding: 2px 18px; scrollbar-width: none; } .card-pic .topic { left: 7px; bottom: 7px; font-size: .72rem; padding: 4px 8px; } .lab-nav .wide-only { display: none; }
