@@ -8,6 +8,8 @@ import { hangingMass } from './sim/behaviours.js';
 
 import { esc, sci, toast, store, savedWork, morph } from './ui.js';
 import { WATCH } from './practicals/watch.js';
+import { PARTS } from './practicals/parts.js';
+import { byId } from './apparatus/catalogue.js';
 import { Stage, Pins } from './stage.js';
 import { Board, plain, headline } from './board.js';
 import { Report } from './report.js';
@@ -59,6 +61,7 @@ export class Session {
     this.report.load(saved?.report);
     this.revealed = new Set();
     this.memo = {};
+    this.shown = new WeakSet(); this.at = null;
     this.tab = 'method';
     this.rewind();
     if (saved?.bench) this.world.load(saved.bench); else this.world.clear();
@@ -126,8 +129,8 @@ export class Session {
     const rows = () => this.rows.filter(filled).length;
     if (!g) {
       const shown = () => {
-        const cols = p.table.columns, d = this.derivedRows();
-        return { head: cols.map((c) => c.label), rows: this.rows.slice(0, rows()).map((r, i) => cols.map((c) => (c.calc ? fmtNum(d[i][c.key], c.dp) : r[c.key] ?? ''))) };
+        const cols = p.table.columns, d = this.worked();
+        return { head: cols.map((c) => c.label), rows: this.rows.slice(0, rows()).map((r, i) => cols.map((c) => (c.calc ? d[c.key][i] : r[c.key] ?? ''))) };
       };
       return [{ title: 'Compare the results', board: true, text: () => p.analysis || '', demo: async (c) => {
         const table = shown();
@@ -225,12 +228,12 @@ export class Session {
       w, lab: this.lab, Y: w.Y,
       find: (type) => w.find(type),
       all: (type) => w.all(type),
-      item(role) { const uid = s.roles[role]; return uid !== undefined ? w.get(uid) : null; },
+      item(role) { const uid = s.roles[role], it = uid !== undefined ? w.get(uid) : null; if (!it) s.lost?.add(role); return it || null; },
       /** The item playing a role: an existing one of the right type, or a new one. Moves it to (x, z) in demos. */
       role(name, type, { x, z, yaw = 0, state, move = true } = {}) {
         live();
         let it = c.item(name);
-        if (!it || it.type !== type) {
+        if (!it || !w.all(type).includes(it)) {
           const taken = new Set(Object.values(s.roles));
           it = w.all(type).find((i) => !taken.has(i.uid)) || null;
         }
@@ -272,9 +275,12 @@ export class Session {
       record(row) {
         live();
         for (const k in row) if (typeof row[k] === 'number') row[k] = +row[k].toPrecision(8); // no 0.30000000000000004
-        const empty = s.rows.find((r) => !filled(r));
-        if (empty) Object.assign(empty, row); else s.rows.push({ ...row });
-        if (s.watching) s.evenOut();
+        // carry on with a row the student has started (such as the lengths typed in first), or take the next empty one
+        const has = (r, k) => r[k] !== '' && r[k] != null;
+        let at = s.rows.find((r) => filled(r) && Object.keys(row).some((k) => !has(r, k)) && Object.keys(r).every((k) => !has(r, k) || (has(row, k) && String(r[k]).trim() !== '' && +r[k] === +row[k]))) || s.rows.find((r) => !filled(r));
+        if (at) Object.assign(at, row); else s.rows.push(at = { ...row });
+        s.shown.add(at); s.took++;
+        s.evenOut();
         s.dirty = true;
         s.reading(row);
         s.renderResultsOnly();
@@ -342,7 +348,14 @@ export class Session {
     const run = this.run, t0 = performance.now();
     Object.assign(this, { busy: true, rush: false, looked: false, nextLook: null, touched: new Set() });
     this.stage.rush = !!this.fast;
-    if (!this.watching) this.helped += 1;
+    this.lost = null; this.took = 0;
+    if (!this.watching) {
+      this.meet();
+      let stop = st.phase === 'do' && this.unready(i);
+      for (let k = 0; stop && k < 8; k++) { await new Promise((r) => setTimeout(r, 200)); if (this.run !== run) return; stop = this.unready(i); } // some meters take a moment to settle
+      if (stop) { this.busy = false; toast(`Show me needs the set-up finished first. ${stop}`, { action: { label: 'Go to that step', run: () => this.go(this.stuck) } }); return; }
+      this.helped += 1; this.lost = new Set();
+    }
     if (this.watching) {
       // to play a step again, first put the bench and the table back to how they were before it
       const was = this.before[i];
@@ -356,14 +369,16 @@ export class Session {
     this.pins.clear(); this.readPin = null;
     if (!st.board) this.board.show(false);
     this.render();
+    let failed = false;
     try {
       const doing = st.demo?.(this.ctx()); // everything up to its first pause has now been put in place
       this.aim(i);
       if (!st.board) this.stage.settle().then(() => { if (this.run === run && this.busy) this.label(i); });
       await doing;
       await this.arrive();
-    } catch (e) { if (!(e instanceof Cancelled)) console.error(e); }
+    } catch (e) { if (!(e instanceof Cancelled)) { console.error(e); failed = true; } }
     if (this.run !== run) return;
+    if (!this.watching && (failed || this.gone().length)) this.explain(i);
     if (!st.board && !this.pins.list.length) this.label(i);
     this.busy = this.rush = false;
     this.stage.rush = !!this.fast;
@@ -382,6 +397,67 @@ export class Session {
     const words = this.words(st).replace(/<[^>]+>/g, ' ').split(/\s+/).length;
     await new Promise((r) => setTimeout(r, Math.max(1100, 700 + words * 240 - (performance.now() - t0))));
     if (this.run === run && this.playing && !this.busy && this.index === i) this.next();
+  }
+
+  // -------------------------------------------------- working with the student's own set-up
+  /** Work out which of the student's apparatus plays each part, from what it is, what it sits on and what it's wired to. */
+  meet() {
+    const [parts, links] = PARTS[this.p.id] || [{}, []], w = this.world, c = this.ctx(), names = Object.keys(parts);
+    const okay = (n) => { const it = w.get(this.roles[n]); return it && w.all(parts[n][0]).includes(it); };
+    const open = names.filter((n) => !okay(n)); if (!open.length) return;
+    for (const n of open) delete this.roles[n];
+    const score = (n) => {
+      const it = w.get(this.roles[n]), [, on, where] = parts[n]; let k = 0;
+      if (on && it.parent && it.parent.uid === this.roles[on]) k += it.parent.socket === where ? 3 : 2;
+      for (const [m, p] of Object.entries(parts)) if (p[1] === n && w.get(this.roles[m])?.parent?.uid === it.uid) k += 3;
+      for (const l of links) {
+        const [a, b] = l.split(' ').map((x) => x.split('.')); if (a[0] !== n && b[0] !== n) continue;
+        const A = w.get(this.roles[a[0]]), B = w.get(this.roles[b[0]]);
+        if (A && B && c.joined(A, a[1], B, b[1])) k += 1;
+      }
+      return k + (it.terms.some((t) => w.leadsAt(it, t.id).length) ? 0.5 : 0);
+    };
+    const types = [...new Set(open.map((n) => parts[n][0]))];
+    // where there are several of a type, try every way round and keep the best fit. Twice, because each choice helps the next.
+    for (let pass = 0; pass < 2; pass++) for (const type of types) {
+      const mine = open.filter((n) => parts[n][0] === type), taken = new Set(names.filter((n) => !mine.includes(n)).map((n) => this.roles[n]));
+      const free = w.all(type).filter((x) => !taken.has(x.uid)).slice(0, 7);
+      let best = null, top = -1;
+      const tryAll = (k, used) => {
+        if (k === mine.length || used.length === free.length) {
+          const t = mine.reduce((sum, n) => sum + (this.roles[n] !== undefined ? score(n) : 0), 0);
+          if (t > top) { top = t; best = mine.map((n) => this.roles[n]); }
+          return;
+        }
+        for (const x of free) if (!used.includes(x)) { this.roles[mine[k]] = x.uid; tryAll(k + 1, [...used, x]); delete this.roles[mine[k]]; }
+      };
+      for (const n of mine) delete this.roles[n];
+      tryAll(0, []);
+      mine.forEach((n, j) => { if (best?.[j] !== undefined) this.roles[n] = best[j]; });
+    }
+  }
+
+  /** What is still wrong with the set-up before step i, in words, or nothing if it's ready. */
+  unready(i) {
+    const loose = PARTS[this.p.id]?.[2] || [], c = this.ctx();
+    for (let k = 0; k < i; k++) {
+      const st = this.p.steps[k]; if (!st.check || st.phase === 'do' || loose.includes(k)) continue;
+      let r; try { r = st.check(c); } catch { r = false; }
+      if (r !== true) { this.stuck = k; return `Step ${k + 1}, “${st.title}”${typeof r === 'string' ? `: ${r}` : ' isn’t done yet.'}`; }
+    }
+    return '';
+  }
+
+  /** Apparatus the last demo went looking for and couldn't find, by name. */
+  gone() {
+    const parts = PARTS[this.p.id]?.[0] || {}, names = [...(this.lost || [])].filter((n) => parts[n] && !this.world.get(this.roles[n])).map((n) => byId[parts[n][0]]?.name).filter(Boolean);
+    return [...new Set(names)].map((n) => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n));
+  }
+
+  /** Show me couldn't do it: say why, and what to do about it. */
+  explain(i) {
+    const gone = this.gone(), stop = this.unready(i);
+    toast(gone.length ? `Show me couldn’t find ${gone.map((n) => `the ${n}`).join(' or ')} on your bench. ${stop || 'Add it, then try again.'}` : `Show me couldn’t finish this step with your set-up. ${stop || 'Try “Show me” on the earlier steps first.'}`);
   }
 
   words(st) { return typeof st.text === 'function' ? st.text() : st.text; }
@@ -429,12 +505,13 @@ export class Session {
     this.pins.show(Object.entries(pins).map(([k, text]) => ({ on: () => this.who(k)?.obj, text, low: k.endsWith('@low') })));
   }
 
-  /** Give every reading in a column the same number of decimal places, as a good table should. */
+  /** Give every reading the demo took in a column the same number of decimal places, as a good table should. */
   evenOut() {
+    const mine = this.rows.filter((r) => this.watching || this.shown.has(r));
     const dp = (x) => (String(x).split('.')[1] || '').length;
     for (const c of this.p.table.columns) {
       if (c.calc || c.text) continue;
-      const has = this.rows.filter((x) => x[c.key] !== '' && x[c.key] != null && Number.isFinite(+x[c.key])), most = Math.max(0, ...has.map((x) => dp(x[c.key])));
+      const has = mine.filter((x) => x[c.key] !== '' && x[c.key] != null && Number.isFinite(+x[c.key])), most = Math.max(0, ...has.map((x) => dp(x[c.key])));
       for (const x of has) x[c.key] = (+x[c.key]).toFixed(most);
     }
   }
@@ -446,14 +523,32 @@ export class Session {
     return (same.length ? same : cols).slice(0, 4).map((c) => ({ key: c.key, label: c.label.replace(/ \(.*/, '') }));
   }
 
-  /** Write a reading in the first gap in its column. Returns what was written, for the student. */
+  /** Which row a new reading in this column belongs in: the one being worked on, or the next one after it. */
+  rowFor(key) {
+    const gap = (r) => r && (r[key] === '' || r[key] == null), first = this.rows.findIndex(gap), last = this.rows.findLastIndex(filled);
+    if (last < 0) return 0;
+    // several values typed down one column are the plan, so fill the others in beside them from the top
+    const used = new Set(this.rows.flatMap((r) => Object.keys(r).filter((k) => r[k] !== '' && r[k] != null)));
+    const planned = this.at ? this.at.run > 1 : used.size === 1 && !used.has(key);
+    if (planned && first >= 0) return first;
+    const at = this.at && filled(this.rows[this.at.n] || {}) ? this.at.n : last;
+    if (gap(this.rows[at])) return at;
+    const next = this.rows.findIndex((r, n) => n > at && gap(r));
+    return next >= 0 ? next : this.rows.length;
+  }
+  /** Remember where the student last wrote something. */
+  wrote(n, key) { const a = this.at; this.at = a?.n === n && a.key === key ? a : { n, key, run: a?.key === key && a.n === n - 1 ? a.run + 1 : 1 }; }
+
+  /** Write a reading in the table, in the row being worked on. Returns what was written and where, for the student. */
   enter(key, v, unit) {
-    const col = this.p.table.columns.find((c) => c.key === key), to = unitOf(col.label), text = convert(v, unit, to);
-    let n = this.rows.findIndex((x) => x[key] === '' || x[key] == null);
-    if (n < 0) { this.rows.push({}); n = this.rows.length - 1; }
+    const cols = this.p.table.columns, col = cols.find((c) => c.key === key), to = unitOf(col.label), text = convert(v, unit, to), n = this.rowFor(key);
+    while (this.rows.length <= n) this.rows.push({});
+    const by = cols.find((c) => c.key !== key && !c.calc && this.rows[n][c.key] !== '' && this.rows[n][c.key] != null), missed = this.rows.findIndex((r, k) => k < n && filled(r) && (r[key] === '' || r[key] == null));
     this.rows[n][key] = text;
+    this.wrote(n, key);
     this.dirty = true; this.renderResultsOnly();
-    return `Added to row ${n + 1}: ${text} ${to}.`;
+    const name = (c) => c.label.replace(/ \([^()]*\).*/, '');
+    return `Added to row ${n + 1}${by ? `, beside ${name(by)} ${this.rows[n][by.key]}` : ''}: ${text}${to ? ` ${to}` : ''}.${missed >= 0 ? ` Row ${missed + 1} still has no ${name(col)}.` : ''}`;
   }
 
   /** Show the latest reading on the apparatus it came from. */
@@ -527,7 +622,7 @@ export class Session {
       panel.classList.toggle('results', !method);
       this.onLayout?.();
     }
-    if (results) this.drawGraph();
+    if (results) { this.drawGraph(); this.tableSay(); }
     this.renderPlay();
     this.liveChecks();
     this.onChange?.();
@@ -553,7 +648,7 @@ export class Session {
   renderResultsOnly() {
     if (this.tab !== 'results') { if (this.watching) { this.render(); const t = this.panel.querySelector('.live'); if (t) { t.scrollTop = t.scrollHeight; this.bringUp(this.panel.querySelector('#prac-body'), t.closest('.step')); } } return; }
     const body = this.panel.querySelector('#prac-body');
-    if (body) { morph(body, this.resultsHTML()); this.drawGraph(); }
+    if (body) { morph(body, this.resultsHTML()); this.drawGraph(); this.tableSay(); }
   }
 
   /** Aim, variables, safety and theory, folded away: students have already seen them on the start page. */
@@ -599,9 +694,9 @@ export class Session {
   liveHTML() {
     const n = this.rows.filter(filled).length;
     if (n <= (this.count ?? 0)) return '';
-    const cols = this.p.table.columns, d = this.derivedRows();
+    const cols = this.p.table.columns, d = this.worked();
     return `<div class="live"><table class="data"><thead><tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead>
-      <tbody>${this.rows.slice(0, n).map((r, i) => `<tr>${cols.map((c) => `<td${c.calc ? ' class="calc"' : ''}>${c.calc ? fmtNum(d[i][c.key], c.dp) : esc(r[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      <tbody>${this.rows.slice(0, n).map((r, i) => `<tr>${cols.map((c) => `<td${c.calc ? ' class="calc"' : ''}>${c.calc ? d[c.key][i] : esc(r[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
 
   taskHTML() {
@@ -622,26 +717,30 @@ export class Session {
 
   resultsHTML() {
     const p = this.p, cols = p.table.columns;
-    const derived = this.derivedRows();
+    const derived = this.worked();
     const head = cols.map((c) => `<th>${esc(c.label)}</th>`).join('');
     const body = this.rows.map((r, ri) => `<tr>${cols.map((c) => c.calc
-      ? `<td class="calc">${fmtNum(derived[ri][c.key], c.dp)}</td>`
-      : `<td><input ${c.text ? 'class="text"' : 'inputmode="decimal"'} data-r="${ri}" data-k="${c.key}" value="${esc(r[c.key] ?? '')}" aria-label="${esc(c.label)} row ${ri + 1}"></td>`).join('')}</tr>`).join('');
+      ? `<td class="calc">${derived[c.key][ri]}</td>`
+      : `<td><input ${c.text ? 'class="text"' : 'inputmode="decimal"'}${!c.text && notNumber(r[c.key]) ? ' aria-invalid="true"' : ''} data-r="${ri}" data-k="${c.key}" value="${esc(r[c.key] ?? '')}" aria-label="${esc(c.label)} row ${ri + 1}"></td>`).join('')}</tr>`).join('');
     const fit = this.fit();
     return `
       <p class="muted">${this.mode === 'demo' ? 'The demo fills this in as it takes each reading.' : 'Type in your readings. The shaded columns are worked out for you.'}</p>
       <div class="table-wrap"><table class="data edit"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
+      <p class="checkmsg tablesay" data-tablesay data-keep aria-live="polite" hidden></p>
       <div class="actions"><button class="btn quiet" data-act="addrow">Add a row</button><button class="btn quiet" data-act="clearrows">Clear the table</button></div>
       ${p.graph ? `<div class="graph-wrap"><canvas id="graph"></canvas><div class="fit-result">${sci(p.graph.describe?.(fit, this.ctx()))}</div></div>` : ''}
       ${p.analysis ? `<details class="brief"><summary>What the results show</summary>${p.analysis}</details>` : ''}
       ${p.evaluation ? `<details class="brief"><summary>Errors and improvements</summary>${p.evaluation}</details>` : ''}`;
   }
 
+  /** The worked-out columns as text: { key: [one for each row] }. */
+  worked() { const d = this.derivedRows(); return Object.fromEntries(this.p.table.columns.filter((c) => c.calc).map((c) => [c.key, column(d.map((r) => r[c.key]), c.dp)])); }
+
   derivedRows() {
     const cols = this.p.table.columns;
     return this.rows.map((r) => {
       const o = {};
-      for (const c of cols) if (!c.calc) o[c.key] = r[c.key] === '' || r[c.key] === undefined ? NaN : parseFloat(r[c.key]);
+      for (const c of cols) if (!c.calc) o[c.key] = r[c.key] === '' || r[c.key] === undefined ? NaN : toNumber(r[c.key]);
       for (const c of cols) if (c.calc) { try { o[c.key] = c.calc(o, this.rows.map((x) => numRow(x, cols))); } catch { o[c.key] = NaN; } }
       return o;
     });
@@ -717,14 +816,29 @@ export class Session {
   }
 
   typed(inp) {
-    this.rows[+inp.dataset.r][inp.dataset.k] = inp.value.trim();
+    const n = +inp.dataset.r, col = this.p.table.columns.find((c) => c.key === inp.dataset.k), bad = !col.text && notNumber(inp.value);
+    this.rows[n][inp.dataset.k] = inp.value.trim();
+    if (inp.value.trim()) this.wrote(n, inp.dataset.k);
+    inp.toggleAttribute('aria-invalid', false); if (bad) inp.setAttribute('aria-invalid', 'true');
+    this.tableSay();
     this.dirty = true;
     // every row may depend on this one (e.g. extension from the first reading)
-    const derived = this.derivedRows(), cols = this.p.table.columns;
-    this.panel.querySelectorAll('table.data tbody tr').forEach((row, ri) => cols.forEach((c, ci) => { if (c.calc) row.children[ci].textContent = fmtNum(derived[ri][c.key], c.dp); }));
+    const derived = this.worked(), cols = this.p.table.columns;
+    this.panel.querySelectorAll('table.data tbody tr').forEach((row, ri) => cols.forEach((c, ci) => { if (c.calc) row.children[ci].textContent = derived[c.key][ri]; }));
     const fr = this.panel.querySelector('.fit-result');
     if (fr && this.p.graph?.describe) fr.innerHTML = sci(this.p.graph.describe(this.fit(), this.ctx()));
     this.drawGraph();
+  }
+
+  /** Point out anything in the table that isn't a number, because it gets left off the graph. */
+  tableSay() {
+    const el = this.panel.querySelector('[data-tablesay]'); if (!el) return;
+    const cols = this.p.table.columns, out = [];
+    this.rows.forEach((r, n) => cols.forEach((c) => { const why = !c.calc && !c.text && notNumber(r[c.key]); if (why) out.push(`Row ${n + 1}, ${c.label.replace(/ \([^()]*\).*/, '')}: ${why}`); }));
+    // a row that was left half done, once the student has moved on to a later one
+    const last = this.rows.findLastIndex(filled), need = cols.filter((c) => !c.calc && !c.text && this.rows.filter((r) => filled(r) && r[c.key] !== '' && r[c.key] != null).length >= this.rows.filter(filled).length / 2);
+    this.rows.forEach((r, n) => { if (n >= last || !filled(r)) return; const gaps = need.filter((c) => r[c.key] === '' || r[c.key] == null); if (gaps.length) out.push(`Row ${n + 1} has no ${gaps.map((c) => c.label.replace(/ \([^()]*\).*/, '')).join(' or ')}.`); });
+    const html = out.slice(0, 3).map(esc).join('<br>'); if (el.innerHTML !== html) el.innerHTML = html; el.hidden = !html;
   }
 
   show(tab) {
@@ -738,16 +852,28 @@ export class Session {
     const problems = [];
     for (const st of this.p.steps) {
       if (!st.check || st.phase === 'do') continue;
-      const r = st.check(c);
-      if (r !== true) problems.push(st.title);
+      let r; try { r = st.check(c); } catch { r = false; }
+      if (r !== true) problems.push([st.title, typeof r === 'string' ? r : '']);
     }
     const fb = this.panel.querySelector('#feedback');
     fb.innerHTML = problems.length
-      ? `<div class="note"><b>Not quite yet.</b> Have another look at:<ul>${problems.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`
+      ? `<div class="note"><b>Not quite yet.</b> Have another look at:<ul>${problems.map(([t, why]) => `<li><b>${esc(t)}.</b> ${esc(why)}</li>`).join('')}</ul></div>`
       : '<div class="note good"><b>Your set-up looks right.</b> Take your readings and record them under Results. Then do your write-up.</div>';
     fb.scrollIntoView({ block: 'nearest' });
   }
 }
 
-function numRow(r, cols) { const o = {}; for (const c of cols) o[c.key] = r[c.key] === '' || r[c.key] === undefined ? NaN : parseFloat(r[c.key]); return o; }
-function fmtNum(v, dp = 3) { if (!Number.isFinite(v)) return ''; return Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(2) : (+v.toFixed(dp)).toString(); }
+function numRow(r, cols) { const o = {}; for (const c of cols) o[c.key] = r[c.key] === '' || r[c.key] === undefined ? NaN : toNumber(r[c.key]); return o; }
+/** A number as a student types it. 34,0 could be 34.0 or a slip for 340, so it isn't guessed at. */
+function toNumber(v) { const t = String(v).trim().replace(/[−–]/g, '-').replace(/\s*[x×]\s*10\^?/i, 'e'); return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) ? parseFloat(t) : NaN; }
+function notNumber(v) {
+  const t = String(v ?? '').trim(); if (!t || t === '-' || Number.isFinite(toNumber(t))) return '';
+  if (/^[-−+]?\d+,\d+$/.test(t)) return `“${t}” has a comma. Use a point, as in ${t.replace(',', '.')}.`;
+  return /\d/.test(t) ? `type just the number, without units: “${t}” can’t be plotted.` : `“${t}” isn’t a number.`;
+}
+/** A worked-out column as text, with the same number of decimal places all the way down: 4.90 beside 4.88. */
+function column(values, dp = 3) {
+  const plainly = (v) => Number.isFinite(v) && !(Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0)), places = (v) => ((+v.toFixed(dp)).toString().split('.')[1] || '').length;
+  const most = Math.max(0, ...values.filter(plainly).map(places));
+  return values.map((v) => (!Number.isFinite(v) ? '' : plainly(v) ? v.toFixed(most) : v.toExponential(2)));
+}

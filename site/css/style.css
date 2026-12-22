@@ -468,6 +468,8 @@ table.mini td:not(:first-child) { text-align: right; }
 .step-text p:last-child { margin-bottom: 0; }
 .checkmsg { margin: 14px 0 0; padding: 10px 14px; background: var(--wash); border-radius: 8px; color: var(--ink-2); }
 .checkmsg:empty { display: none; }
+.checkmsg[hidden] { display: none; } .tablesay { background: var(--warn-soft); }
+table.data input[aria-invalid=true] { box-shadow: inset 0 0 0 2px var(--bad, #b3261e); }
 .checkmsg:has(.good) { background: var(--good-soft); }
 .good { color: var(--good); font-weight: 600; }
 .hint { margin: 14px 0 0; padding: 10px 14px; background: var(--warn-soft); border-radius: 8px; }

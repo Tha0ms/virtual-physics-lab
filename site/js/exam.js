@@ -14,9 +14,10 @@ const seeded = (a) => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a
 const mix = (l, r) => l.map((x) => [r(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 const sig = (v, n = 3) => { if (!finite(v)) return '–'; const s = Number(v.toPrecision(n)), a = Math.abs(s); return a && (a < 1e-3 || a >= 1e5) ? s.toExponential() : String(s); }, html = (v, n) => sci(sig(v, n));
 const places = (x) => (String(x).split('.')[1] || '').length;
-/** What someone typed: 4.9e-7, 4.9 x 10^-7, 4.9×10⁻⁷ and 0,5 are all fine. */
+/** What someone typed: 4.9e-7, 4.9 x 10^-7, 4.9×10⁻⁷, 1/900, 1,200 and 0,5 are all fine. */
 export function readNumber(t) {
-  const s = String(t).trim().replace(/−/g, '-').replace(',', '.').replace(/[⁰¹²³⁴-⁹⁻]/g, (c) => (c === '⁻' ? '-' : '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c))).replace(/\s*[x×*]\s*10\s*\^?\s*\(?\s*([+-]?\d+)\s*\)?/i, 'e$1');
+  const over = String(t).split(/\s*[/÷]\s*(?=[\d.])/); if (over.length === 2) return readNumber(over[0]) / (readNumber(over[1]) || NaN); // 1/900
+  const s = String(t).trim().replace(/−/g, '-').replace(/^([+-]?[1-9]\d{0,2}),(\d{3})(?!\d)/, '$1$2').replace(',', '.').replace(/[⁰¹²³⁴-⁹⁻]/g, (c) => (c === '⁻' ? '-' : '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c))).replace(/\s*[x×*]\s*10\s*\^?\s*\(?\s*([+-]?\d+)\s*\)?/i, 'e$1');
   const m = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(?:%|[a-zA-ZΩ°μµ].*)?$/i); return m ? parseFloat(m[1]) : NaN; // a unit after it is fine
 }
 /** The unit in a heading, "t² (s²)" or "h / m". */
@@ -24,11 +25,14 @@ const unitIn = (label) => (bare(label).match(/\(([^()]{1,12})\)\s*$/) || bare(la
 const nameOf = (label) => bare(label).replace(/\s*\([^()]{1,12}\)\s*$/, '').replace(/ \/ .{1,14}$/, '');
 
 // -------------------------------------------------------------------- data
+// The student's own readings that the paper being sat was made from, so that more practice in the lab doesn't change it half way through.
+let pinned = null;
 /** Complete rows of readings, with the worked-out columns filled in. */
 export function dataFor(p) {
   const cols = p.table.columns, raw = cols.filter((c) => !c.calc), there = (r, c) => r[c.key] !== '' && r[c.key] != null && finite(parseFloat(r[c.key])), need = raw.filter((c) => !c.text && SAMPLES[p.id].filter((r) => there(r, c)).length > SAMPLES[p.id].length / 2);
   const full = (rows) => (Array.isArray(rows) ? rows : []).filter((r) => r && need.every((c) => there(r, c))).slice(0, 10);
-  const own = full(savedWork(p.id)?.rows), want = Math.min(4, SAMPLES[p.id].length), mine = own.length >= want && savedWork(p.id)?.mode !== 'demo', rows = mine ? own : full(SAMPLES[p.id]);
+  const work = pinned?.rows ? { rows: pinned.rows[p.id] } : savedWork(p.id), own = full(work?.rows), want = Math.min(4, SAMPLES[p.id].length), mine = own.length >= want && work?.mode !== 'demo', rows = mine ? own : full(SAMPLES[p.id]);
+  if (mine && pinned?.keep) pinned.keep[p.id] = own;
   const num = (r) => Object.fromEntries(raw.map((c) => [c.key, r[c.key] === '' || r[c.key] == null ? NaN : parseFloat(r[c.key])])), nums = rows.map(num);
   const out = nums.map((o) => { const x = { ...o }; for (const c of cols) if (c.calc) { try { x[c.key] = c.calc(x, nums.map((y) => ({ ...y }))); } catch { x[c.key] = NaN; } } return x; });
   // every reading in a column is written to the same number of decimal places
@@ -87,7 +91,7 @@ export function paper(p, board, level, seed) {
   const pts = g && g.fit !== false ? d.values.map((x) => [x[g.x], x[g.y]]).filter(([a, b]) => finite(a) && finite(b)).sort((a, b) => a[0] - b[0]) : [], f = pts.length >= 3 && linearFit(pts.map((x) => x[0]), pts.map((x) => x[1]));
   if (f && f.r2 > 0.97 && f.gradient) {
     const pic = plot(pts, g.xLabel, g.yLabel), n = [unitIn(g.yLabel), unitIn(g.xLabel)].filter(Boolean);
-    q.push({ tag: 'grad', type: 'number', marks: 3, graph: pic, ask: 'Drag the two ends to draw a line of best fit. Then find its gradient.', extra: graphHTML(pic, `Graph of ${g.yLabel} against ${g.xLabel}`, true), unit: '', answer: f.gradient, grade: (a) => { const e = Math.abs(a / f.gradient - 1), flip = Math.abs(-a / f.gradient - 1); return { got: e <= 0.05 ? 3 : e <= 0.12 ? 2 : e <= 0.3 || flip <= 0.1 ? 1 : 0, right: `${html(f.gradient)}${n.length === 2 ? ` (${esc(n[0])} per ${esc(n[1])})` : ''}`, why: flip <= 0.1 ? 'Right size, but a line that slopes downwards has a negative gradient.' : e > 0.05 && e <= 0.3 ? 'Use a big triangle, at least half the length of the line.' : '' }; } });
+    q.push({ tag: 'grad', type: 'number', marks: 3, graph: pic, ask: 'Drag the two ends to draw a line of best fit. Then find its gradient.', extra: graphHTML(pic, `Graph of ${g.yLabel} against ${g.xLabel}`, true), unit: n.length === 2 ? `${n[0]} per ${n[1]}` : unitIn(g.yLabel) || (unitIn(g.xLabel) ? `per ${unitIn(g.xLabel)}` : ''), answer: f.gradient, grade: (a) => { const e = Math.abs(a / f.gradient - 1), flip = Math.abs(-a / f.gradient - 1); return { got: e <= 0.05 ? 3 : e <= 0.12 ? 2 : e <= 0.3 || flip <= 0.1 ? 1 : 0, right: `${html(f.gradient)}${n.length === 2 ? ` (${esc(n[0])} per ${esc(n[1])})` : ''}`, why: flip <= 0.1 ? 'Right size, but a line that slopes downwards has a negative gradient.' : e > 0.05 && e <= 0.3 ? 'Use a big triangle, at least half the length of the line.' : '' }; } });
     if (pts.length >= 5) {
       const k = 1 + Math.floor(r() * (pts.length - 2)), hi = Math.max(...pts.map((x) => x[1])), lo = Math.min(...pts.map((x) => x[1])), bump = (hi - lo) * 0.2, bad = pts.map(([a, b], i) => [a, i === k ? (b + bump > hi ? b - bump : b + bump) : b]), pic2 = plot(bad, g.xLabel, g.yLabel, { letters: true }), L = 'ABCDEFGHIJ';
       const todo = mix(['Leave it out of the line of best fit, and repeat that reading', 'Move it onto the line', 'Include it in the mean, because every reading counts', 'Start again with different apparatus'], r);
@@ -95,7 +99,7 @@ export function paper(p, board, level, seed) {
     }
   }
   for (const x of mix(QUESTIONS[p.id], r).slice(0, 2)) q.push({ tag: 'self', type: 'self', marks: x.points.length, ask: esc(x.q), points: x.points });
-  q.push({ tag: 'method', type: 'method', marks: 6, ask: `Describe a method for this practical. Say what you would measure and with what, how you would get accurate results${g ? ', and how you would use a graph' : ''}.`, grade: (a) => { const m = mark(p, board, level, { method: a, analysis: a, evaluation: a, cv: [], ra: [] }, { rows: d.rows, mode: 'guided', done: 0, specs: true, clamped: true, headline: '' }); return { got: m.q.mark, right: m.q.says, notes: m.q.notes, missing: m.missing.slice(0, 4) }; } });
+  q.push({ tag: 'method', type: 'method', marks: 6, ask: `Describe a method for this practical. Say what you would measure and with what, how you would get accurate results${g ? ', and how you would use a graph' : ''}.`, grade: (a) => { const m = mark(p, board, level, { method: a, analysis: a, evaluation: a, cv: [], ra: [] }, { rows: d.rows, mode: 'guided', done: 0, specs: true, clamped: true, headline: '' }); return { got: m.q.mark, right: m.q.says, notes: m.q.notes, wrong: m.wrong, missing: m.missing.slice(0, 4), looks: true }; } });
   return { q, marks: q.reduce((t, x) => t + x.marks, 0), mine: d.mine };
 }
 
@@ -115,50 +119,56 @@ export async function examPage(page, id, live) {
   const { byPracticalId: by } = await import('./practicals/index.js'); if (!live()) return ''; const mixed = id === 'mixed', p = !mixed && Object.hasOwn(by, id || '') ? by[id] : null; if (!p && !mixed) { location.replace('#/revise'); return ''; }
   const name = mixed ? 'Practical skills mock' : p.title, build = (b, l, seed) => (mixed ? mixedPaper(by, b, l, seed) : paper(p, b, l, seed));
   const courses = mixed ? BOARDS.flatMap((b) => LEVELS.map((l) => [b, l])) : p.specs.length ? p.specs.map((s) => [s.board, s.level]) : BOARDS.flatMap((b) => p.levels.map((l) => [b, l])), pref = courses.find((c) => c[0] === store.get('vpl-board') && c[1] === store.get('vpl-level')) || courses.find((c) => c[0] === store.get('vpl-board')) || courses[0];
-  const hold = () => { try { return parse(sessionStorage.getItem(KEY)); } catch { return null; } }, save = (x) => { try { if (x) sessionStorage.setItem(KEY, JSON.stringify(x)); else sessionStorage.removeItem(KEY); } catch { /* blocked */ } };
+  // kept until it's handed in, so closing the page doesn't lose any answers
+  const slot = `${KEY}-${id}`, hold = () => parse(store.get(slot)), save = (x) => { if (x) store.set(slot, JSON.stringify(x), true); else store.remove(slot, true); };
+  const asks = (x) => x.q.map((q) => `${q.tag}${q.id || ''}${Number.isFinite(q.answer) ? q.answer.toPrecision(5) : ''}${q.ask.length}`).join('|');
+  /** Build a paper from the readings it was first made from. */
+  const rebuild = (st) => { pinned = st.rows ? { rows: st.rows } : { keep: {} }; try { const x = build(st.b, st.l, st.seed); st.rows ||= pinned.keep; return x; } finally { pinned = null; } };
 
-  const front = () => {
+  const front = (note = '') => {
     const t = build(...pref, 1);
-    page.innerHTML = `<article class="exam"><section class="ex-front"><p class="rv-from">${mixed ? 'The whole course' : `<a href="#/practical/${id}">${esc(p.title)}</a>`}</p><h1>${mixed ? 'Practical skills mock' : 'Practical exam'}</h1><p class="lead">About ${t.marks} marks, with a minute for each one. ${mixed ? 'Every question is on a different practical from your course, so you won’t know what’s coming. Where you’ve taken readings in the lab, it uses yours.' : t.mine ? 'It uses the readings you took in the lab.' : 'It uses a student’s readings. Do the practical first and it will use yours instead.'}</p>
+    page.innerHTML = `<article class="exam"><section class="ex-front"><p class="rv-from">${mixed ? 'The whole course' : `<a href="#/practical/${id}">${esc(p.title)}</a>`}</p><h1>${mixed ? 'Practical skills mock' : 'Practical exam'}</h1><p class="lead">About ${t.marks} marks, with a minute for each one. ${mixed ? 'Every question is on a different practical from your course, so you won’t know what’s coming. Where you’ve taken readings in the lab, it uses yours.' : t.mine ? 'It uses the readings you took in the lab.' : 'It uses a student’s readings. Do the practical first and it will use yours instead.'}</p>${note ? `<p class="note">${note}</p>` : ''}
       <form><label>Marked for<select name="course">${courses.map(([b, l]) => `<option value="${b}|${l}" ${b === pref[0] && l === pref[1] ? 'selected' : ''}>${b} ${l}</option>`).join('')}</select></label>
       <label>Time<select name="time"><option value="1">A minute a mark</option><option value="1.25">25% extra time</option><option value="1.5">50% extra time</option><option value="0">No limit</option></select></label><button class="btn cta big">${mixed ? 'Start the mock' : 'Start the exam'}</button></form>
       <p class="muted">You’ll need a calculator and some paper. These questions are ours, not an exam board’s.</p></section></article>`;
     $('form', page).onsubmit = (e) => { e.preventDefault(); const [b, l] = e.target.course.value.split('|'), k = +e.target.time.value, seed = Math.floor(Math.random() * 1e9), n = build(b, l, seed).marks; tally({ see: 'exam' }); sit({ id, b, l, seed, a: {}, end: k ? Date.now() + n * 60000 * k : 0, from: Date.now() }); };
   };
 
-  const sit = (st) => {
-    const x = build(st.b, st.l, st.seed); st.a ||= {}; save(st); let done = false;
-    const field = (q, i) => (q.type === 'pick' ? `<div class="ex-pick">${q.fields.map(([k, label, opt]) => `<label>${label}<select data-q="${i}" data-k="${k}">${opt}</select></label>`).join('')}</div>` : q.type === 'number' ? `<div class="row ex-num"><label for="x${i}">Answer</label><input id="x${i}" data-q="${i}" inputmode="text" autocomplete="off" maxlength="24"><span class="unit">${esc(q.unit)}</span></div>` : `<label class="sr" for="x${i}">Your answer</label><textarea id="x${i}" data-q="${i}" rows="${q.type === 'method' ? 10 : 2 + q.marks}" maxlength="4000"></textarea>`);
-    page.innerHTML = `<article class="exam"><div class="ex-bar"><b>${esc(name)}</b><span class="clock" role="timer"></span><button type="button" class="btn cta" data-hand>Hand in</button></div><h1 class="sr" tabindex="-1">${mixed ? '' : 'Practical exam: '}${esc(name)}</h1>
+  const sit = (st, back = false) => {
+    const x = rebuild(st), same = asks(x); if (back && st.asks !== same) { save(null); front('Your last paper can’t be reopened, because the questions on the site have changed since. Sorry. Here’s a fresh one.'); return; }
+    st.a ||= {}; st.asks = same; if (back && !st.end) st.from = Date.now() - (st.spent || 0) * 1000; save(st); let done = false; const late0 = back && st.end && st.end <= Date.now();
+    const field = (q, i) => (q.type === 'pick' ? `<div class="ex-pick">${q.fields.map(([k, label, opt]) => `<label>${label}<select data-q="${i}" data-k="${k}">${opt}</select></label>`).join('')}</div>` : q.type === 'number' ? `<div class="row ex-num"><label for="x${i}">Answer</label><input id="x${i}" data-q="${i}" inputmode="text" autocomplete="off" maxlength="24"><span class="unit">${esc(q.unit)}</span></div><p class="ex-hint checkmsg" hidden aria-live="polite">We can’t read that as a number. Try something like 0.0011, 1.1 × 10^-3 or 1/900.</p>` : `<label class="sr" for="x${i}">Your answer</label><textarea id="x${i}" data-q="${i}" rows="${q.type === 'method' ? 10 : 2 + q.marks}" maxlength="4000"></textarea>`);
+    page.innerHTML = `<article class="exam"><div class="ex-bar"><b>${esc(name)}</b><span class="clock" role="timer"></span><button type="button" class="btn cta" data-hand>Hand in</button></div><h1 class="sr" tabindex="-1">${mixed ? '' : 'Practical exam: '}${esc(name)}</h1>${back && !late0 ? '<p class="note ex-back">Carrying on where you left off. Your answers are all still here.</p>' : ''}
       ${x.q.map((q, i) => `<section class="ex-q" data-n="${i}"><div class="ex-n"><h2>${i + 1}</h2><span>${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>${q.from ? `<p class="rv-from">${esc(q.from)}</p>` : ''}<p class="ex-ask">${q.ask}</p>${q.extra || ''}${field(q, i)}<div class="ex-out"></div></section>`).join('')}<p class="ex-end"><button type="button" class="btn cta big" data-hand>Hand in</button></p></article>`;
     x.q.forEach((q, i) => {
-      const a = st.a[i]; $$(`[data-q="${i}"]`, page).forEach((el) => { const v = el.dataset.k ? a?.[el.dataset.k] : a; if (typeof v === 'string') el.value = v; el.oninput = () => { if (el.dataset.k) st.a[i] = { ...(st.a[i] || {}), [el.dataset.k]: el.value }; else st.a[i] = el.value; save(st); }; });
+      const a = st.a[i]; $$(`[data-q="${i}"]`, page).forEach((el) => { const v = el.dataset.k ? a?.[el.dataset.k] : a; if (typeof v === 'string') el.value = v; el.oninput = () => { if (el.dataset.k) st.a[i] = { ...(st.a[i] || {}), [el.dataset.k]: el.value }; else st.a[i] = el.value; save(st); if (q.type === 'number') hint(false); }; const hint = (on) => { const h = $(`[data-n="${i}"] .ex-hint`, page); if (h) h.hidden = !on; }; if (q.type === 'number') el.onchange = () => hint(!!el.value.trim() && !finite(readNumber(el.value))); });
       if (q.graph) ruler($(`[data-n="${i}"] svg`, page), q.graph, (st.line ||= q.graph.ends.map((e) => [...e])), () => save(st));
     });
     const finish = (late) => {
-      if (done) return; done = true; clearInterval(tick); save(null); const took = (Date.now() - st.from) / 1000, res = x.q.map((q, i) => { const a = st.a[i]; if (q.type === 'self') return null; if (q.type === 'number') { const n = readNumber(a ?? ''); return finite(n) ? q.grade(n) : { ...q.grade(NaN), got: 0 }; } return q.grade(a || (q.type === 'pick' ? {} : '')); });
-      const self = {}; $$('input, select, textarea', page).forEach((el) => { el.disabled = true; }); $$('[data-hand]', page).forEach((b) => b.remove()); $$('.end', page).forEach((c) => { c.onpointerdown = c.onkeydown = null; });
+      if (done) return; done = true; clearInterval(tick); save(null); const took = ((st.end ? Math.min(Date.now(), st.end) : Date.now()) - st.from) / 1000, res = x.q.map((q, i) => { const a = st.a[i]; if (q.type === 'self') return null; if (q.type === 'number') { const n = readNumber(a ?? ''); return finite(n) ? q.grade(n) : { ...q.grade(NaN), got: 0, why: String(a ?? '').trim() ? `We couldn’t read “${esc(a)}” as a number.` : '' }; } return q.grade(a || (q.type === 'pick' ? {} : '')); });
+      const self = {}; $$('.ex-back', page).forEach((n) => { n.hidden = true; }); $$('input, select, textarea', page).forEach((el) => { el.disabled = true; }); $$('[data-hand]', page).forEach((b) => b.remove()); $$('.end', page).forEach((c) => { c.onpointerdown = c.onkeydown = null; });
       x.q.forEach((q, i) => {
         const box = $(`[data-n="${i}"] .ex-out`, page), g = res[i];
+        if (q.type === 'self' && !String(st.a[i] || '').trim()) { self[i] = 0; box.innerHTML = `<div class="ex-ans none"><p><b>0 out of ${q.marks}</b></p><p>You left this one blank. A full answer makes these points:</p><ul class="plain">${q.points.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`; return; }
         if (q.type === 'self') { box.innerHTML = `<div class="ex-ans part"><p><b>Tick each point you made</b></p>${q.points.map((t) => `<label class="tick"><input type="checkbox"><span>${esc(t)}</span></label>`).join('')}</div>`; $$('input', box).forEach((c) => { c.onchange = () => { self[i] = $$('input:checked', box).length; total(); }; }); self[i] = 0; return; }
-        box.innerHTML = `<div class="ex-ans ${g.got === q.marks ? 'full' : g.got ? 'part' : 'none'}"><p><b>${g.got} out of ${q.marks}</b></p><p>${g.right}</p>${g.why ? `<p>${g.why}</p>` : ''}${g.notes?.length ? `<ul class="plain">${g.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${g.missing?.length && g.got < 6 ? `<p>Steps we couldn’t find: ${g.missing.map(esc).join('; ')}.</p>` : ''}</div>`;
+        box.innerHTML = `<div class="ex-ans ${g.got === q.marks ? 'full' : g.got ? 'part' : 'none'}"><p><b>${g.got} out of ${q.marks}</b></p><p>${g.right}</p>${g.why ? `<p>${g.why}</p>` : ''}${g.wrong?.length ? `<p><b>Put this right first</b></p><ul class="plain">${g.wrong.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${g.notes?.length ? `<ul class="plain">${g.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${g.missing?.length && g.got < 6 ? `<p>Steps we couldn’t find: ${g.missing.map(esc).join('; ')}.</p>` : ''}${g.looks ? '<p class="muted">This marks the key points it finds in your words. It can’t check that every sentence is right.</p>' : ''}</div>`;
       });
       const auto = res.reduce((t, g) => t + (g?.got || 0), 0), autoOf = x.q.reduce((t, q) => t + (q.type === 'self' ? 0 : q.marks), 0);
       const top = document.createElement('section'); top.className = 'ex-result'; $('.ex-bar', page).replaceWith(top);
       const total = () => {
         const n = auto + Object.values(self).reduce((a, b) => a + b, 0), { gained, record } = sat(id, [auto, autoOf, n, x.marks]); if (gained) top.dataset.pts = (+top.dataset.pts || 0) + gained;
         const left = $$('.ex-ans.part .tick input', page).length, lost = x.q.map((q, i) => [q, i, (res[i]?.got ?? self[i]) / q.marks]).filter(([q, , k]) => k < 0.5 && q.type !== 'self');
-        top.innerHTML = `<p class="rv-from">${esc(name)}, ${st.b} ${st.l}</p><h1 tabindex="-1">${n} out of ${x.marks}</h1><p class="lead">${late ? 'Time’s up. ' : ''}${Math.round((n / x.marks) * 100)}%, in ${clock(took)}.${record ? mixed ? ' Your best mixed paper.' : ' Your best on this practical.' : ''}${top.dataset.pts ? ` ${top.dataset.pts} points.` : ''}</p>${left ? '<p>Some answers are yours to mark: tick the points you made below, and this total changes.</p>' : ''}${lost.length ? `<p><b>Work on:</b> ${lost.map(([q, i]) => (q.id ? `<a href="#/practical/${q.id}">${esc(q.from)}</a>` : `question ${i + 1}`)).join(', ')}.</p>` : ''}
+        top.innerHTML = `<p class="rv-from">${esc(name)}, ${st.b} ${st.l}</p><h1 tabindex="-1">${n} out of ${x.marks}</h1><p class="lead">${late0 ? 'Time ran out while you were away, so we marked what you’d written. ' : late ? 'Time’s up. ' : ''}${Math.round((n / x.marks) * 100)}%, in ${clock(took)}.${record ? mixed ? ' Your best mock.' : ' Your best on this practical.' : ''}${top.dataset.pts ? ` ${top.dataset.pts} points.` : ''}</p>${left ? '<p>Some answers are yours to mark: tick the points you made below, and this total changes.</p>' : ''}${lost.length ? `<p><b>Work on:</b> ${lost.map(([q, i]) => (q.id ? `<a href="#/practical/${q.id}">${esc(q.from)}</a>` : `question ${i + 1}`)).join(', ')}.</p>` : ''}
           <div class="row"><button type="button" class="btn cta" data-more>Sit another</button>${mixed ? '<a class="btn" href="#/revise">Revise</a>' : `<a class="btn" href="#/practical/${id}">Do the practical</a><a class="btn" href="#/revise?p=${id}">Revise it</a>`}${me() || !canJoin() ? '' : '<button type="button" class="btn quiet" data-join>Sign in to keep this</button>'}</div>`;
         $('[data-more]', top).onclick = () => { front(); scrollTo(0, 0); }; const j = $('[data-join]', top); if (j) j.onclick = () => joinFirst();
       };
       total(); scrollTo(0, 0); $('h1', top).focus({ preventScroll: true });
     };
-    const c = $('.clock', page), show = () => { if (!live()) { clearInterval(tick); return; } if (!st.end) { c.textContent = clock((Date.now() - st.from) / 1000); return; } const s = (st.end - Date.now()) / 1000; c.textContent = `${clock(Math.max(0, Math.ceil(s)))} left`; c.classList.toggle('low', s < 120); if (s <= 0) finish(true); };
+    const c = $('.clock', page), show = () => { if (!live()) { clearInterval(tick); return; } if (!st.end) { st.spent = Math.round((Date.now() - st.from) / 1000); if (st.spent % 10 === 0) save(st); c.textContent = clock(st.spent); return; } const s = (st.end - Date.now()) / 1000; c.textContent = `${clock(Math.max(0, Math.ceil(s)))} left`; c.classList.toggle('low', s < 120); if (s <= 0) finish(true); };
     const tick = setInterval(show, 500); show();
     let sure = false; $$('[data-hand]', page).forEach((b) => { b.onclick = () => { const gaps = x.q.filter((q, i) => { const a = st.a[i]; return !a || (typeof a === 'object' ? q.fields.some(([k]) => !a[k]) : !a.trim()); }).length; if (gaps && !sure) { sure = true; $$('[data-hand]', page).forEach((y) => { y.textContent = `${gaps} unfinished. Hand in anyway?`; }); setTimeout(() => { sure = false; $$('[data-hand]', page).forEach((y) => { y.textContent = 'Hand in'; }); }, 5000); return; } finish(false); }; });
     if (!done) { scrollTo(0, 0); $('h1', page).focus({ preventScroll: true }); }
   };
-  const was = hold(); if (was?.id === id && LEVELS.includes(was.l) && BOARDS.includes(was.b) && finite(was.seed) && (!was.end || was.end > Date.now())) sit(was); else { save(null); front(); }
+  const was = hold(); if (was?.id === id && LEVELS.includes(was.l) && BOARDS.includes(was.b) && finite(was.seed) && was.asks) sit(was, true); else front();
   return mixed ? name : `Practical exam: ${name}`;
 }

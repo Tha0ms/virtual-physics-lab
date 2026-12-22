@@ -7,10 +7,12 @@
 //   OCR A-level    H556/03 mark schemes: experiment, table, graph and accuracy, with the same reasoning rule
 //   Edexcel A-level 9PH0/03 mark schemes: marks for indicative points, plus marks for linkage
 //   A-level        the Common Practical Assessment Criteria (CPAC), shared by all the boards
-// It works by looking for key ideas in the words used. It can't tell whether a sentence makes sense, and it says so.
+// It works by looking for key ideas in the words used. contradictions.js then looks for things that are plainly wrong or unsafe, which hold the mark down.
+// It still can't tell whether every sentence is right, and it says so.
 import { WATCH } from './practicals/watch.js';
 import { hazardsFor, needsSpecs, needsClamp } from './practicals/safety.js';
 import { TRENDS } from './practicals/trends.js';
+import { wrongs, backwards, jumble, nonsense } from './contradictions.js';
 
 // ------------------------------------------------------------------ words
 const STOP = new Set('the a an and or of to in on at it its is are was be been by for with from that this then than as so if i we you your my our they them their there each every all any some more most one two three four five six which what when while until into onto over under up down out off not no do does did done use used using make made sure take taken put get got keep kept set have has had will would can could should about between across along after before during during same different very only just also again first next last both other another per'.split(' '));
@@ -55,14 +57,16 @@ export function keySteps(p) {
 }
 
 function readMethod(p, r) {
-  const list = sentences(r.method || ''), had = list.map(ideas), all = ideas(r.method || '');
+  const said = sentences(r.method || ''), wrong = wrongs(p.id, said), bad = new Set(wrong.map((x) => x.i)), empty = nonsense(said);
+  // nothing is credited from a sentence that is wrong, or from a pile of words
+  const list = empty ? [] : said.filter((s, i) => !bad.has(i) && !jumble(s)), had = list.map(ideas), all = ideas(list.join(' '));
   const steps = keySteps(p).map((s) => {
     let best = 0, where = -1; const all = [];
     // a step may be spread over two neighbouring sentences
     had.forEach((h, i) => { const two = i + 1 < had.length ? new Set([...h, ...had[i + 1]]) : h; const n = s.need.filter((b) => share(two, b) >= 0.5).length / s.need.length; if (n >= 0.5) all.push(i); if (n > best + 1e-9) { best = n; where = i; } });
     return { title: s.title, got: best >= 0.5, where, all };
   });
-  const got = steps.filter((s) => s.got), v = p.variables, text = r.method || '', whole = `${text} ${r.iv || ''} ${r.dv || ''} ${[].concat(r.cv || []).join(' ')}`;
+  const got = steps.filter((s) => s.got), v = p.variables, text = list.join(' '), whole = `${text} ${r.iv || ''} ${r.dv || ''} ${[].concat(r.cv || []).join(' ')}`;
   // longest run of steps in the right order
   const upTo = list.map(() => 0);
   for (const s of got) for (const [c, n] of s.all.map((i) => [i, 1 + Math.max(...upTo.slice(0, i + 1))])) upTo[c] = Math.max(upTo[c], n);
@@ -71,7 +75,7 @@ function readMethod(p, r) {
   const iv = new Set([...ideas(v.independent)]), dv = new Set([...ideas(v.dependent), ...p.table.columns.filter((c) => !c.calc).slice(1).flatMap((c) => [...ideas(c.label.replace(/\(.*?\)/g, ''))])]);
   const any = (set, how) => had.some((h, i) => how.test(list[i]) && [...set].some((x) => x.length > 1 && h.has(x)));
   return {
-    list, steps, got: got.length, f: got.length / steps.length, missing: steps.filter((s) => !s.got).map((s) => s.title),
+    list, wrong, empty, steps, got: got.length, f: got.length / steps.length, missing: steps.filter((s) => !s.got).map((s) => s.title),
     ordered: got.length >= 2 && Math.max(...upTo) / got.length >= 0.7,
     iv: near(iv, HAS.changes) || any(iv, HAS.changes) || last, dv: near(dv, HAS.measures) || any(dv, HAS.measures) || (last && got.length / steps.length >= 0.6),
     control: HAS.fixed.test(whole) && v.control.some((c) => share(ideas(whole), ideas(c)) >= 0.4),
@@ -107,11 +111,18 @@ const want1 = (res) => (res.want === 1 ? ', which is all you need here' : ' over
 /** The six things an A-level answer is checked for. */
 const points = (m, p) => [
   ['how the independent variable is changed', m.iv && (m.range || m.repeats)], ['what is measured, and with what', m.dv && m.f >= 0.4], ['which variables are kept the same', m.control],
-  p.graph ? ['the graph, and what it is used for', m.graph] : ['how the results are analysed', /calculat|compar|work out|=/i.test(m.list.join(' ')) || m.graph], ['how the readings are made accurate', m.accuracy >= 2], ['working safely', m.safe || m.risk],
+  p.graph ? ['the graph, and what it is used for', m.graph] : ['how the results are analysed', /calculat|compar|work out|=/i.test(m.list.join(' ')) || m.graph], ['how the readings are made accurate', m.accuracy >= 2], ['working safely', (m.safe || m.risk) && !m.wrong.some((x) => x.grave)],
 ];
 
-/** Out of 6, as a written question for this board and level. */
+/** Out of 6, as a written question for this board and level. Something wrong or unsafe limits it, however much else is there. */
 function question(board, level, m, res, p) {
+  const q = credit(board, level, m, res, p), most = 5 - m.wrong.reduce((t, x) => t + (x.grave ? 2 : 1), 0);
+  if (m.empty) return { ...q, mark: 0, level: q.level === null ? null : 0, says: 'This reads as a list of words. Write it in sentences, saying what you would do and in what order.', notes: [] };
+  if (!m.wrong.length || q.mark <= Math.max(1, most)) return q;
+  const mark = Math.max(1, most);
+  return { ...q, mark, level: q.level === null ? null : Math.ceil(mark / 2), says: m.wrong.some((x) => x.grave) ? 'Many of the right ideas are here, but part of it is unsafe or wouldn’t work, and that limits the mark.' : 'Many of the right ideas are here, but part of it would spoil the readings, and that limits the mark.' };
+}
+function credit(board, level, m, res, p) {
   const valid = m.iv && m.dv && m.f >= 0.6 && (m.range || m.repeats), clear = m.ordered && m.links >= 2 && m.list.length >= 4;
   const content = valid ? 3 : m.f >= 0.34 || (m.iv && m.dv && m.f > 0.2) ? 2 : m.f > 0 || m.iv || m.dv ? 1 : 0;
   const out = (lv, upper, says, notes = []) => ({ out: 6, level: lv, mark: lv ? lv * 2 - (upper ? 0 : 1) : 0, says, notes });
@@ -169,7 +180,9 @@ export function mark(p, board, level, r, s) {
     add('graph', 'Graph and analysis', value && HAS.graph.test(r.analysis || '') ? 2 : value || HAS.graph.test(r.analysis || '') ? 1 : 0, value ? (aims.length ? 'You used your graph, and your value matches it.' : 'You used your graph.') : aims.length ? 'Use your gradient to work out a value, and give its unit.' : 'Say what your graph shows.');
   } else add('graph', 'Analysis', said.length >= 2 ? 2 : said.length ? 1 : 0, said.length >= 2 ? 'You used figures from your results.' : 'Quote figures from your table.');
   const c = r.conclusion || '', ci = ideas(c), both = [v.independent, v.dependent].filter((x) => share(ci, ideas(x)) >= 0.2 || [...ideas(x)].some((y) => y.length > 2 && ci.has(y))).length, rel = HAS.relation.test(c), ideal = share(ci, ideas(TRENDS[p.id])) >= 0.45;
-  add('conc', 'Conclusion', rel && (both === 2 || ideal) ? 2 : rel || both ? 1 : 0, rel && (both === 2 || ideal) ? 'It says how the two variables are related.' : 'Say what happens to one variable as you change the other.');
+  const near = (x, y) => [...ideas(x)].some((i) => i.length > 2 && ideas(y).has(i)), back = backwards(p.id, sentences(c), (t) => near(v.independent, t) && near(v.dependent, t)).length;
+  if (back) add('conc', 'Conclusion', 0, 'This says it the wrong way round. Look at your table again: as one variable goes up, what does the other do?');
+  else add('conc', 'Conclusion', rel && (both === 2 || ideal) ? 2 : rel || both ? 1 : 0, rel && (both === 2 || ideal) ? 'It says how the two variables are related.' : 'Say what happens to one variable as you change the other.');
   const e = r.evaluation || '', err = HAS.error.test(e), fix = HAS.better.test(e);
   add('eval', 'Evaluation', err && fix ? 2 : err || fix ? 1 : 0, err && fix ? 'You named a source of error and a way to reduce it.' : err ? 'Now say how you would reduce that error.' : fix ? 'Say which error that would reduce.' : 'Name a source of error and how you would reduce it.');
   if (A) {
@@ -178,7 +191,7 @@ export function mark(p, board, level, r, s) {
     const ref = (r.refs || '').trim();
     add('refs', 'References', ref.length > 12 && /\d{4}|http|www|page|p\.|book|handbook|accessed/i.test(ref) ? 2 : ref.length > 4 ? 1 : 0, ref.length > 12 ? 'Sources are listed.' : 'List the textbook, handbook or web page you used, with a date.');
   }
-  return { board, level, q, skills: sk, missing: m.missing, steps: m.steps, risks, cpac: A ? cpac(sk, m, s, risks) : null };
+  return { board, level, q, skills: sk, wrong: m.wrong.map((x) => x.say), missing: m.missing, steps: m.steps, risks, cpac: A ? cpac(sk, m, s, risks) : null };
 }
 
 /** Evidence towards each of the five A-level practical criteria. 2 seen, 1 partly, 0 not yet. */

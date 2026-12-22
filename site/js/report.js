@@ -132,11 +132,11 @@ export class Report {
     return `<section class="marks"><div class="score"><b>${q.mark}<span>/${q.out}</span></b><p>${watching ? 'This method' : 'Your method'}, marked as a 6-mark question for <b>${esc(x.board)} ${esc(x.level)}</b>${q.level ? ` (Level ${q.level})` : ''}</p></div>
       ${watching ? '' : me() ? `<p class="notice good">Saving to your account as <b>${esc(me())}</b>. <a href="#/leaderboard">See the leaderboard</a></p>` : canJoin() ? '<p class="notice"><b>Keep this grade.</b> It’s only saved in this browser. <button type="button" class="link" data-join-first>Sign in</button> to save it online and get on the leaderboard.</p>' : ''}
       ${watching ? '' : `<p><a href="#/revise?p=${this.p.id}">Try 3 exam questions on this practical</a></p>`}
-      <p>${q.says}</p>${q.notes.length && (told || x.board === 'OCR') ? `<ul class="plain">${q.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${next}
+      <p>${q.says}</p>${x.wrong.length ? `<div class="note"><b>Put this right first</b><ul>${x.wrong.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}${watching ? '' : '<p class="muted">This marks the key points it finds in your words. It can’t check that every sentence is right, so read yours against the model write-up too.</p>'}${q.notes.length && (told || x.board === 'OCR') ? `<ul class="plain">${q.notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${next}
       <h3>Practical skills: ${secure} of ${x.skills.length} secure</h3>
       <ul class="skills">${x.skills.map((k) => `<li>${TICK[k.st]}<span><b>${k.label}</b>${k.why}</span></li>`).join('')}</ul>
       ${A ? `<details class="brief" ${watching ? '' : 'open'}><summary>Evidence for the practical endorsement (CPAC)</summary><p class="muted">All the boards use these five criteria. Your teacher decides whether you’ve met them, over the whole course.</p><ol class="cpac">${x.cpac.map((c) => `<li><h4>${TICK[c.st]}${c.n}. ${c.title}</h4>${c.parts.map((y) => `<p>${TICK[y.st]}<span>${y.k}) ${y.t}</span></p>`).join('')}</li>`).join('')}</ol></details>` : ''}
-      <details class="brief"><summary>How this is marked</summary><p>The levels follow how ${esc(x.board)} marks written questions about practicals${x.board === 'AQA' && A ? '. AQA’s A-level papers mostly test practical skills with shorter questions, so treat this score as a guide' : ''}. The marker looks for key ideas in your words. It can’t tell whether a sentence makes sense, so it can be wrong. It’s practice, not an official mark.</p></details></section>`;
+      <details class="brief"><summary>How this is marked</summary><p>The levels follow how ${esc(x.board)} marks written questions about practicals${x.board === 'AQA' && A ? '. AQA’s A-level papers mostly test practical skills with shorter questions, so treat this score as a guide' : ''}. It looks for key ideas in your words, and for common mistakes that would make the method unsafe or stop it working. It’s practice, not an official mark.</p></details></section>`;
   }
 
   // ---------------------------------------------------------------- actions
@@ -174,13 +174,13 @@ export class Report {
 
   // ------------------------------------------------------------------ print
   print() {
-    const p = this.p, r = this.r, s = this.s, cols = p.table.columns, rows = s.rows.filter((x) => Object.values(x).some((y) => y !== '' && y != null)), d = s.derivedRows();
+    const p = this.p, r = this.r, s = this.s, cols = p.table.columns, rows = s.rows.map((x, i) => [x, i]).filter(([x]) => Object.values(x).some((y) => y !== '' && y != null)), d = s.worked();
     const box = document.querySelector('#print') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'print' }));
     const para = (t) => (t ? t.split('\n').map((x) => `<p>${esc(x)}</p>`).join('') : '<p class="gap">Not written yet.</p>'), ra = r.ra.filter((x) => x.key);
     box.innerHTML = `<h1>${esc(p.title)}</h1><p>${esc(this.course.board)} ${esc(this.course.level)} ${esc(this.course.code)} &nbsp; Name: ______________________ &nbsp; Date: ______________</p>
       <h2>Aim</h2>${para(r.aim)}<h2>Variables</h2><p><b>Independent:</b> ${esc(r.iv || '')}<br><b>Dependent:</b> ${esc(r.dv || '')}<br><b>Control:</b> ${esc(r.cv.join('; '))}</p>
       <h2>Risk assessment</h2>${ra.length ? `<table><tr><th>Hazard</th><th>Harm</th><th>Control</th><th>Rating</th></tr>${ra.map((x) => `<tr><td>${esc(HAZARDS[x.key].name)}</td><td>${esc(x.risk || '')}</td><td>${esc(x.control || '')}</td><td>${x.l && x.s ? rating(+x.l, +x.s).word : ''}</td></tr>`).join('')}</table>` : para('')}
-      <h2>Method</h2>${para(r.method)}<h2>Results</h2><table><tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr>${rows.map((x, i) => `<tr>${cols.map((c) => `<td>${c.calc ? (Number.isFinite(d[i][c.key]) ? +d[i][c.key].toPrecision(4) : '') : esc(x[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</table>
+      <h2>Method</h2>${para(r.method)}<h2>Results</h2><table><tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr>${rows.map(([x, i]) => `<tr>${cols.map((c) => `<td>${c.calc ? d[c.key][i] : esc(x[c.key] ?? '')}</td>`).join('')}</tr>`).join('')}</table>
       ${p.graph && s.points().length > 1 ? '<canvas></canvas>' : ''}<h2>Analysis</h2>${para(r.analysis)}<h2>Conclusion</h2>${para(r.conclusion)}<h2>Evaluation</h2>${para(r.evaluation)}${this.course.level === 'A-level' ? `<h2>References</h2>${para(r.refs)}` : ''}
       ${this.result ? `<h2>Practice feedback</h2><p>${this.result.q.mark}/6 as a written method question. ${plain(this.result.q.says)}</p><ul>${this.result.skills.map((k) => `<li><b>${k.label}:</b> ${k.why}</li>`).join('')}</ul>` : ''}`;
     const g = p.graph, c = box.querySelector('canvas');

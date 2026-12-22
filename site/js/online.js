@@ -178,7 +178,7 @@ export async function withEmail(what, f) {
   if (b.code) { state.step = { code: b.code, name: b.name }; tell(); } else await arrive(b.name);
   return '';
 }
-const clear = () => { mineHere().forEach((k) => store.remove(k, true)); store.remove('vpl-times'); store.remove('vpl-account'); signedIn = false; state.trouble = ''; };
+const clear = () => { mineHere().forEach((k) => store.remove(k, true)); try { Object.keys(localStorage).filter((k) => k.startsWith('vpl-exam-')).forEach((k) => store.remove(k, true)); } catch { /* blocked */ } store.remove('vpl-times'); store.remove('vpl-account'); signedIn = false; state.trouble = ''; };
 /** Signed in: use this browser for them. fresh: first clear out the work of whoever used it before. */
 export async function settle(name, fresh = false) { if (fresh) clear(); state.step = null; state.trouble = ''; remember(name); await pull(); tell();
   let next = null; try { next = sessionStorage.getItem('vpl-next'); sessionStorage.removeItem('vpl-next'); } catch { /* blocked */ }

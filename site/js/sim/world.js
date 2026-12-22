@@ -166,7 +166,7 @@ export class World {
   clear() {
     for (const it of [...this.items.values()]) { this.B(it).unmount?.(it, this); it.obj.parent?.remove(it.obj); disposeTree(it.obj); }
     this.items.clear();
-    for (const l of this.leads) { this.leadGroup.remove(l.mesh); disposeTree(l.mesh); }
+    for (const l of this.leads) if (l.mesh) { this.leadGroup.remove(l.mesh); disposeTree(l.mesh); } // a lead added a moment ago has nothing drawn yet
     this.leads = [];
     this.fx.clear();
     this.netsDirty = true;
