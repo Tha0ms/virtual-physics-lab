@@ -113,15 +113,15 @@ export function mixedPaper(by, board, level, seed) {
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export async function examPage(page, id, live) {
   const { byPracticalId: by } = await import('./practicals/index.js'); if (!live()) return ''; const mixed = id === 'mixed', p = !mixed && Object.hasOwn(by, id || '') ? by[id] : null; if (!p && !mixed) { location.replace('#/revise'); return ''; }
-  const name = mixed ? 'Mixed practical skills' : p.title, build = (b, l, seed) => (mixed ? mixedPaper(by, b, l, seed) : paper(p, b, l, seed));
+  const name = mixed ? 'Practical skills mock' : p.title, build = (b, l, seed) => (mixed ? mixedPaper(by, b, l, seed) : paper(p, b, l, seed));
   const courses = mixed ? BOARDS.flatMap((b) => LEVELS.map((l) => [b, l])) : p.specs.length ? p.specs.map((s) => [s.board, s.level]) : BOARDS.flatMap((b) => p.levels.map((l) => [b, l])), pref = courses.find((c) => c[0] === store.get('vpl-board') && c[1] === store.get('vpl-level')) || courses.find((c) => c[0] === store.get('vpl-board')) || courses[0];
   const hold = () => { try { return parse(sessionStorage.getItem(KEY)); } catch { return null; } }, save = (x) => { try { if (x) sessionStorage.setItem(KEY, JSON.stringify(x)); else sessionStorage.removeItem(KEY); } catch { /* blocked */ } };
 
   const front = () => {
     const t = build(...pref, 1);
-    page.innerHTML = `<article class="exam"><section class="ex-front"><p class="rv-from">${mixed ? 'The whole course' : `<a href="#/practical/${id}">${esc(p.title)}</a>`}</p><h1>${mixed ? 'Mixed practical exam' : 'Practical exam'}</h1><p class="lead">About ${t.marks} marks, with a minute for each one. ${mixed ? 'Every question is on a different practical from your course, so you won’t know what’s coming. Where you’ve taken readings in the lab, it uses yours.' : t.mine ? 'It uses the readings you took in the lab.' : 'It uses a student’s readings. Do the practical first and it will use yours instead.'}</p>
+    page.innerHTML = `<article class="exam"><section class="ex-front"><p class="rv-from">${mixed ? 'The whole course' : `<a href="#/practical/${id}">${esc(p.title)}</a>`}</p><h1>${mixed ? 'Practical skills mock' : 'Practical exam'}</h1><p class="lead">About ${t.marks} marks, with a minute for each one. ${mixed ? 'Every question is on a different practical from your course, so you won’t know what’s coming. Where you’ve taken readings in the lab, it uses yours.' : t.mine ? 'It uses the readings you took in the lab.' : 'It uses a student’s readings. Do the practical first and it will use yours instead.'}</p>
       <form><label>Marked for<select name="course">${courses.map(([b, l]) => `<option value="${b}|${l}" ${b === pref[0] && l === pref[1] ? 'selected' : ''}>${b} ${l}</option>`).join('')}</select></label>
-      <label>Time<select name="time"><option value="1">A minute a mark</option><option value="1.25">25% extra time</option><option value="1.5">50% extra time</option><option value="0">No limit</option></select></label><button class="btn cta big">Start the exam</button></form>
+      <label>Time<select name="time"><option value="1">A minute a mark</option><option value="1.25">25% extra time</option><option value="1.5">50% extra time</option><option value="0">No limit</option></select></label><button class="btn cta big">${mixed ? 'Start the mock' : 'Start the exam'}</button></form>
       <p class="muted">You’ll need a calculator and some paper. These questions are ours, not an exam board’s.</p></section></article>`;
     $('form', page).onsubmit = (e) => { e.preventDefault(); const [b, l] = e.target.course.value.split('|'), k = +e.target.time.value, seed = Math.floor(Math.random() * 1e9), n = build(b, l, seed).marks; tally({ see: 'exam' }); sit({ id, b, l, seed, a: {}, end: k ? Date.now() + n * 60000 * k : 0, from: Date.now() }); };
   };
@@ -129,7 +129,7 @@ export async function examPage(page, id, live) {
   const sit = (st) => {
     const x = build(st.b, st.l, st.seed); st.a ||= {}; save(st); let done = false;
     const field = (q, i) => (q.type === 'pick' ? `<div class="ex-pick">${q.fields.map(([k, label, opt]) => `<label>${label}<select data-q="${i}" data-k="${k}">${opt}</select></label>`).join('')}</div>` : q.type === 'number' ? `<div class="row ex-num"><label for="x${i}">Answer</label><input id="x${i}" data-q="${i}" inputmode="text" autocomplete="off" maxlength="24"><span class="unit">${esc(q.unit)}</span></div>` : `<label class="sr" for="x${i}">Your answer</label><textarea id="x${i}" data-q="${i}" rows="${q.type === 'method' ? 10 : 2 + q.marks}" maxlength="4000"></textarea>`);
-    page.innerHTML = `<article class="exam"><div class="ex-bar"><b>${esc(name)}</b><span class="clock" role="timer"></span><button type="button" class="btn cta" data-hand>Hand in</button></div><h1 class="sr" tabindex="-1">Practical exam: ${esc(name)}</h1>
+    page.innerHTML = `<article class="exam"><div class="ex-bar"><b>${esc(name)}</b><span class="clock" role="timer"></span><button type="button" class="btn cta" data-hand>Hand in</button></div><h1 class="sr" tabindex="-1">${mixed ? '' : 'Practical exam: '}${esc(name)}</h1>
       ${x.q.map((q, i) => `<section class="ex-q" data-n="${i}"><div class="ex-n"><h2>${i + 1}</h2><span>${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>${q.from ? `<p class="rv-from">${esc(q.from)}</p>` : ''}<p class="ex-ask">${q.ask}</p>${q.extra || ''}${field(q, i)}<div class="ex-out"></div></section>`).join('')}<p class="ex-end"><button type="button" class="btn cta big" data-hand>Hand in</button></p></article>`;
     x.q.forEach((q, i) => {
       const a = st.a[i]; $$(`[data-q="${i}"]`, page).forEach((el) => { const v = el.dataset.k ? a?.[el.dataset.k] : a; if (typeof v === 'string') el.value = v; el.oninput = () => { if (el.dataset.k) st.a[i] = { ...(st.a[i] || {}), [el.dataset.k]: el.value }; else st.a[i] = el.value; save(st); }; });
@@ -160,5 +160,5 @@ export async function examPage(page, id, live) {
     if (!done) { scrollTo(0, 0); $('h1', page).focus({ preventScroll: true }); }
   };
   const was = hold(); if (was?.id === id && LEVELS.includes(was.l) && BOARDS.includes(was.b) && finite(was.seed) && (!was.end || was.end > Date.now())) sit(was); else { save(null); front(); }
-  return `Practical exam: ${name}`;
+  return mixed ? name : `Practical exam: ${name}`;
 }
