@@ -58,6 +58,14 @@ export const APPARATUS = [
     tips: ['Use a sharp pencil — thick lines can add a couple of degrees of uncertainty.'],
   },
   {
+    id: 'vernierCaliper', name: 'Vernier calipers', category: 'Measuring instruments', levels: G,
+    build: K.vernierCaliper,
+    summary: 'Measures the outside of something, the inside of a hole, or a depth, up to 150 mm. A second, sliding scale lets you read tenths of a millimetre.',
+    resolution: '0.1 mm',
+    howTo: ['Close the jaws and check they read zero. If not, note the zero error.', 'Slide the jaws until they just touch.', 'Read the main scale just to the left of the sliding 0. Then find the line on the sliding scale that matches one above it, and add that many tenths of a millimetre.'],
+    tips: ['Use them for things too big for a micrometer, such as the diameter of a pendulum bob or a beaker.', 'Measure in several places and take a mean, in case it isn’t perfectly round.', 'Hold the jaws square to what you’re measuring, or the reading will be too big.'],
+  },
+  {
     id: 'micrometer', name: 'Micrometer screw gauge', category: 'Measuring instruments', levels: ['A-level'],
     build: K.micrometer,
     summary: 'Measures small thicknesses and diameters, such as the diameter of a wire, to 0.01 mm.',

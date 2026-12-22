@@ -86,6 +86,11 @@ export const BEHAVIOURS = {
     init: () => ({ in: 'none', log: {} }), // worked and read by the student: see instruments.js
   },
 
+  vernierCaliper: {
+    init: () => ({ in: 'none', log: {}, open: 0 }), mass: 160, // worked and read by the student: see calipers.js
+    apply(it) { it.obj.userData.setGap(it.state.open || 0); },
+  },
+
   balance: {
     init: () => ({ tare: 0 }),
     sockets: () => [{ id: 'pan', type: 'pan', pos: [0, 0.063, -0.025] }],

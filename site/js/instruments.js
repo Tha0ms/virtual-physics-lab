@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { hangingMass, BEHAVIOURS } from './sim/behaviours.js';
 import { coilValue } from './sim/behaviours4.js';
 import { COILS } from './apparatus/meters.js';
+import * as cal from './calipers.js';
 
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -91,20 +92,22 @@ export function distances(w) {
   return out;
 }
 
-const ACTION = { micrometer: 'Use the micrometer', metreRule: 'Measure a length', resistanceWire: 'Read the rule', youngModulusRig: 'Read the marker', pendulum: 'Measure the length', metalCube: 'Measure its sides', viscosityTube: 'Read the bands', thermometer: 'Read the thermometer', measuringCylinder: 'Read the volume', newtonMeter: 'Read the newton meter', analogueAmmeter: 'Read the meter', analogueVoltmeter: 'Read the meter', galvanometer: 'Read the meter', stopClock: 'Read the clock' };
+const ACTION = { micrometer: 'Use the micrometer', vernierCaliper: 'Use the calipers', metreRule: 'Measure a length', resistanceWire: 'Read the rule', youngModulusRig: 'Read the marker', pendulum: 'Measure the length', metalCube: 'Measure its sides', viscosityTube: 'Read the bands', thermometer: 'Read the thermometer', measuringCylinder: 'Read the volume', newtonMeter: 'Read the newton meter', analogueAmmeter: 'Read the meter', analogueVoltmeter: 'Read the meter', galvanometer: 'Read the meter', stopClock: 'Read the clock' };
 
-export const instrumentAction = (it, w) => (it.type === 'micrometer' || SCALES[it.type] ? ((it.type === 'metreRule' || it.type === 'pendulum') && !SCALES[it.type](it, w).length ? null : ACTION[it.type] || 'Read the scales') : null);
+export const instrumentAction = (it, w) => (it.type === 'micrometer' || it.type === 'vernierCaliper' || SCALES[it.type] ? ((it.type === 'metreRule' || it.type === 'pendulum') && !SCALES[it.type](it, w).length ? null : ACTION[it.type] || 'Read the scales') : null);
 
 const W = 520, H = 300;
 const line = (x1, y1, x2, y2, w = 1.4, c = '#1b2733') => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="${w}"/>`;
 const label = (x, y, t, size = 17, anchor = 'middle', c = '#1b2733') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}" text-anchor="${anchor}" dominant-baseline="central" fill="${c}" font-weight="600">${t}</text>`;
 const tidy = (v) => String(+v.toFixed(4));
 
+const JAWS = new Set(['micrometer', 'vernierCaliper']);
+
 export class Instruments {
   constructor({ world, el, mode, onChange }) {
     Object.assign(this, { world, el, mode, onChange });
     this.item = null;
-    setInterval(() => { if (this.item && this.item.type !== 'micrometer' && this.scale?.kind !== 'tape') this.draw(); }, 200);
+    setInterval(() => { if (this.item && !JAWS.has(this.item.type) && this.scale?.kind !== 'tape') this.draw(); }, 200);
   }
 
   get open() { return !!this.item; }
@@ -115,7 +118,7 @@ export class Instruments {
     this.item = it;
     this.back = document.activeElement;
     this.tries = 0; this.part = 0; this.eye = 0; this.missed = false;
-    if (it.type === 'micrometer') this.startMic(); else this.startScale();
+    if (it.type === 'micrometer') this.startMic(); else if (it.type === 'vernierCaliper') cal.start(this); else this.startScale();
     this.el.hidden = false;
     $('.close', this.el).onclick = () => this.close();
     this.el.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } };
@@ -125,6 +128,7 @@ export class Instruments {
   close() {
     if (!this.item) return;
     cancelAnimationFrame(this.raf);
+    if (this.item.type === 'vernierCaliper') { cal.leave(this); BEHAVIOURS.vernierCaliper.apply(this.item); this.world.changed('state'); }
     this.item = null;
     this.el.hidden = true;
     const waiting = this.onSeated; this.onSeated = null; waiting?.(); // let a demo carry on without the close-up
@@ -158,7 +162,7 @@ export class Instruments {
   submit(text) {
     const v = this.number(text);
     if (!Number.isFinite(v)) { this.say('Type a number, such as 12.5.'); return; }
-    if (this.item.type === 'micrometer') this.checkMic(v); else this.checkScale(v, text);
+    if (this.item.type === 'micrometer') this.checkMic(v); else if (this.item.type === 'vernierCaliper') cal.check(this, v, text); else this.checkScale(v, text);
     // keep a tally of how often readings are right first time
     const said = $('.ins-say', this.el)?.classList;
     if (said?.contains('bad')) this.missed = true; else if (said?.contains('good')) { readScale(!this.missed); this.missed = false; }

@@ -80,6 +80,7 @@ site/
     wave.js               the pendulum wave on the home page
     lab.js, room.js       renderer, camera and the room
     graph.js              scatter graph with best-fit line
+    calipers.js           the vernier calipers close-up: outside, inside and depth, and what to say about each kind of mistake
     shine.js              what metal and glass reflect: a copy of the room with bright windows and lights
     apparatus/            3D models (models*.js) and the catalogue of names and descriptions
     sim/
