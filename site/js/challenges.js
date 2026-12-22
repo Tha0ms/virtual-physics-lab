@@ -55,15 +55,24 @@ export const endFault = () => { stop?.(); stop = null; };
 /** Put a broken experiment on the bench and start the clock. screen: the lab screen. */
 export function playFault(screen, f, q) {
   endFault(); tally({ see: 'fault' });
-  const w = screen.world, box = $('#challenge'), by = dared(q); let hints = 0, t = 0, held = 0, seen = {}, wires = '', over = false, last = performance.now();
+  const w = screen.world, box = $('#challenge'), by = dared(q); let hints = 0, t = 0, held = 0, seen = {}, wires = '', over = false, going = false, last = performance.now();
   const load = () => { w.load(cleanBench(f.bench)); seen = {}; held = 0; };
   screen.challenge(f.title, () => load());
+  // the clock waits for Start, or for the first touch of the bench
+  const view = screen.lab.renderer.domElement.parentElement, tap = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click', begin = () => { if (going || over) return; going = true; last = performance.now(); draw(); screen.layout(); };
+  const wired = f.topic === 'Electricity' ? `<p class="ch-tip"><b>Moving a lead</b>${tap} a lead, then choose “Take it off”. To add one, ${tap.toLowerCase()} one terminal, then another.</p>` : '';
   const draw = () => {
-    box.className = 'challenge'; box.innerHTML = `<div class="ch-top"><div><h2>${esc(f.title)}</h2><p>${esc(f.about)}</p></div><b class="clock">${secs(t)}</b></div>
-      ${by ? `<p class="ch-dare">${esc(by.name)} fixed this in <b>${secs(by.ms)}</b>.</p>` : ''}${f.hints.slice(0, hints).map((h) => `<p class="ch-hint">${esc(h)}</p>`).join('')}
+    box.className = 'challenge';
+    if (!going) {
+      box.innerHTML = `<div class="ch-top"><div><h2 tabindex="-1">${esc(f.title)}</h2><p>${esc(f.about)}</p></div></div>${by ? `<p class="ch-dare">${esc(by.name)} fixed this in <b>${secs(by.ms)}</b>.</p>` : ''}${wired}
+        <div class="row"><button type="button" class="btn cta" data-start>Start the clock</button><a class="btn quiet sm" href="#/challenges">Leave</a></div>`;
+      $('[data-start]', box).onclick = () => { begin(); $('[data-hint]', box)?.focus(); }; return;
+    }
+    box.innerHTML = `<div class="ch-top"><div><h2>${esc(f.title)}</h2><p>${esc(f.about)}</p></div><b class="clock">${secs(t)}</b></div>
+      ${by ? `<p class="ch-dare">${esc(by.name)} fixed this in <b>${secs(by.ms)}</b>.</p>` : ''}${wired}${f.hints.slice(0, hints).map((h) => `<p class="ch-hint">${esc(h)}</p>`).join('')}
       <div class="row">${hints < f.hints.length ? `<button type="button" class="btn sm" data-hint>${hints ? 'Another hint' : 'Hint'}</button>` : ''}<button type="button" class="btn sm" data-again>Start again</button><a class="btn quiet sm" href="#/challenges">Leave</a></div>`;
     const h = $('[data-hint]', box); if (h) h.onclick = () => { hints += 1; draw(); $('[data-hint], [data-again]', box)?.focus(); };
-    $('[data-again]', box).onclick = () => { screen.interact.select(null); screen.interact.cancelWiring(); load(); toast('Back to how you found it. The clock is still running.'); };
+    $('[data-again]', box).onclick = () => { screen.interact.select(null); screen.interact.cancelWiring(); load(); t = 0; going = false; draw(); screen.layout(); $('[data-start]', box).focus({ preventScroll: true }); toast(hints ? 'Back to how you found it. The hints you’ve seen still count.' : 'Back to how you found it, with the clock at zero.'); };
   };
   const won = () => {
     over = true; clearInterval(tick); screen.interact.select(null); screen.interact.cancelWiring();
@@ -78,13 +87,14 @@ export function playFault(screen, f, q) {
     $('h2', box).focus({ preventScroll: true }); screen.layout();
   };
   const tick = setInterval(() => {
-    const now = performance.now(), dt = now - last; last = now; if (over || document.hidden) return; t += Math.min(dt, 1000);
-    $('.clock', box).textContent = secs(t);
+    const now = performance.now(), dt = now - last; last = now; if (over || !going || document.hidden) return; t += Math.min(dt, 1000);
+    const c = $('.clock', box); if (c) c.textContent = secs(t);
     const key = w.leads.map((l) => `${l.a.uid}${l.a.id}${l.b.uid}${l.b.id}`).join(); if (key !== wires) { wires = key; seen = {}; held = 0; }
     let ok = false; try { ok = !screen.interact.drag && f.done(w, Object.fromEntries(f.names.map((n, i) => [n, w.get(i + 1)])), seen); } catch { /* something it needs is in the cupboard */ }
     held = ok ? held + 1 : 0; if (held >= (f.keeps || 4)) won(); // keeps: how many looks in a row it has to be right for
   }, 150);
-  stop = () => { clearInterval(tick); box.hidden = true; box.innerHTML = ''; };
+  view.addEventListener('pointerdown', begin, true);
+  stop = () => { clearInterval(tick); view.removeEventListener('pointerdown', begin, true); box.hidden = true; box.innerHTML = ''; };
   box.hidden = false; draw(); screen.layout(false); screen.lab.focus(screen.session.wholeView(), { duration: 0 });
 }
 

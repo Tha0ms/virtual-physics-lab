@@ -58,7 +58,7 @@ export class Inspector {
       <h3 class="insp-title">${isString ? 'String' : 'Lead'}</h3>
       <p class="insp-sub">${esc(name(ia, lead.a.id))} to ${esc(name(ib, lead.b.id))}</p>
       ${isString || lead.kind === 'signal' ? '' : `<div class="insp-row"><span>Colour</span><span class="swatches">${Object.entries(LEAD_COLOURS).map(([k, v]) => `<button class="swatch ${lead.color === k ? 'on' : ''}" data-col="${k}" style="--c:#${v.toString(16).padStart(6, '0')}" aria-label="${k}"></button>`).join('')}</span></div>`}
-      <div class="insp-actions"><button data-act="remove">Remove</button></div>`;
+      <div class="insp-actions"><button data-act="remove">Take it off</button></div>`;
     if (markup === this.lastSig) return;
     this.lastSig = markup;
     this.el.innerHTML = markup;

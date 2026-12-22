@@ -623,7 +623,18 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
 
 @media (max-width: 620px) { .tools { gap: 4px; } .tools .tool { padding: 6px; font-size: .8rem; } }
 
-@media (max-width: 620px) { .tools { flex-wrap: wrap; justify-content: flex-end; } }
+@media (max-width: 620px) { .tools { flex-wrap: wrap; justify-content: flex-end; } .tools:not(.open) .extra { display: none; } }
+@media (min-width: 621px) { #btn-more { display: none; } }
+/* the lab on a phone: nothing on top of anything else, and as much of the step showing as will fit */
+@media (max-width: 620px) {
+  [data-screen="lab"] .bar { gap: 8px; } [data-screen="lab"] .crumbs { flex: none; margin-right: 0; } .lab-nav { gap: 6px; min-width: 0; } .lab-nav .bar-btn { flex: none; }
+  .help-level { flex: 0 1 auto; min-width: 0; margin-left: auto; } .help-level select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+  .empty-bench { top: 62px; transform: translateX(-50%); width: calc(100% - 40px); font-size: .92rem; line-height: 1.35; } .empty-bench b { font-size: 1.05rem; }
+  #lab:has(.coach:not([hidden])) .empty-bench, .empty-bench:not([hidden]) ~ .walk-hint { display: none; }
+  .coach { top: 56px; left: 50%; translate: -50% 0; padding: 12px 14px; } .coach p { margin-bottom: 10px; }
+  .stick { width: 72px; height: 72px; left: 10px; bottom: calc(122px + var(--ib)); } .lefty .stick { left: auto; right: 10px; } .stick i { width: 32px; height: 32px; }
+  .panel:not(.results), .panel.wide:not(.results) { height: 48%; } .tabs { padding-top: 0; } .tabs button { padding: 9px 9px 8px; } .foot-nav { padding-block: 8px; } .m-count { margin: 2px 0 8px; padding-bottom: 8px; }
+}
 
 /* ---- the invisible: current, forces, energy and fields ---- */
 .unseen-tags { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
@@ -642,7 +653,7 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
 .ch-hint { padding: 8px 12px; border-radius: 10px; background: #fff3cc; } .ch-tip { padding: 10px 12px; border-radius: 10px; background: #e9f1fb; } .ch-tip b { display: block; } .ch-top p span + span { margin-left: 8px; font-weight: 700; } .ch-join { margin: 10px 0 0 !important; }
 .medal { display: inline-block; padding: 2px 10px; border-radius: 99px; font-weight: 700; font-size: .86rem; } .medal.gold { background: #ffc629; color: #2b2100; } .medal.silver { background: #d5dce4; color: #1d2933; } .medal.bronze { background: #f0d2b4; color: #4a2505; }
 .fault-foot { display: flex; gap: 10px; align-items: center; } 
-@media (max-width: 620px) { .challenge { top: auto; left: 0; width: 100%; max-height: 56%; border-radius: 16px 16px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); font-size: .94rem; } .challenge h2 { font-size: 1.08rem; } .challenge .clock { font-size: 1.2rem; } .challenging .unseen-key { right: auto; left: 12px; bottom: auto; top: 108px; } .challenging .stick { bottom: 210px; } }
+@media (max-width: 620px) { .challenge { top: auto; left: 0; width: 100%; max-height: 56%; border-radius: 16px 16px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); font-size: .94rem; } .challenge h2 { font-size: 1.08rem; } .challenge .clock { font-size: 1.2rem; } .challenging .unseen-key { right: auto; left: 12px; bottom: auto; top: 108px; } .challenging .stick { bottom: calc(14px + var(--ib)); } }
 .no-unseen #btn-unseen { display: none; } .my-card { display: grid; grid-template-columns: 3fr 2fr; gap: 28px; } .my-card h3 { margin: 4px 0 10px; } .my-card p { margin: 0 0 10px; } .my-top { list-style: none; counter-reset: p; margin: 0; padding: 0; } .my-top li { counter-increment: p; display: flex; gap: 10px; padding: 6px 10px; border-radius: 8px; } .my-top li::before { content: counter(p); width: 1.4em; font-weight: 700; } .my-top li span { margin-left: auto; font-variant-numeric: tabular-nums; } .my-top .mine { background: #fff3cc; }
 .my-done { padding: 12px 14px; border-radius: 10px; background: #e4f5ea; } .my-done b { display: block; font-size: 1.15rem; } .my-last { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line, #d8dfe6); }
 .ch-answer label { display: block; font-weight: 700; } .ch-answer .row { margin-top: 6px; align-items: center; } .ch-answer input { width: 130px; min-height: 44px; padding: 6px 12px; border: 1px solid #9aa7b3; border-radius: 8px; font: inherit; } .ch-say { min-height: 1.4em; margin: 6px 0 0 !important; font-weight: 600; }
@@ -655,3 +666,5 @@ button, .btn, .card-title, .tray-item .pic, .tray-item .name { transition: backg
 .ex-graph { display: block; width: 100%; height: auto; margin: 0 0 14px; border: 1px solid #d5dde5; border-radius: 10px; background: #fff; touch-action: pan-y; } .ex-graph .g0 { stroke: #e3ecf4; } .ex-graph .g1 { stroke: #b4c9dc; stroke-width: 1.4; } .ex-graph text { font-size: 15px; fill: #33414f; } .ex-graph .ax { font-weight: 700; font-size: 16px; } .ex-graph .let { font-weight: 800; fill: #b3261e; } .ex-graph .pt { stroke: #17212b; stroke-width: 2.4; } .ex-graph .fit { stroke: #c62f26; stroke-width: 2; } .ex-graph .end { fill: rgba(198,47,38,.18); stroke: #c62f26; stroke-width: 2; cursor: grab; touch-action: none; }
 .ex-ans { margin-top: 14px; padding: 12px 16px; border-radius: 10px; background: #fdeceb; } .ex-ans.full { background: #e4f5ea; } .ex-ans.part { background: #fff5d9; } .ex-ans p { margin: 0 0 6px; } .ex-ans .tick { display: flex; gap: 10px; margin: 6px 0; } .ex-end { text-align: center; margin: 22px 0; } .ex-choose select { flex: 1; min-width: 0; }
 @media (max-width: 620px) { .ex-front, .ex-q, .ex-result { padding: 18px 16px; } .ex-bar { padding: 8px 8px 8px 14px; gap: 10px; } .ex-bar b { display: none; } .ex-bar .clock { flex: 1; } .ex-graph text { font-size: 20px; } .ex-graph .ax { font-size: 21px; } }
+@media (max-width: 359px) { .tools:not(.open) #btn-reset-view { display: none; } } @media (max-width: 620px) and (max-height: 620px) { .empty-bench { left: calc(50% + 38px); width: calc(100% - 104px); } .empty-bench span { font-size: .85rem; } }
+@media (max-width: 620px) { .lab-nav { flex: 1; } .help-level[hidden] ~ [data-help] { margin-left: auto; } }

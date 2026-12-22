@@ -13,6 +13,7 @@ import {
 } from './more.js';
 import { needsSpecs, needsClamp } from './safety.js';
 import { SPECS, TOPIC_OF, TOPICS, LEVELS } from './specs.js';
+import { search } from './find.js';
 
 export const PRACTICALS = [
   rp1, aStringLength, rp2, aGrating, rp3, rp4, rp5, rp6, rp7a, rp7b, rp8a, rp8b, rp9, aCharging, rp10, aForceLength, rp11, aEmfFrequency, rp12,
@@ -37,10 +38,7 @@ const specOf = (p, board, level) => p.specs.find((s) => (board === 'all' || s.bo
 
 /** Filtered practicals as sections [{ title, items: [{ p, code }] }]. */
 export function library({ board = 'all', level = 'all', topic = 'all', q = '' } = {}) {
-  const needle = q.trim().toLowerCase();
-  const hit = (p) => (topic === 'all' || p.topic === topic)
-    && (!needle || `${p.title} ${p.summary} ${p.topic} ${p.specs.map((s) => `${s.board} ${s.code}`).join(' ')}`.toLowerCase().includes(needle));
-  const list = PRACTICALS.filter((p) => hit(p) && (level === 'all' || p.levels.includes(level)));
+  const list = search(PRACTICALS, q).filter((p) => (topic === 'all' || p.topic === topic) && (level === 'all' || p.levels.includes(level)));
   if (board === 'all') {
     return TOPICS.map((t) => ({ title: t, items: list.filter((p) => p.topic === t).map((p) => ({ p, code: '' })) })).filter((s) => s.items.length);
   }

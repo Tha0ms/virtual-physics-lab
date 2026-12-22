@@ -298,6 +298,7 @@ export class LabScreen {
     $('#btn-unseen').onclick = () => this.unseen(!this.seeing);
     $('#btn-specs').onclick = () => { this.world.specs = false; this.world.spawn('goggles'); this.world.changed('specs'); };
     $('#btn-clear').onclick = () => this.clearBench();
+    $('#btn-more').onclick = (e) => { const on = $('.tools').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', on); e.currentTarget.textContent = on ? 'Less' : 'More'; }; // phones only
     $('#btn-save').onclick = async () => (await import('./labs.js')).saveLab(this);
     this.setSpeed(1);
   }
