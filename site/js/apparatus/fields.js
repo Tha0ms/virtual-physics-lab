@@ -66,3 +66,13 @@ export function plottingCompass() {
   const needle = live(group(blade(1, plastic(0xd9241a, { roughness: 0.25 })), blade(-1, metal(0xdfe4e9, { roughness: 0.2 })), at(turned([[0, 0], [0.0016, 0], [0.0014, 0.0011], [0, 0.0014]], brass(), { seg: 20 }), 0, 0, 0))); needle.position.y = 0.0044; g.add(needle, at(cyl(0.0005, 0.0008, 0.0028, steel(), 10), 0, 0.003, 0));
   g.add(at(turned([[0, 0.0012], [0.007, 0.00105], [0.0135, 0.0005], [R - 0.0021, 0]], clear({ opacity: 0.1 })), 0, 0.0071, 0)); g.userData.needle = needle; g.userData.glass = true; return g;
 }
+/** A clear sheet on four short legs, so that magnets slide underneath. The filings and the pot belong to it. */
+export const SHEET = { w: 0.3, d: 0.22, y: 0.0172, most: 7800, long: 0.0021 };
+export function ironFilings() {
+  const { w, d, y, most, long } = SHEET, g = group(at(box(w, 0.0022, d, clear({ color: 0xf6fafb, opacity: 0.38, roughness: 0.55, metalness: 0 }), 0.0008), 0, y - 0.0011, 0)), rim = plastic(0x2a2f36);
+  for (const z of [-1, 1]) g.add(at(box(w + 0.004, 0.0044, 0.003, rim, 0.001), 0, y - 0.0008, (z * (d + 0.001)) / 2)); for (const x of [-1, 1]) g.add(at(box(0.003, 0.0044, d + 0.004, rim, 0.001), (x * (w + 0.001)) / 2, y - 0.0008, 0));
+  for (const x of [-1, 1]) for (const z of [-1, 1]) g.add(at(turned([[0, 0], [0.0052, 0], [0.0056, 0.0012], [0.0046, y - 0.003], [0, y - 0.003]], rubber(0x23272c), { seg: 24 }), x * (w / 2 - 0.007), 0, z * (d / 2 - 0.007)));
+  const bits = new THREE.InstancedMesh(new THREE.BoxGeometry(long, 0.0003, 0.00036), std(0x2b2e33, { metalness: 0.35, roughness: 0.55 }), most); bits.count = 0; bits.frustumCulled = false; bits.userData.live = bits.userData.noPick = true; bits.castShadow = false; bits.receiveShadow = true; bits.raycast = () => {}; g.add(bits);
+  const pot = live(group(turned([[0, 0], [0.0165, 0], [0.0175, 0.001], [0.0175, 0.041], [0, 0.041]], plastic(0xf2efe6, { roughness: 0.4 })), at(turned([[0, 0], [0.0182, 0], [0.0182, 0.0075], [0.0165, 0.009], [0, 0.009]], plastic(0xc8352b)), 0, 0.041, 0), at(label(26, 15, '#ffc629', (c) => { type(c, 'IRON', 0, 2.6, 5, { colour: INK, weight: 800 }); type(c, 'FILINGS', 0, -3.2, 4.2, { colour: INK, weight: 800 }); }, { r: 1 }), 0, 0.021, 0.0177))); pot.userData.noPick = true; pot.visible = false; pot.traverse((o) => { o.raycast = () => {}; }); g.add(pot);
+  g.userData.bits = bits; g.userData.pot = pot; g.userData.glass = true; return g;
+}

@@ -23,7 +23,8 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
 - **Sandbox** — an empty bench and cupboards full of apparatus. Circuits, waves, optics, mechanics, heating, gases, fields and
   radiation all behave as they should.
 - **Magnets** — bar magnets and plotting compasses. Every magnet's field adds to the others and to the Earth's; compasses swing and
-  settle, can mark the paper and walk along a field line, and Invisible draws the whole field (`sim/magnets.js`).
+  settle, can mark the paper and walk along a field line, and Invisible draws the whole field (`sim/magnets.js`). Iron filings are sprinkled on a clear
+  sheet that magnets slide under; each tap lets them turn along the field and link into chains.
 - Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
 - Work is saved in the browser, and online for anyone who signs in. Works with a mouse or touch on Chromebooks, laptops, tablets and phones.
 - The 3D engine only loads when someone opens the lab, only draws when something changes, and simplifies itself on slow

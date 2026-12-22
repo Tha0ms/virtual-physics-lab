@@ -648,6 +648,13 @@ export const APPARATUS = [
     howTo: ['Put it next to the north pole of a magnet and mark both ends of the needle.', 'Move it so the tail of the needle is on the dot you just made, and mark the new tip.', 'Carry on until you reach the south pole, then start again from another place.'],
     tips: ['Far from any magnet it points north, because the Earth has a magnetic field too.', 'Tap a real compass gently before you read it, in case the needle is sticking.'],
   },
+  {
+    id: 'ironFilings', name: 'Iron filings', category: 'Fields & nuclear', levels: G,
+    build: F.ironFilings,
+    summary: 'A pot of iron filings and a clear sheet on legs. Sprinkled over a magnet, each filing becomes a tiny magnet itself and turns to lie along the field.',
+    howTo: ['Slide one or two bar magnets under the sheet.', 'Sprinkle the filings thinly.', 'Tap the sheet gently, two or three times, until the pattern is clear.'],
+    tips: ['Tapping matters: it frees the filings from friction, so they can turn.', 'Filings show the shape of the field but not its direction. Use a plotting compass for that.', 'Keep the sheet between the filings and the magnet, or you’ll never get them off. Wear eye protection.'],
+  },
 ];
 
 export const byId = Object.fromEntries(APPARATUS.map((a) => [a.id, a]));
