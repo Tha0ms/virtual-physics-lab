@@ -6,6 +6,7 @@ import { BEHAVIOURS } from './behaviours.js';
 import './behaviours2.js';
 import './behaviours3.js';
 import './behaviours4.js';
+import './magnets.js';
 import { solveCircuit, elementCurrent } from './circuit.js';
 import { MAIN_BENCH, patchTexture, roundTexture } from '../room.js';
 import { render } from './render.js';

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { hangingMass, forceOnYoke } from './behaviours.js';
 import { MU } from './behaviours2.js';
+import { poles, lineFrom } from './magnets.js';
 import { Motes } from './motes.js';
 
 const G = 9.81, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), MOST = 900, GAP = 0.026;
@@ -134,11 +135,24 @@ export class Unseen {
       f.position.copy(it.obj.getWorldPosition(V())); it.obj.getWorldQuaternion(f.quaternion);
       if (coil && !this.w.paused) { const s = Math.sin(this.phase * 4); f.traverse((o) => { if (o.material) o.material.opacity = 0.15 + 0.8 * Math.abs(s); if (o.isMesh) o.scale.y = s < 0 ? -1 : 1; }); this.lab.invalidate(); } // slowed right down
     }
+    if (this.w.all('barMagnet').length) { seen.add('bars'); this.bars(); }
     for (const [uid, f] of this.fields) if (!seen.has(uid)) { f.removeFromParent(); f.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.fields.delete(uid); this.lab.invalidate(); }
+  }
+  /** Lines from the north poles of the bar magnets, drawn through the field of all of them together. */
+  bars() {
+    const list = poles(this.w), key = list.map((p) => `${p.x.toFixed(3)},${p.z.toFixed(3)}`).join(' '); let f = this.fields.get('bars'); if (f?.userData.k === key) return;
+    if (f) { f.removeFromParent(); f.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); }
+    f = new THREE.Group(); f.userData.k = key; const pts = [], y = this.w.Y + 0.006, tip = new THREE.MeshBasicMaterial({ color: 0x9b4dff, toneMapped: false }), cones = [], N = list.length > 6 ? 10 : 16;
+    const draw = (l) => { for (let i = 1; i < l.length; i++) pts.push(V(l[i - 1][0], y, l[i - 1][1]), V(l[i][0], y, l[i][1])); const m = Math.floor(l.length / 2); if (l.length > 14) cones.push([l[m], l[m + 1]]); }, fed = new Set();
+    for (const p of list.filter((q) => q.q > 0)) for (let i = 0; i < N; i++) { const a = ((i + 0.5) / N) * 2 * Math.PI, l = lineFrom(list, p.x + Math.cos(a) * 0.008, p.z + Math.sin(a) * 0.008); draw(l); const e = l.at(-1); list.forEach((q, n) => { if (q.q < 0 && Math.hypot(e[0] - q.x, e[1] - q.z) < 0.012) fed.add(`${n}:${Math.round((Math.atan2(l.at(-2)[1] - q.z, l.at(-2)[0] - q.x) / (2 * Math.PI)) * N)}`); }); }
+    list.forEach((q, n) => { if (q.q > 0) return; for (let i = 0; i < N; i++) { const a = ((i + 0.5) / N) * 2 * Math.PI, k = Math.round((Math.atan2(Math.sin(a), Math.cos(a)) / (2 * Math.PI)) * N); if ([k - 1, k, k + 1].some((v) => fed.has(`${n}:${v}`))) continue; draw(lineFrom(list, q.x + Math.cos(a) * 0.008, q.z + Math.sin(a) * 0.008, { way: -1 }).reverse()); } }); // the ones that come in from far away
+    const L = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x9b4dff, toneMapped: false, transparent: true, opacity: 0.9 })); f.add(L);
+    for (const [[x, z], [u, v]] of cones) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.0028, 0.009, 10), tip); c.position.set(x, y, z); c.quaternion.setFromUnitVectors(UP, V(u - x, 0, v - z).normalize()); f.add(c); }
+    this.fields.set('bars', f); this.group.add(f); this.lab.invalidate();
   }
   /** What is on show, and bars for the energy stores. The bars add up to the energy there is. */
   card(energy, { flows, ac, forces, gas, rays, sound, heat }) {
-    const e = energy[0], total = e ? e.stores.reduce((t, s) => t + Math.max(0, s[1]), 0) : 0, has = (t) => [...this.w.items.values()].some((i) => i.type === t), field = has('magnetYoke') || [...this.fields.keys()].length > 0;
+    const e = energy[0], total = e ? e.stores.reduce((t, s) => t + Math.max(0, s[1]), 0) : 0, has = (t) => [...this.w.items.values()].some((i) => i.type === t), field = has('magnetYoke') || has('barMagnet') || [...this.fields.keys()].length > 0;
     const lines = [flows && '<li><i class="dot"></i>Current, from + to −. Faster dots mean more.</li>', ac && '<li><i class="dot"></i>Alternating current, slowed right down.</li>', forces && '<li><i class="arr"></i>Forces. Longer arrows are bigger.</li>', field && '<li><i class="fld"></i>Magnetic field lines.</li>', gas && '<li><i class="dot" style="background:#35d6ff"></i>Gas particles. Always the same number, and faster when hotter (more than in real life, so you can see it).</li>', rays && '<li><i class="dot" style="background:#ff4fd8"></i>Gamma rays. Lead stops some of them.</li>', sound && '<li><i class="dot" style="background:#5fe08a"></i>Air carrying the sound, slowed down. The spacing between squashed parts is the real wavelength.</li>', heat && '<li><i class="dot" style="background:#ff6a2b"></i>Infrared. More comes from dull, dark faces.</li>'].filter(Boolean).join('');
     const shape = `${lines}|${e ? e.what + e.stores.map((s) => s[0]) : ''}`;
     if (shape !== this.said) { this.said = shape; this.key.hidden = false; this.key.innerHTML = lines || e ? `<ul>${lines}</ul>${e ? `<h3>${e.what}: energy stores</h3>${e.stores.map(([n, , c]) => `<p><span>${n}</span><b><i style="--c:#${c.toString(16).padStart(6, '0')}"></i></b></p>`).join('')}` : ''}` : '<p class="nil">Nothing to show yet. Try a circuit, a mass on a spring, a gas, a loudspeaker or a gamma source.</p>'; }

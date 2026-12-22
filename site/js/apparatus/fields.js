@@ -5,7 +5,7 @@ import { PI, v3, live, steel, brass, copper, iron, paint, clear, turned, turnedX
 const INK = '#17191d';
 
 export function magnetYoke({ pairs = 2 } = {}) {
-  const fe = metal(0x7b838b, { roughness: 0.34 }), g = group(at(box(0.08, 0.008, 0.05, fe, 0.0015), 0, 0.004, 0), at(box(0.08, 0.05, 0.006, fe, 0.0015), 0, 0.029, -0.022), at(box(0.08, 0.05, 0.006, fe, 0.0015), 0, 0.029, 0.022)), mags = []; for (const x of [-1, 1]) for (const s of [-1, 1]) { const b = bolt(0.002); b.rotation.x = s * PI / 2; g.add(at(b, x * 0.034, 0.0065, s * 0.0248)); }
+  const fe = metal(0xaab2ba, { roughness: 0.34 }), g = group(at(box(0.08, 0.008, 0.05, fe, 0.0015), 0, 0.004, 0), at(box(0.08, 0.05, 0.006, fe, 0.0015), 0, 0.029, -0.022), at(box(0.08, 0.05, 0.006, fe, 0.0015), 0, 0.029, 0.022)), mags = []; for (const x of [-1, 1]) for (const s of [-1, 1]) { const b = bolt(0.002); b.rotation.x = s * PI / 2; g.add(at(b, x * 0.034, 0.0065, s * 0.0248)); }
   for (let i = 0; i < 4; i++) { const pole = (c, t, s) => { const m = live(group(slab(0.0188, 0.026, 0.0062, 0.0012, plastic(c, { roughness: 0.3 }), { bevel: 0.0006 }), at(label(14, 18, null, (k) => type(k, t, 0, 0, 12, { weight: 800 })), 0, 0, 0.00315))); m.position.set(-0.03 + i * 0.02, 0.035, s * 0.0159); if (s > 0) m.rotation.y = PI; return m; }, n = pole(0xc8322a, 'N', -1), q = pole(0x2459b8, 'S', 1); g.add(n, q); mags.push([n, q]); }
   g.userData.setPairs = (p) => mags.forEach(([n, q], i) => { n.visible = q.visible = i < p; }); g.userData.setPairs(pairs); g.userData.gapY = 0.035; return g;
 }
@@ -51,4 +51,18 @@ export function protactinium() {
   const R = 0.026, lower = live(cyl(R - 0.0016, R - 0.0016, 0.034, std(0xe0c24e, { transparent: true, opacity: 0.6, roughness: 0.05, depthWrite: false }), 48)), upper = live(cyl(R - 0.0016, R - 0.0016, 0.034, std(0xf5ecd0, { transparent: true, opacity: 0.5, roughness: 0.05, depthWrite: false }), 48)); lower.position.y = 0.0235; upper.position.y = 0.0577; g.add(lower, upper, at(turned([[0, 0.0005], [R - 0.004, 0.0005], [R, 0.004], [R, 0.073], [R - 0.003, 0.079], [0.0125, 0.0855], [0.0115, 0.089], [0.0115, 0.094]], clear({ opacity: 0.22 }), { hollow: true }), 0, 0.004, 0));
   const cap = [[0, 0.09]]; for (const [r, y] of [[0.0135, 0.09], [0.0142, 0.091], [0.0142, 0.104], [0.0132, 0.1055], [0, 0.1055]]) cap.push([r, y]); g.add(at(turned(cap, plastic(0x17191d)), 0, 0.004, 0)); for (let i = 0; i < 28; i++) { const a = (i / 28) * 2 * PI, q = box(0.0009, 0.011, 0.0009, plastic(0x17191d)); q.position.set(Math.cos(a) * 0.0143, 0.1015, Math.sin(a) * 0.0143); q.rotation.y = -a; g.add(q); }
   const s = mesh(new THREE.CylinderGeometry(R + 0.0002, R + 0.0002, 0.026, 40, 1, true, -0.62, 1.24), label(32.5, 26, '#ffc629', (c) => { trefoil(c, -9, 0, 6.6); type(c, 'Pa-234m', 6.5, 4.4, 5, { colour: INK, weight: 800 }); type(c, 'sealed: do', 6.5, -1.6, 3.2, { colour: INK }); type(c, 'not open', 6.5, -5.4, 3.2, { colour: INK }); }).material); s.position.y = 0.0265; g.add(s); return g;
+}
+
+// -------------------------------------------------- bar magnet, plotting compass
+export function barMagnet() { // north to the right
+  const w = 0.075, h = 0.011, d = 0.0155, half = (s, c, t) => group(box(w / 2, d, h, paint(c, { roughness: 0.3, metalness: 0.15 }), 0.0007), at(label(20, 12, null, (k) => type(k, t, 0, -0.4, 10, { weight: 800 })), s * 0.008, 0, h / 2 + 0.0001));
+  const g = new THREE.Group(); for (const [s, c, t] of [[1, 0xc8281e, 'N'], [-1, 0x1f4fae, 'S']]) { const m = spinX(half(s, c, t)); m.position.set(s * w / 4, h / 2, 0); g.add(m); }
+  return g;
+}
+export function plottingCompass() {
+  const R = 0.02, case_ = brass({ roughness: 0.22 }), g = group(turned([[0, 0], [R - 0.001, 0], [R, 0.001], [R, 0.0072], [R - 0.0006, 0.0082], [R - 0.0018, 0.0082], [R - 0.0022, 0.0074], [R - 0.0022, 0.0016], [0, 0.0016]], case_));
+  const dial = label(36, 36, null, (c) => { c.fillStyle = '#fbf8ee'; c.beginPath(); c.arc(0, 0, 17.7, 0, 7); c.fill(); for (let a = 0; a < 360; a += 10) { const t = (a * PI) / 180, q = a % 90 === 0 ? 4 : a % 30 === 0 ? 3 : 1.8; stroke(c, [[Math.sin(t) * 17, Math.cos(t) * 17], [Math.sin(t) * (17 - q), Math.cos(t) * (17 - q)]], a % 30 === 0 ? 0.5 : 0.28, INK); } type(c, 'N', 0, 9.4, 5, { colour: '#c8281e', weight: 800 }); type(c, 'S', 0, -10, 4.2, { colour: INK }); type(c, 'E', 10, 0, 4.2, { colour: INK }); type(c, 'W', -10, 0, 4.2, { colour: INK }); }); spinX(dial); dial.position.y = 0.0018; g.add(dial);
+  const blade = (s, c) => { const o = new THREE.Shape(); o.moveTo(-0.0021, 0); o.lineTo(0, s * 0.0152); o.lineTo(0.0021, 0); o.closePath(); const m = mesh(new THREE.ExtrudeGeometry(o, { depth: 0.0005, bevelEnabled: false }), c); m.rotation.x = -PI / 2; return m; };
+  const needle = live(group(blade(1, plastic(0xd9241a, { roughness: 0.25 })), blade(-1, metal(0xdfe4e9, { roughness: 0.2 })), at(turned([[0, 0], [0.0016, 0], [0.0014, 0.0011], [0, 0.0014]], brass(), { seg: 20 }), 0, 0, 0))); needle.position.y = 0.0044; g.add(needle, at(cyl(0.0005, 0.0008, 0.0028, steel(), 10), 0, 0.003, 0));
+  g.add(at(turned([[0, 0.0012], [0.007, 0.00105], [0.0135, 0.0005], [R - 0.0021, 0]], clear({ opacity: 0.1 })), 0, 0.0071, 0)); g.userData.needle = needle; g.userData.glass = true; return g;
 }

@@ -634,6 +634,20 @@ export const APPARATUS = [
     howTo: ['Put it right in front of the GM tube window.', 'Shake it, let the layers separate, then start counting.'],
     tips: ['Never open the bottle. Stand it in a tray in case of leaks.'],
   },
+  {
+    id: 'barMagnet', name: 'Bar magnet', category: 'Fields & nuclear', levels: G,
+    build: F.barMagnet,
+    summary: 'A permanent magnet with a north pole at one end and a south pole at the other. Its field is strongest at the poles.',
+    howTo: ['Lay it on the bench with plenty of space around it.', 'Put a plotting compass near one pole and mark where the needle points.', 'Add a second magnet to see how two fields combine.'],
+    tips: ['Field lines go from north to south, and never cross.', 'Where the lines are closest together, the field is strongest.', 'Keep magnets away from phones and bank cards.'],
+  },
+  {
+    id: 'plottingCompass', name: 'Plotting compass', category: 'Fields & nuclear', levels: G,
+    build: F.plottingCompass,
+    summary: 'A small compass used to draw a magnetic field. The red end of its needle points along the field, away from a north pole.',
+    howTo: ['Put it next to the north pole of a magnet and mark both ends of the needle.', 'Move it so the tail of the needle is on the dot you just made, and mark the new tip.', 'Carry on until you reach the south pole, then start again from another place.'],
+    tips: ['Far from any magnet it points north, because the Earth has a magnetic field too.', 'Tap a real compass gently before you read it, in case the needle is sticking.'],
+  },
 ];
 
 export const byId = Object.fromEntries(APPARATUS.map((a) => [a.id, a]));

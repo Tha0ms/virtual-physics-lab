@@ -22,6 +22,8 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
   zero error; other scales have parallax. The app says whether a reading is right and what went wrong, not the answer.
 - **Sandbox** — an empty bench and cupboards full of apparatus. Circuits, waves, optics, mechanics, heating, gases, fields and
   radiation all behave as they should.
+- **Magnets** — bar magnets and plotting compasses. Every magnet's field adds to the others and to the Earth's; compasses swing and
+  settle, can mark the paper and walk along a field line, and Invisible draws the whole field (`sim/magnets.js`).
 - Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
 - Work is saved in the browser, and online for anyone who signs in. Works with a mouse or touch on Chromebooks, laptops, tablets and phones.
 - The 3D engine only loads when someone opens the lab, only draws when something changes, and simplifies itself on slow
@@ -77,6 +79,7 @@ site/
     wave.js               the pendulum wave on the home page
     lab.js, room.js       renderer, camera and the room
     graph.js              scatter graph with best-fit line
+    shine.js              what metal and glass reflect: a copy of the room with bright windows and lights
     apparatus/            3D models (models*.js) and the catalogue of names and descriptions
     sim/
       world.js            items on the bench, attachments, leads, save/load
