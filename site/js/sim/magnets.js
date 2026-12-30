@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BEHAVIOURS } from './behaviours.js';
 import { markDirty } from './render.js';
 import { SHEET } from '../apparatus/fields.js';
+import { GAP, touch } from './solid.js';
 
 const POLE = 1.6e-6, EARTH = 1.9e-5, REACH = 0.031; // T m², T (across the ground in Britain), and how far each pole is from the middle (m)
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), P = V();
@@ -26,7 +27,75 @@ export function lineFrom(list, x, z, { way = 1, step = 0.004, most = 420, far = 
   return out;
 }
 
-BEHAVIOURS.barMagnet = { mass: () => 62, readout: () => 'Red is the north pole. Turn on <b>Invisible</b> to see its field.' };
+// ------------------------------------------------- magnets pushing and pulling
+// Each pole pushes or pulls every pole of the other magnets, so magnets slide, turn round and snap together. Friction is kept
+// low, as on a polished bench, so that the pull can be seen from about 2 cm away. Beyond that they stay where they are put.
+const KG = 0.062, LEN = 0.075, WIDE = 0.0155, TALL = 0.011, SPIN = (KG * (LEN ** 2 + WIDE ** 2)) / 12, RUB = 0.025 * KG * 9.81, TWIST = (RUB * LEN) / 4, STEP = 0.004, LEVEL = 0.008, SKIN = 0.002; // SKIN: how close two things are before we watch for them touching
+const motion = new WeakMap(), polesOf = (b) => [1, -1].map((s) => ({ x: b.x + s * REACH * Math.cos(b.yaw), z: b.z - s * REACH * Math.sin(b.yaw), q: s * POLE }));
+/** The force on one magnet from the others, in newtons, and how hard it is being turned, in N m. */
+export function forceOn(b, others) {
+  let fx = 0, fz = 0, turn = 0; const mine = polesOf(b);
+  for (const o of others) for (const q of polesOf(o)) for (const p of mine) {
+    const dx = p.x - q.x, dz = p.z - q.z, r = Math.max(0.006, Math.hypot(dx, dz)), k = (p.q * q.q) / 1e-7 / r ** 3, u = k * dx, v = k * dz;
+    fx += u; fz += v; turn += (p.z - b.z) * u - (p.x - b.x) * v;
+  }
+  return { fx, fz, turn };
+}
+const slower = (v, by) => Math.sign(v) * Math.max(0, Math.abs(v) - by);
+/** Move every magnet that is free to slide. One in the student's hand pulls the others but goes where the hand goes. */
+function attract(w, dt) {
+  const all = w.all('barMagnet'), m = motion.get(w) || { key: '', still: 0, moved: false }; motion.set(w, m); if (all.length < 2) { m.key = ''; return; }
+  const hand = w.grip?.(), bodies = [];
+  for (const it of all) {
+    const p = it.obj.position, held = hand?.item === it, was = it.rt.was, here = [p.x, p.y, p.z, it.yaw || 0]; if (it.parent || (it === w.inHand && !held)) continue;
+    const steady = !!was && here.every((v, i) => v === was[i]); if (!steady) it.rt.vel = [0, 0, 0]; it.rt.was = here; // picked up, put down or still gliding into place
+    bodies.push({ it, x: p.x, z: p.z, y: held ? hand.y : p.y - GAP, yaw: it.yaw || 0, v: (it.rt.vel ||= [0, 0, 0]), free: steady && !held && it.on === null && !w.riders(it, false).length });
+  }
+  const rest = w.all().filter((o) => o.type !== 'barMagnet').map((o) => `${o.uid},${o.obj.position.x},${o.obj.position.z},${o.yaw || 0}`).join(' ') + (hand?.item.uid ?? '');
+  const place = () => `${bodies.map((b) => `${b.x},${b.y},${b.z},${b.yaw},${b.free}`).join(' ')}|${rest}`; if (place() === m.key) return; // nothing has changed since they settled
+  const near = (b) => bodies.filter((o) => o !== b && Math.abs(o.y - b.y) < LEVEL), mags = new Set(all); if (hand) mags.add(hand.item);
+  if (m.rest !== rest) { m.rest = rest; m.things = null; }
+  const free = bodies.filter((b) => b.free), E = w.bounds; let went = false; if (free.length) m.things ||= w.solid.others(free[0].it, mags).flatMap((o) => o.list);
+  const box = (b) => ({ x: b.x, z: b.z, yaw: b.yaw, hx: LEN / 2, hz: WIDE / 2 }), walls = (b) => m.things.filter((q) => q.y0 < b.y + GAP + TALL && q.y1 > b.y + GAP + 1e-4);
+  /** Stop two things going into each other where they touch. b has no `v` if it is something that won't budge. */
+  const meet = (a, b, { n: [nx, nz], pts, depth }, h) => {
+    const A = a.free ? 1 : 0, B = b.free ? 1 : 0;
+    for (const c of pts) {
+      const [x, z, gap, had = 0] = c; const ra = (z - a.z) * nx - (x - a.x) * nz, rb = (z - b.z) * nx - (x - b.x) * nz, into = (A ? a.v[0] * nx + a.v[1] * nz + a.v[2] * ra : 0) - (B ? b.v[0] * nx + b.v[1] * nz + b.v[2] * rb : 0) - gap / h; // it may close the gap, but no more
+      const J = Math.max(-had, into / ((A + B) / KG + (A * ra * ra + B * rb * rb) / SPIN)); if (!J) continue; c[3] = had + J; // later corners can take back some of an earlier one's push
+      if (A) { a.v[0] -= (J * nx) / KG; a.v[1] -= (J * nz) / KG; a.v[2] -= (J * ra) / SPIN; } if (B) { b.v[0] += (J * nx) / KG; b.v[1] += (J * nz) / KG; b.v[2] += (J * rb) / SPIN; }
+    }
+    const out = (Math.max(0, depth) * 0.3) / (A + B); if (out) { a.x -= A * nx * out; a.z -= A * nz * out; if (B) { b.x += nx * out; b.z += nz * out; } } // ease apart anything that overlaps
+  };
+  if (free.length) for (let left = dt; left > 1e-9; left -= STEP) {
+    const h = Math.min(left, STEP), pushes = free.map((b) => forceOn(b, near(b)));
+    free.forEach((b, i) => { const { fx, fz, turn } = pushes[i]; b.v[0] += (fx / KG) * h; b.v[1] += (fz / KG) * h; b.v[2] += (turn / SPIN) * h; });
+    const hits = []; bodies.forEach((a, i) => {
+      for (const b of bodies.slice(i + 1)) if ((a.free || b.free) && Math.abs(a.y - b.y) < LEVEL) { const t = touch(box(a), box(b), SKIN); if (t) hits.push([a, b, t]); }
+      if (a.free) for (const q of walls(a)) { const t = touch(box(a), q, SKIN); if (t) hits.push([a, q, t]); }
+    });
+    for (let i = 0; i < 12; i++) for (const [a, b, t] of hits) { meet(a, b, t, h); t.depth = 0; }
+    for (const b of free) {
+      // friction comes last, so that it slows how things really move and not the push behind it
+      const v = b.v, s = Math.hypot(v[0], v[1]), k = s && slower(s, (RUB / KG) * h) / s; v[0] *= k; v[1] *= k; v[2] = slower(v[2], (TWIST / SPIN) * h);
+      const x = b.x + b.v[0] * h, z = b.z + b.v[1] * h; b.yaw += b.v[2] * h; b.x = Math.min(E.x1, Math.max(E.x0, x)); b.z = Math.min(E.z1, Math.max(E.z0, z)); if (b.x !== x) b.v[0] = 0; if (b.z !== z) b.v[1] = 0;
+    }
+  }
+  for (const b of free) {
+    const p = b.it.obj.position; if (b.x === p.x && b.z === p.z && b.yaw === (b.it.yaw || 0)) continue;
+    p.x = b.x; p.z = b.z; b.it.yaw = b.yaw; w.applyRestPose(b.it); b.it.rt.was = [p.x, p.y, p.z, b.yaw]; went = true;
+  }
+  if (went) { m.moved = true; w.shifts = (w.shifts || 0) + 1; markDirty(); }
+  // settled, once they have all but stopped for a moment: leave them there until something changes, and save where they ended up
+  const spots = bodies.flatMap((b) => [b.x * 1000, b.z * 1000, b.yaw * 60]), far = m.spots?.length === spots.length ? Math.max(...spots.map((v, k) => Math.abs(v - m.spots[k]))) : Infinity;
+  if (far > 0.5) { m.spots = spots; m.still = 0; return; }
+  m.still += dt; if (m.still < 0.4) return;
+  m.still = 0; m.spots = null; for (const b of bodies) b.v.fill(0); m.key = place(); if (m.moved) { m.moved = false; w.changed('move'); }
+}
+BEHAVIOURS.barMagnet = {
+  mass: () => 62, readout: () => 'Red is the north pole. Bring another magnet close: opposite poles attract and like poles repel. Turn on <b>Invisible</b> to see the field.',
+  update(it, w, dt) { if (w.find('barMagnet') === it) attract(w, dt); }, // once for all of them
+};
 
 // ------------------------------------------------------------ plotting compass
 const LONG = 0.036, turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));

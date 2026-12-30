@@ -646,7 +646,7 @@ export const APPARATUS = [
     id: 'barMagnet', name: 'Bar magnet', category: 'Fields & nuclear', levels: G,
     build: F.barMagnet,
     summary: 'A permanent magnet with a north pole at one end and a south pole at the other. Its field is strongest at the poles.',
-    howTo: ['Lay it on the bench with plenty of space around it.', 'Put a plotting compass near one pole and mark where the needle points.', 'Add a second magnet to see how two fields combine.'],
+    howTo: ['Lay it on the bench with plenty of space around it.', 'Put a plotting compass near one pole and mark where the needle points.', 'Slide a second magnet towards it: opposite poles attract, and like poles repel.', 'Turn on Invisible to see how the two fields combine.'],
     tips: ['Field lines go from north to south, and never cross.', 'Where the lines are closest together, the field is strongest.', 'Keep magnets away from phones and bank cards.'],
   },
   {

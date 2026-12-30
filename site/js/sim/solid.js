@@ -47,6 +47,22 @@ function rects(a, b, slop) {
   }
   return true;
 }
+/**
+ * Where two turned rectangles touch, or null if they are more than `skin` apart. depth: how far they are into each other;
+ * n: the way from a to b, straight across where they touch; pts: the ends of the edge that is touching, [x, z, how far each has to go].
+ */
+export function touch(a, b, skin) {
+  const dx = b.x - a.x, dz = b.z - a.z; if (Math.hypot(dx, dz) > Math.hypot(a.hx, a.hz) + Math.hypot(b.hx, b.hz) + skin) return null;
+  const axes = (r) => [[...spin(1, 0, r.yaw), r.hx, r.hz], [...spin(0, 1, r.yaw), r.hz, r.hx]], reach = (r, x, z) => axes(r).reduce((t, [u, v, h]) => t + h * Math.abs(u * x + v * z), 0); let depth = Infinity, face = null;
+  for (const [r, o] of [[a, b], [b, a]]) for (const [x, z, h, wide] of axes(r)) {
+    const far = (o.x - r.x) * x + (o.z - r.z) * z, d = h + reach(o, x, z) - Math.abs(far), way = far < 0 ? -1 : 1; if (d < -skin) return null;
+    if (d < depth - 1e-6) { depth = d; face = { r, o, x: x * way, z: z * way, h, wide }; } // the flat side that is being touched, facing out of r
+  }
+  const { r, o, x, z, h, wide } = face, n = r === a ? [x, z] : [-x, -z], [u, v, eh, ew] = axes(o).flatMap(([p, q, k, l]) => [[p, q, k, l], [-p, -q, k, l]]).reduce((m, e) => (e[0] * x + e[1] * z < m[0] * x + m[1] * z ? e : m)); // the side of o that faces it
+  const mx = o.x + u * eh, mz = o.z + v * eh, side = (mx - r.x) * -z + (mz - r.z) * x, slope = -v * -z + u * x, ends = [-ew, ew].map((k) => (Math.abs(slope) < 1e-6 ? k : Math.min(ew, Math.max(-ew, (Math.min(wide, Math.max(-wide, side + k * slope)) - side) / slope)))); // only the part of it that is opposite r
+  const pts = ends.map((k) => { const X = mx - v * k, Z = mz + u * k; return [X, Z, Math.max(0, (X - r.x) * x + (Z - r.z) * z - h)]; });
+  return { depth, n, pts };
+}
 /** Where the corners of one rectangle fall inside the other, and where their edges cross: the area they share. */
 function shared(a, b) {
   const pts = [], ring = (r) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const [x, z] = spin(i * r.hx, j * r.hz, r.yaw); return [r.x + x, r.z + z]; });

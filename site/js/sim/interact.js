@@ -46,6 +46,7 @@ export class Interact {
     host.addEventListener('wheel', (e) => this.wheel(e), { capture: true, passive: false });
     window.addEventListener('pointermove', (e) => { this.pending = e; }); // handled once per frame, in flush()
     lab.beforeTick = () => this.flush();
+    world.grip = () => { const d = this.drag; return d?.started && (!d.held || d.over) ? { item: d.item, y: d.rest?.y ?? world.Y } : null; }; // what is being held over the bench, and the level it would be put down on
     window.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointerleave', () => { if (!this.drag) { this.hover(null); } });
     window.addEventListener('keydown', (e) => this.key(e));
@@ -118,7 +119,7 @@ export class Interact {
 
   /** Show where it would come to rest: an outline, red if it can't go there. */
   preview(item, x, z, moving) {
-    const w = this.world, d = this.drag; d.others ||= w.solid.others(item, new Set(moving)); const p = w.solid.parts(item), r = w.solid.rest(item, x, z, { p, others: d.others });
+    const w = this.world, d = this.drag; if (d.shifts !== w.shifts) { d.shifts = w.shifts; d.others = null; } d.others ||= w.solid.others(item, new Set(moving)); const p = w.solid.parts(item), r = w.solid.rest(item, x, z, { p, others: d.others });
     if (!d) return r.y; d.rest = r; return r.ok || r.y > w.Y ? r.y : w.Y;
   }
 

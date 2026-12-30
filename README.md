@@ -22,7 +22,7 @@ A free, browser-based 3D physics lab for GCSE and A-level students who don't hav
   zero error; other scales have parallax. The app says whether a reading is right and what went wrong, not the answer.
 - **Sandbox** — an empty bench and cupboards full of apparatus. Circuits, waves, optics, mechanics, heating, gases, fields and
   radiation all behave as they should.
-- **Magnets** — bar magnets and plotting compasses. Every magnet's field adds to the others and to the Earth's; compasses swing and
+- **Magnets** — bar magnets and plotting compasses. Magnets attract, repel and turn each other from about 2 cm away. Every magnet's field adds to the others and to the Earth's; compasses swing and
   settle, can mark the paper and walk along a field line, and Invisible draws the whole field (`sim/magnets.js`). Iron filings are sprinkled on a clear
   sheet that magnets slide under; each tap lets them turn along the field and link into chains.
 - Results tables with calculated columns, graphs with best-fit lines, analysis and evaluation.
